@@ -16,6 +16,8 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import {
+  ClassChangeDayQueryDto,
+  CreateClassChangeDto,
   CreateChargeDto,
   AddWaitlistDto,
   CreateSeatOfferDto,
@@ -40,6 +42,7 @@ import { StudioService } from './studio.service';
 import { AttendanceService } from './attendance.service';
 import { WaitlistService } from './waitlist.service';
 import { ChargesService } from './charges.service';
+import { ClassChangesService } from './class-changes.service';
 
 const userId = (req: Request) => (req as any).user.id as string;
 
@@ -53,6 +56,7 @@ export class StudioController {
     private readonly attendance: AttendanceService,
     private readonly waitlist: WaitlistService,
     private readonly charges: ChargesService,
+    private readonly classChanges: ClassChangesService,
   ) {}
 
   @Get('messaging/status')
@@ -346,5 +350,31 @@ export class StudioController {
   @ApiOperation({ summary: '추가 청구의 미납분 취소(입금 알림·완납은 유지)' })
   cancelCharge(@Req() req: Request, @Param('chargeId', ParseUUIDPipe) chargeId: string) {
     return this.charges.cancel(userId(req), chargeId);
+  }
+
+  // ─── 수업 변경(휴강·장소·시간) ───
+
+  @Get('academies/:academyId/class-changes/day')
+  @ApiOperation({ summary: '그날 수업이 있는 반과 이미 등록한 변경' })
+  classChangeDay(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string, @Query() query: ClassChangeDayQueryDto) {
+    return this.classChanges.day(userId(req), academyId, query.date);
+  }
+
+  @Get('academies/:academyId/class-changes')
+  @ApiOperation({ summary: '최근·다가오는 수업 변경' })
+  listClassChanges(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string) {
+    return this.classChanges.list(userId(req), academyId);
+  }
+
+  @Post('academies/:academyId/class-changes')
+  @ApiOperation({ summary: '휴강·장소·시간 변경을 등록하고 그 반 학부모에게 공지' })
+  createClassChange(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string, @Body() dto: CreateClassChangeDto) {
+    return this.classChanges.create(userId(req), academyId, dto);
+  }
+
+  @Delete('class-changes/:changeId')
+  @ApiOperation({ summary: '수업 변경 기록 지우기(보낸 공지는 그대로)' })
+  removeClassChange(@Req() req: Request, @Param('changeId', ParseUUIDPipe) changeId: string) {
+    return this.classChanges.remove(userId(req), changeId);
   }
 }

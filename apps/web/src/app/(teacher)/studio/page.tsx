@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, BellRing, CalendarCheck, Check, ChevronRight, Megaphone, ReceiptText, UserPlus, UserRound, Users, WalletCards } from "lucide-react";
+import { AlertTriangle, BellRing, CalendarCheck, Check, ChevronRight, CloudRain, Megaphone, ReceiptText, UserPlus, UserRound, Users, WalletCards } from "lucide-react";
 import { BankAccountSheet } from "@/components/teacher/BankAccountSheet";
 import { StudioPageShell } from "@/components/teacher/StudioPageShell";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -241,6 +241,7 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
         <div className="space-y-2">
           <TodoRow href="/studio/attendance" tone="info" icon={<CalendarCheck size={20} />} title="오늘 출결 체크하기" description="결석한 원생은 학부모에게 바로 알릴 수 있어요" />
           <TodoRow href="/studio/waitlist" tone="info" icon={<Users size={20} />} title="타임·대기자 관리" description="빈자리가 생기면 대기자에게 한 번에 알려요" />
+          <TodoRow href="/studio/notice?change=1" tone="info" icon={<CloudRain size={20} />} title="휴강·장소 변경 알리기" description="우천·폭설 때 그날 수업 있는 반에 바로" />
           <TodoRow href="/studio/notice" tone="info" icon={<Megaphone size={20} />} title="공지 보내기" description="휴강, 준비물, 행사 안내를 학부모 휴대폰으로" />
         </div>
       </Section>

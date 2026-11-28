@@ -34,6 +34,7 @@ import { extraChargeMessage, invoiceMessage, noticeMessage, seatOfferMessage, ab
 import { friendlySendError } from '../messaging/messaging.types';
 import { draftInvoices } from '../studio/billing-calc';
 import { slotLabel } from '../studio/seats';
+import { classChangeNotice } from '../studio/class-change';
 
 type Kind = 'soccer' | 'swim' | 'taekwondo' | 'piano' | 'ballet';
 type Scenario = 'openSeat' | 'offerOpen' | 'accepted';
@@ -69,6 +70,8 @@ interface NoticeSpec {
   content: string;
   daysAgo: number;
   className?: string;
+  /** 수업 변경(휴강) 공지면 ClassChange도 만들고, 그날 그 반 출결은 비운다. 제목·내용은 실제 문구로 만든다 */
+  change?: { type: 'CANCEL'; reason: string; makeupNote: string };
 }
 
 interface Profile {
@@ -141,7 +144,13 @@ const PROFILES: Profile[] = [
       },
     ],
     notices: [
-      { title: '[우천 휴강] 11/19(수) 오후 훈련', content: '비 예보로 오늘 U9 저학년 B 훈련은 휴강합니다. 보강은 다음 주 토요일 오전에 진행해요.', daysAgo: 9, className: 'U9 저학년 B' },
+      {
+        title: '',
+        content: '',
+        daysAgo: 9,
+        className: 'U9 저학년 B',
+        change: { type: 'CANCEL', reason: '우천', makeupNote: '보강은 다음 주 토요일 오전에 해요.' },
+      },
       { title: '12월 동계 리그 일정 안내', content: '12월 매주 토요일 잠실 보조경기장에서 동계 리그가 열립니다. U11·U13 선수는 참가비 안내 문자를 확인해 주세요.', daysAgo: 10 },
       { title: '겨울철 훈련복 안내', content: '기온이 내려가 긴팔 훈련복과 넥워머를 꼭 챙겨 주세요. 분실물은 클럽하우스 보관함에 있어요.', daysAgo: 3 },
     ],
@@ -179,7 +188,7 @@ const PROFILES: Profile[] = [
       { title: '수영복·수모 단체 구매', amount: 45000, daysAgo: 12, dueInDays: 7, target: { pick: 14 }, paidRatio: 0.85, varied: { count: 2, amount: 52000, note: '수경 추가' } },
     ],
     notices: [
-      { title: '12/1(월) 수영장 정기 점검 휴강', content: '12월 1일 월요일은 수영장 수질 점검으로 휴강합니다. 월·수·금 반은 12월 중 보강 1회를 드려요.', daysAgo: 6 },
+      { title: '다음 주 월요일 수영장 정기 점검', content: '다음 주 월요일은 수영장 수질 점검으로 휴강합니다. 월·수·금 반은 다음 달 중 보강 1회를 드려요.', daysAgo: 6 },
       { title: '겨울철 머리 말리기 안내', content: '감기 예방을 위해 수업 후 드라이를 꼭 하고 귀가해요. 수건과 모자를 챙겨 주세요.', daysAgo: 2 },
     ],
     memos: ['귀에 물 들어가면 아파함(귀마개)', '물 공포 있음 · 천천히', '초급 A 대기 중인 동생 있음'],
@@ -683,12 +692,26 @@ async function seedProfile(prisma: PrismaClient, profile: Profile, password: str
   }
   await prisma.invoice.createMany({ data: invoiceRows });
 
-  // 출결: 어제까지 2주. 오늘은 비워 둔다(설명하면서 직접 체크)
+  // 휴강 공지가 있는 날짜(반이 수업하는 요일에 맞춘다)
+  const changeDates = new Map<NoticeSpec, string>();
+  for (const notice of profile.notices.filter((n) => n.change && n.className)) {
+    const spec = profile.classes.find((c) => c.name === notice.className)!;
+    for (let back = notice.daysAgo; back < notice.daysAgo + 7; back++) {
+      const date = addDays(today, -back);
+      if (spec.days.includes(dowOf(date))) {
+        changeDates.set(notice, date);
+        break;
+      }
+    }
+  }
+  const cancelledOn = new Set([...changeDates].map(([notice, date]) => `${notice.className}|${date}`));
+
+  // 출결: 어제까지 2주. 오늘은 비워 둔다(설명하면서 직접 체크). 휴강한 날 그 반은 비운다
   const attendanceRows: Prisma.AttendanceCreateManyInput[] = [];
   for (let back = 14; back >= 1; back--) {
     const date = addDays(today, -back);
     const dow = dowOf(date);
-    for (const spec of profile.classes.filter((c) => c.days.includes(dow))) {
+    for (const spec of profile.classes.filter((c) => c.days.includes(dow) && !cancelledOn.has(`${c.name}|${date}`))) {
       for (const s of students.filter((x) => x.className === spec.name && x.status === RosterStudentStatus.ACTIVE)) {
         if (s.createdAt > at(date, '00:00') || (s.startDate && s.startDate > at(date, '23:00'))) continue;
         const roll = r();
@@ -714,8 +737,18 @@ async function seedProfile(prisma: PrismaClient, profile: Profile, password: str
 
   // 공지
   for (const notice of profile.notices) {
-    const createdAt = at(addDays(today, -notice.daysAgo), notice.className ? '13:10' : '17:30');
+    const changeDate = changeDates.get(notice);
+    const createdAt = changeDate ? at(changeDate, '12:40') : at(addDays(today, -notice.daysAgo), notice.className ? '13:10' : '17:30');
     const classId = notice.className ? classIds.get(notice.className)! : null;
+    if (notice.change && changeDate) {
+      const spec = profile.classes.find((c) => c.name === notice.className)!;
+      const text = classChangeNotice(
+        { className: spec.name, date: changeDate, startTime: spec.start, type: notice.change.type, reason: notice.change.reason, makeupNote: notice.change.makeupNote },
+        changeDate,
+      );
+      notice.title = text.title;
+      notice.content = text.content;
+    }
     const recipients = new Map<string, Student>();
     for (const s of students) {
       if (s.status !== RosterStudentStatus.ACTIVE || s.createdAt > createdAt) continue;
@@ -725,6 +758,20 @@ async function seedProfile(prisma: PrismaClient, profile: Profile, password: str
     const broadcast = await prisma.broadcast.create({
       data: { academyId: academy.id, classId, senderId: owner.id, title: notice.title, content: notice.content, recipientCount: recipients.size, createdAt },
     });
+    if (notice.change && changeDate && classId) {
+      await prisma.classChange.create({
+        data: {
+          academyId: academy.id,
+          classId,
+          date: changeDate,
+          type: notice.change.type,
+          reason: notice.change.reason,
+          makeupNote: notice.change.makeupNote,
+          broadcastId: broadcast.id,
+          createdAt,
+        },
+      });
+    }
     const text = noticeMessage({ academyName: profile.academy.name, title: notice.title, content: notice.content }).smsText;
     for (const s of recipients.values()) {
       const failed = s.parentPhone === '01000009999';

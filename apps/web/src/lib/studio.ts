@@ -240,8 +240,27 @@ export interface AttendanceDay {
     student: { id: string; name: string; parentName: string | null; classId: string | null; class: { id: string; name: string } | null };
     status: AttendanceStatus | null;
     notifiedAt: string | null;
+    /** 그날 반이 휴강이면 true */
+    cancelled: boolean;
   }>;
-  summary: { total: number; present: number; late: number; absent: number; unchecked: number };
+  summary: { total: number; present: number; late: number; absent: number; unchecked: number; cancelled: number };
+  changes: Array<{ id: string; classId: string; type: ClassChangeType; reason: string; venue: string | null; newStartTime: string | null }>;
+}
+
+export type ClassChangeType = "CANCEL" | "VENUE" | "TIME";
+
+export interface ClassChangeDay {
+  date: string;
+  classes: Array<{
+    classId: string;
+    name: string;
+    label: string;
+    startTime: string;
+    endTime: string;
+    activeCount: number;
+    change: { id: string; type: ClassChangeType; reason: string; venue: string | null; newStartTime: string | null } | null;
+  }>;
+  recentVenues: string[];
 }
 
 /** 한국 시간 기준 오늘(YYYY-MM-DD) */

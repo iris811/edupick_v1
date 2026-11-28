@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RotateCw, Send } from "lucide-react";
+import { ChevronRight, CloudRain, RotateCw, Send } from "lucide-react";
 import { StudioPageShell } from "@/components/teacher/StudioPageShell";
+import { ClassChangeSheet } from "@/components/teacher/ClassChangeSheet";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmSheet, Notice, Sheet } from "@/components/ui/Feedback";
@@ -88,6 +89,17 @@ function NoticeBoard({ academy }: { academy: StudioAcademy }) {
   const [result, setResult] = useState<BroadcastResult | null>(null);
   const [failuresOf, setFailuresOf] = useState<BroadcastItem | null>(null);
   const [retryResult, setRetryResult] = useState<string | null>(null);
+  // 수업 변경(휴강·장소·시간) 시트. ?change=1&date=YYYY-MM-DD로 바로 열 수 있다(홈·출결에서 들어옴)
+  const [changeOpen, setChangeOpen] = useState(false);
+  const [changeDate, setChangeDate] = useState<string | undefined>(undefined);
+  const [changeResult, setChangeResult] = useState<{ tone: "success" | "warning" | "danger"; text: string } | null>(null);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("change") === "1") {
+      setChangeDate(params.get("date") ?? undefined);
+      setChangeOpen(true);
+    }
+  }, []);
 
   const send = useMutation({
     mutationFn: () =>
@@ -111,6 +123,36 @@ function NoticeBoard({ academy }: { academy: StudioAcademy }) {
 
   return (
     <>
+      <button
+        type="button"
+        onClick={() => setChangeOpen(true)}
+        className="mt-4 flex min-h-16 w-full items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-left shadow-card hover:bg-surface-muted"
+      >
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+          <CloudRain size={20} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-semibold text-text-primary">휴강·장소 변경 알리기</span>
+          <span className="block text-sm text-text-secondary">우천·폭설 때 그날 수업 있는 반에 바로 알려요</span>
+        </span>
+        <ChevronRight size={18} className="shrink-0 text-text-tertiary" />
+      </button>
+      {changeResult ? (
+        <Notice tone={changeResult.tone} className="mt-3" onClose={() => setChangeResult(null)}>
+          {changeResult.text}
+        </Notice>
+      ) : null}
+      <ClassChangeSheet
+        key={`${changeOpen}-${changeDate ?? ""}`}
+        academy={academy}
+        open={changeOpen}
+        initialDate={changeDate}
+        onClose={() => setChangeOpen(false)}
+        onDone={(r) => {
+          setChangeOpen(false);
+          setChangeResult(r);
+        }}
+      />
       {result ? (
         <Notice tone={result.failed ? "warning" : "success"} className="mt-4" onClose={() => setResult(null)}>
           {result.sent}명에게 보냈어요.

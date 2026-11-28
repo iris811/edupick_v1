@@ -301,3 +301,19 @@ export class CreateChargeDto {
   @IsOptional() @IsArray() @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => AmountOverrideDto) overrides?: AmountOverrideDto[];
   @ApiPropertyOptional({ default: true }) @IsOptional() @IsBoolean() send?: boolean;
 }
+
+// ─── 수업 변경(휴강·장소·시간) ───
+
+export class ClassChangeDayQueryDto {
+  @ApiProperty({ example: '2026-12-02' }) @Matches(/^\d{4}-\d{2}-\d{2}$/) date!: string;
+}
+
+export class CreateClassChangeDto {
+  @ApiProperty({ example: '2026-12-02' }) @Matches(/^\d{4}-\d{2}-\d{2}$/) date!: string;
+  @ApiProperty({ enum: ['CANCEL', 'VENUE', 'TIME'] }) @IsIn(['CANCEL', 'VENUE', 'TIME']) type!: 'CANCEL' | 'VENUE' | 'TIME';
+  @ApiProperty() @IsArray() @ArrayMaxSize(50) @IsUUID('all', { each: true }) classIds!: string[];
+  @ApiProperty({ example: '우천' }) @IsString() @MinLength(1) @MaxLength(30) reason!: string;
+  @ApiPropertyOptional({ example: '○○초 체육관' }) @IsOptional() @IsString() @MaxLength(40) venue?: string;
+  @ApiPropertyOptional({ example: '17:00' }) @IsOptional() @Matches(/^\d{2}:\d{2}$/) newStartTime?: string;
+  @ApiPropertyOptional({ example: '보강 일정은 따로 알려 드릴게요.' }) @IsOptional() @IsString() @MaxLength(100) makeupNote?: string;
+}

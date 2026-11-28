@@ -122,6 +122,13 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 - 운영에서 실행하는 명령: `railway ssh --service api -- 'DEMO_SEED_PASSWORDS="…" node dist/scripts/demo-seed.js'`. 날짜는 실행한 날 기준이라, 영업 설명 전날 다시 돌리면 데이터가 새로워진다.
 - `Academy.isDemo = true`인 학원은 `MessagingService.dispatch`가 항상 테스트 발송기로 보낸다. **발송 경로를 새로 만들 때도 `dispatch`를 거쳐야** 이 안전장치가 걸린다.
 
+### 수업 변경(휴강·장소·시간)
+- `ClassChange`는 (반, 날짜)마다 하나다. 문구는 `src/studio/class-change.ts`의 `classChangeNotice`가 만들고, 발송은 `StudioService.sendBroadcast`로 한다.
+- 출결 쪽 처리는 모두 CANCEL(휴강)만 본다. 장소·시간 변경은 출결에 영향이 없다. 해당하는 곳:
+  - `getDay`의 `rows[].cancelled`와 `summary.cancelled`
+  - 결석 알림 대상에서 빼기
+  - 원생 월 요약의 `cancelledDates`
+
 ### 추가 청구(대회비 등)
 - 청구서는 (원생, 월, `chargeKey`)마다 하나다. 월 수강료는 `chargeKey = 'TUITION'`(상수 `TUITION`)이고, 추가 청구는 `Charge.id`다. **월 수강료를 다루는 쿼리에는 반드시 `chargeKey: TUITION`을 넣는다.** 넣지 않으면 추가 청구가 섞인다.
 - 추가 청구 문자는 `title`이 있는 청구서에서 `extraChargeMessage`로 만든다. 알림톡은 쓰지 않는다(항목형 템플릿 승인 전).

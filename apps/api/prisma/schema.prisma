@@ -184,6 +184,7 @@ model Academy {
   waitlist       WaitlistEntry[]
   seatOffers     SeatOffer[]
   charges        Charge[]
+  classChanges   ClassChange[]
   reviews        Review[]
   shuttleRoutes  ShuttleRoute[]
   fundings       Funding[]
@@ -215,6 +216,7 @@ model Class {
   broadcasts     Broadcast[]
   waitlist       WaitlistEntry[]
   seatOffers     SeatOffer[]
+  changes        ClassChange[]
 
   @@index([academyId])
   @@index([instructorId])
@@ -476,6 +478,13 @@ enum WaitlistStatus {
   ACCEPTED
   ENROLLED
   CANCELLED
+}
+
+/// 수업 변경 종류: 휴강, 장소 변경, 시간 변경
+enum ClassChangeType {
+  CANCEL
+  VENUE
+  TIME
 }
 
 enum SeatOfferStatus {
@@ -745,4 +754,31 @@ model Charge {
   invoices Invoice[]
 
   @@index([academyId, createdAt])
+}
+
+/// 날짜별 수업 변경(우천 휴강·장소 변경·시간 변경). 반·날짜마다 하나. 출결은 휴강한 날을 ‘휴강’으로 보여 준다
+model ClassChange {
+  id           String          @id @default(uuid()) @db.Uuid
+  academyId    String          @db.Uuid
+  classId      String          @db.Uuid
+  /// 'YYYY-MM-DD'(한국 시간)
+  date         String
+  type         ClassChangeType
+  reason       String
+  /// 바뀐 장소(VENUE)
+  venue        String?
+  /// 바뀐 시작 시간 'HH:MM'(TIME)
+  newStartTime String?
+  /// 보강 안내 문구
+  makeupNote   String?
+  /// 학부모에게 보낸 공지
+  broadcastId  String?         @db.Uuid
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  academy Academy @relation(fields: [academyId], references: [id], onDelete: Cascade)
+  class   Class   @relation(fields: [classId], references: [id], onDelete: Cascade)
+
+  @@unique([classId, date])
+  @@index([academyId, date])
 }

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BellRing, CalendarCheck, CheckCheck, ChevronLeft, ChevronRight } from "lucide-react";
+import { BellRing, CalendarCheck, CheckCheck, ChevronLeft, ChevronRight, CloudRain } from "lucide-react";
 import { StudioPageShell } from "@/components/teacher/StudioPageShell";
 import { Button, ButtonLink, IconButton } from "@/components/ui/Button";
 import { ConfirmSheet, Notice } from "@/components/ui/Feedback";
@@ -65,8 +65,11 @@ function AttendanceBoard({ academy }: { academy: StudioAcademy }) {
   });
 
   const rows = (day.data?.rows ?? []).filter((row) => classId === "ALL" || (classId === "NONE" ? !row.student.classId : row.student.classId === classId));
-  const unchecked = rows.filter((row) => !row.status);
-  const absentToNotify = rows.filter((row) => row.status === "ABSENT" && !row.notifiedAt);
+  const unchecked = rows.filter((row) => !row.status && !row.cancelled);
+  const absentToNotify = rows.filter((row) => row.status === "ABSENT" && !row.notifiedAt && !row.cancelled);
+  const cancelledClassNames = [
+    ...new Set((day.data?.rows ?? []).filter((row) => row.cancelled).map((row) => row.student.class?.name ?? "")),
+  ].filter(Boolean);
   const summary = day.data?.summary;
   const isToday = date === todayKst();
 
@@ -110,8 +113,19 @@ function AttendanceBoard({ academy }: { academy: StudioAcademy }) {
         </div>
       ) : null}
 
+      {cancelledClassNames.length > 0 ? (
+        <Notice tone="info" className="mt-3 py-2">
+          휴강: {cancelledClassNames.join(", ")} · 출결 체크와 결석 알림에서 빠져요
+        </Notice>
+      ) : null}
+      <div className="mt-2 flex justify-end">
+        <ButtonLink href={`/studio/notice?change=1&date=${date}`} variant="ghost" size="sm" className="text-primary">
+          <CloudRain size={16} /> 이날 휴강·장소 변경 알리기
+        </ButtonLink>
+      </div>
+
       {academy.classes.length > 0 ? (
-        <div className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1">
+        <div className="-mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pb-1">
           <FilterChip selected={classId === "ALL"} onClick={() => setClassId("ALL")}>전체</FilterChip>
           {academy.classes.map((item) => (
             <FilterChip key={item.id} selected={classId === item.id} onClick={() => setClassId(item.id)}>
@@ -162,6 +176,9 @@ function AttendanceBoard({ academy }: { academy: StudioAcademy }) {
                       {row.status === "ABSENT" ? (row.notifiedAt ? " · 결석 알림 보냄" : " · 알림 안 보냄") : ""}
                     </p>
                   </div>
+                  {row.cancelled ? (
+                    <span className="shrink-0 rounded-lg bg-background px-3 py-2 text-sm font-semibold text-text-tertiary">휴강</span>
+                  ) : (
                   <div role="group" aria-label={`${row.student.name} 출결`} className="flex shrink-0 gap-1 rounded-xl bg-background p-1">
                     {OPTIONS.map((option) => {
                       const selected = row.status === option.value;
@@ -183,6 +200,7 @@ function AttendanceBoard({ academy }: { academy: StudioAcademy }) {
                       );
                     })}
                   </div>
+                  )}
                 </li>
               ))}
             </ul>

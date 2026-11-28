@@ -180,7 +180,7 @@ function EditStudentSheet({ academy, student, onClose, onChanged }: { academy: S
   const attendance = useQuery({
     queryKey: ["studio-student-attendance", student.id, month],
     queryFn: () =>
-      api.get<{ present: number; late: number; absent: number; absentDates: string[] }>(`/studio/students/${student.id}/attendance`, { month }),
+      api.get<{ present: number; late: number; absent: number; absentDates: string[]; cancelledDates: string[] }>(`/studio/students/${student.id}/attendance`, { month }),
   });
 
   const save = useMutation({
@@ -219,6 +219,11 @@ function EditStudentSheet({ academy, student, onClose, onChanged }: { academy: S
               {attendance.data.absentDates.length ? (
                 <span className="mt-0.5 block text-xs text-text-tertiary">
                   결석한 날: {attendance.data.absentDates.map((date) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`).join(", ")}
+                </span>
+              ) : null}
+              {attendance.data.cancelledDates?.length ? (
+                <span className="mt-0.5 block text-xs text-text-tertiary">
+                  반 휴강 {attendance.data.cancelledDates.length}회: {attendance.data.cancelledDates.map((date) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`).join(", ")}
                 </span>
               ) : null}
             </div>

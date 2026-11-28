@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { AttendanceStatus, MessageKind, RosterStudentStatus } from '@prisma/client';
+import { AttendanceStatus, ClassChangeType, MessageKind, RosterStudentStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { MessagingService } from '../messaging/messaging.service';
 import { absenceMessage } from '../messaging/message-templates';
@@ -29,19 +29,26 @@ export class AttendanceService {
   /** 그날 출결: 재원생(휴원·퇴원 제외, 단 그날 기록이 있으면 포함) + 기록 */
   async getDay(userId: string, academyId: string, date: string) {
     await this.assertAcademy(userId, academyId);
-    const [students, records] = await Promise.all([
+    const [students, records, changes] = await Promise.all([
       this.prisma.rosterStudent.findMany({
         where: { academyId, OR: [{ status: RosterStudentStatus.ACTIVE }, { attendances: { some: { date } } }] },
         select: { id: true, name: true, parentName: true, classId: true, class: { select: { id: true, name: true } } },
         orderBy: { name: 'asc' },
       }),
       this.prisma.attendance.findMany({ where: { academyId, date } }),
+      this.prisma.classChange.findMany({
+        where: { academyId, date },
+        select: { id: true, classId: true, type: true, reason: true, venue: true, newStartTime: true },
+      }),
     ]);
     const byStudent = new Map(records.map((record) => [record.studentId, record]));
+    const cancelled = new Set(changes.filter((change) => change.type === ClassChangeType.CANCEL).map((change) => change.classId));
     const rows = students.map((student) => ({
       student,
       status: byStudent.get(student.id)?.status ?? null,
       notifiedAt: byStudent.get(student.id)?.notifiedAt ?? null,
+      /** 그날 반이 휴강이면 true(출결 체크 대상 아님) */
+      cancelled: Boolean(student.classId && cancelled.has(student.classId)),
     }));
     const count = (status: AttendanceStatus) => rows.filter((row) => row.status === status).length;
     return {
@@ -52,8 +59,10 @@ export class AttendanceService {
         present: count(AttendanceStatus.PRESENT),
         late: count(AttendanceStatus.LATE),
         absent: count(AttendanceStatus.ABSENT),
-        unchecked: rows.filter((row) => !row.status).length,
+        unchecked: rows.filter((row) => !row.status && !row.cancelled).length,
+        cancelled: rows.filter((row) => row.cancelled).length,
       },
+      changes,
     };
   }
 
@@ -84,12 +93,21 @@ export class AttendanceService {
     const academy = await this.assertAcademy(userId, academyId);
     const records = await this.prisma.attendance.findMany({
       where: { academyId, date: dto.date, studentId: { in: dto.studentIds }, status: AttendanceStatus.ABSENT },
-      include: { student: { select: { id: true, name: true, parentPhone: true } } },
+      include: { student: { select: { id: true, name: true, parentPhone: true, classId: true } } },
     });
-    if (records.length === 0) throw new BadRequestException('결석으로 체크한 원생이 없습니다.');
+    const cancelledClassIds = new Set(
+      (
+        await this.prisma.classChange.findMany({
+          where: { academyId, date: dto.date, type: ClassChangeType.CANCEL },
+          select: { classId: true },
+        })
+      ).map((change) => change.classId),
+    );
+    const notifiable = records.filter((record) => !(record.student.classId && cancelledClassIds.has(record.student.classId)));
+    if (notifiable.length === 0) throw new BadRequestException('결석으로 체크한 원생이 없습니다.');
 
     const skipped: Array<{ name: string; reason: string }> = [];
-    const items = records.flatMap((record) => {
+    const items = notifiable.flatMap((record) => {
       const phone = normalizePhone(record.student.parentPhone);
       if (!phone) {
         skipped.push({ name: record.student.name, reason: '연락처가 올바르지 않습니다.' });
@@ -129,7 +147,7 @@ export class AttendanceService {
   async studentMonth(userId: string, studentId: string, month: string) {
     const student = await this.prisma.rosterStudent.findUnique({
       where: { id: studentId },
-      select: { id: true, academy: { select: { ownerId: true } } },
+      select: { id: true, classId: true, academy: { select: { ownerId: true } } },
     });
     if (!student) throw new NotFoundException('원생을 찾을 수 없습니다.');
     if (student.academy.ownerId !== userId) throw new ForbiddenException('권한이 없습니다.');
@@ -139,8 +157,19 @@ export class AttendanceService {
       select: { date: true, status: true },
     });
     const count = (status: AttendanceStatus) => records.filter((record) => record.status === status).length;
+    // 반이 휴강한 날(우천 등). 환불·보강 문의 때 근거로 보여 준다
+    const cancelledDates = student.classId
+      ? (
+          await this.prisma.classChange.findMany({
+            where: { classId: student.classId, type: ClassChangeType.CANCEL, date: { startsWith: `${month}-` } },
+            orderBy: { date: 'asc' },
+            select: { date: true },
+          })
+        ).map((change) => change.date)
+      : [];
     return {
       month,
+      cancelledDates,
       present: count(AttendanceStatus.PRESENT),
       late: count(AttendanceStatus.LATE),
       absent: count(AttendanceStatus.ABSENT),
