@@ -141,3 +141,27 @@ export function enrollConfirmMessage(input: { academyName: string; childName: st
     smsText: `[${input.academyName}] ${input.childName} 학생 ${input.slot} 등록이 확정됐어요.${start}`,
   };
 }
+
+/** 일회성 추가 청구(대회비·유니폼비 등) 안내·독촉. 추가 청구용 알림톡 템플릿 전에는 문자로 보낸다 */
+export function extraChargeMessage(
+  input: { academyName: string; studentName: string; title: string; amount: number; dueDate: Date | null; payUrl: string },
+  reminder: boolean,
+) {
+  const amount = won(input.amount);
+  const smsText = reminder
+    ? [
+        `[${input.academyName}] ${input.studentName} 학생 ${input.title}(${amount})가 아직 확인되지 않았어요.`,
+        `입금하셨다면 링크에서 "입금했어요"를 눌러 주세요.`,
+        input.payUrl,
+      ].join('\n')
+    : [
+        `[${input.academyName}] ${input.studentName} 학생 ${input.title} 안내`,
+        `금액: ${amount}${input.dueDate ? ` / 기한: ${formatDueDate(input.dueDate)}` : ''}`,
+        `입금 계좌 확인: ${input.payUrl}`,
+      ].join('\n');
+  return {
+    smsText,
+    subject: `[${input.academyName}] ${reminder ? `${input.title} 확인 요청` : input.title}`.slice(0, 40),
+    variables: {} as Record<string, string>,
+  };
+}

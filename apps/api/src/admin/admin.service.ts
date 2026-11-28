@@ -58,7 +58,7 @@ export class AdminService {
 
     const [invoices, prevSent, broadcasts, lastMessages, recentPaid] = await Promise.all([
       this.prisma.invoice.findMany({
-        where: { academyId: { in: ids }, billingMonth: month },
+        where: { academyId: { in: ids }, billingMonth: month, chargeKey: 'TUITION' },
         select: {
           academyId: true,
           status: true,
@@ -70,7 +70,7 @@ export class AdminService {
         },
       }),
       this.prisma.invoice.findMany({
-        where: { academyId: { in: ids }, billingMonth: prevMonth, sentAt: { not: null } },
+        where: { academyId: { in: ids }, billingMonth: prevMonth, chargeKey: 'TUITION', sentAt: { not: null } },
         select: { academyId: true },
         distinct: ['academyId'],
       }),

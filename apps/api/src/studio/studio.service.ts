@@ -15,7 +15,7 @@ import {
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { MessagingService, DispatchItem } from '../messaging/messaging.service';
-import { invoiceMessage, noticeMessage } from '../messaging/message-templates';
+import { invoiceMessage, noticeMessage, extraChargeMessage } from '../messaging/message-templates';
 import { friendlySendError, normalizePhone } from '../messaging/messaging.types';
 import { draftInvoices } from './billing-calc';
 import { depositorMatches } from './depositor-match';
@@ -35,7 +35,10 @@ const studentInclude = {
   class: { select: { id: true, name: true, monthlyFee: true } },
 } satisfies Prisma.RosterStudentInclude;
 
-const invoiceInclude = {
+/** 월 수강료 청구서의 chargeKey(추가 청구는 Charge.id) */
+export const TUITION = 'TUITION';
+
+export const invoiceInclude = {
   student: {
     select: {
       id: true,
@@ -48,11 +51,11 @@ const invoiceInclude = {
   },
 } satisfies Prisma.InvoiceInclude;
 
-function newPayToken() {
+export function newPayToken() {
   return randomBytes(18).toString('base64url');
 }
 
-function parseDueDate(value?: string) {
+export function parseDueDate(value?: string) {
   if (!value) return null;
   // 'YYYY-MM-DD'는 한국 시간 자정으로 해석
   const date = value.length === 10 ? new Date(`${value}T00:00:00+09:00`) : new Date(value);
@@ -294,7 +297,7 @@ export class StudioService {
 
     const [invoices, activeStudents] = await Promise.all([
       this.prisma.invoice.findMany({
-        where: { academyId, billingMonth: month },
+        where: { academyId, billingMonth: month, chargeKey: TUITION },
         include: invoiceInclude,
         orderBy: [{ status: 'asc' }, { student: { name: 'asc' } }],
       }),
@@ -318,6 +321,11 @@ export class StudioService {
       }));
 
     const live = invoices.filter((invoice) => invoice.status !== InvoiceStatus.CANCELLED);
+    // 추가 청구(대회비 등)는 달과 상관없이 아직 끝나지 않은 것만 따로 센다
+    const extraOpen = await this.prisma.invoice.findMany({
+      where: { academyId, chargeId: { not: null }, status: { in: [InvoiceStatus.UNPAID, InvoiceStatus.REPORTED] } },
+      select: { status: true, amount: true, lastSendFailedAt: true },
+    });
     const sum = (status?: InvoiceStatus) =>
       live
         .filter((invoice) => !status || invoice.status === status)
@@ -340,15 +348,28 @@ export class StudioService {
         paidAmount: sum(InvoiceStatus.PAID),
         outstandingAmount: sum() - sum(InvoiceStatus.PAID),
       },
-      invoices: invoices.map((invoice) => ({
-        ...invoice,
-        payUrl: this.messaging.payUrl(invoice.payToken),
-        // 입금자명이 원생·학부모 이름과 다르면 강사가 통장에서 한 번 더 확인하도록 표시
-        depositorMismatch:
-          invoice.status === InvoiceStatus.REPORTED &&
-          !depositorMatches(invoice.depositorName, [invoice.student.name, invoice.student.parentName]),
-      })),
+      extras: {
+        unpaidCount: extraOpen.filter((invoice) => invoice.status === InvoiceStatus.UNPAID).length,
+        reportedCount: extraOpen.filter((invoice) => invoice.status === InvoiceStatus.REPORTED).length,
+        failedCount: extraOpen.filter((invoice) => invoice.status === InvoiceStatus.UNPAID && invoice.lastSendFailedAt).length,
+        outstandingAmount: extraOpen.reduce((total, invoice) => total + invoice.amount, 0),
+      },
+      invoices: invoices.map((invoice) => this.presentInvoice(invoice)),
       notBilled,
+    };
+  }
+
+  /** 강사 화면용 청구서: 결제 링크와 ‘이름 다름’ 표시를 붙인다 */
+  presentInvoice<T extends { payToken: string; status: InvoiceStatus; depositorName: string | null; student: { name: string; parentName: string | null } }>(
+    invoice: T,
+  ) {
+    return {
+      ...invoice,
+      payUrl: this.messaging.payUrl(invoice.payToken),
+      // 입금자명이 원생·학부모 이름과 다르면 강사가 통장에서 한 번 더 확인하도록 표시
+      depositorMismatch:
+        invoice.status === InvoiceStatus.REPORTED &&
+        !depositorMatches(invoice.depositorName, [invoice.student.name, invoice.student.parentName]),
     };
   }
 
@@ -368,7 +389,7 @@ export class StudioService {
         startDate: true,
         monthlyFee: true,
         class: { select: { monthlyFee: true } },
-        invoices: { where: { billingMonth: month }, select: { id: true } },
+        invoices: { where: { billingMonth: month, chargeKey: TUITION }, select: { id: true } },
       },
       orderBy: { createdAt: 'asc' },
     });
@@ -519,7 +540,19 @@ export class StudioService {
         skipped.push({ invoiceId: invoice.id, name: invoice.student.name, reason: '연락처가 올바르지 않습니다.' });
         continue;
       }
-      const content = invoiceMessage(
+      const content = invoice.title
+        ? extraChargeMessage(
+            {
+              academyName: invoice.academy.name,
+              studentName: invoice.student.name,
+              title: invoice.title,
+              amount: invoice.amount,
+              dueDate: invoice.dueDate,
+              payUrl: this.messaging.payUrl(invoice.payToken),
+            },
+            reminder,
+          )
+        : invoiceMessage(
         {
           academyName: invoice.academy.name,
           studentName: invoice.student.name,
@@ -539,7 +572,8 @@ export class StudioService {
           to: phone,
           text: content.smsText,
           subject: content.subject,
-          alimtalk: templateId ? { templateId, variables: content.variables } : undefined,
+          // 추가 청구용 알림톡 템플릿은 아직 없어 문자로 보낸다
+          alimtalk: templateId && !invoice.title ? { templateId, variables: content.variables } : undefined,
         },
       });
       byAcademy.set(invoice.academyId, items);
@@ -800,6 +834,8 @@ export class StudioService {
       academy: invoice.academy,
       studentName: invoice.student.name,
       billingMonth: invoice.billingMonth,
+      /** 추가 청구 항목 이름(월 수강료면 null) */
+      title: invoice.title,
       amount: invoice.amount,
       baseAmount: invoice.baseAmount,
       discountAmount: invoice.discountAmount,

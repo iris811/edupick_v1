@@ -47,6 +47,9 @@ export interface RosterStudent {
 export type InvoiceStatus = "UNPAID" | "REPORTED" | "PAID" | "CANCELLED";
 
 export interface Invoice {
+  /** 추가 청구 항목 이름(월 수강료면 null) */
+  title: string | null;
+  chargeId: string | null;
   id: string;
   billingMonth: string;
   amount: number;
@@ -77,7 +80,34 @@ export interface Invoice {
   };
 }
 
+export interface ExtraSummary {
+  unpaidCount: number;
+  reportedCount: number;
+  failedCount: number;
+  outstandingAmount: number;
+}
+
+export interface ChargeItem {
+  id: string;
+  title: string;
+  amount: number;
+  dueDate: string | null;
+  classId: string | null;
+  createdAt: string;
+  count: number;
+  paidCount: number;
+  reportedCount: number;
+  unpaidCount: number;
+  failedCount: number;
+  totalAmount: number;
+  paidAmount: number;
+  outstandingAmount: number;
+  cancelled: boolean;
+}
+
 export interface InvoiceBoard {
+  /** 추가 청구(대회비 등) 중 아직 끝나지 않은 것 */
+  extras: ExtraSummary;
   month: string;
   academy: { id: string; name: string; hasBankAccount: boolean };
   summary: {

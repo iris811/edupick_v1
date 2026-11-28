@@ -287,3 +287,17 @@ export class EnrollWaitlistDto {
   @ApiPropertyOptional({ description: '월 수강료(비우면 반 수강료)' })
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) monthlyFee?: number;
 }
+
+// ─── 추가 청구(대회비·유니폼비 등) ───
+
+export class CreateChargeDto {
+  @ApiProperty({ example: '12월 대회 참가비' }) @IsString() @MinLength(1) @MaxLength(30) title!: string;
+  @ApiProperty({ example: 30000 }) @Type(() => Number) @IsInt() @Min(1) amount!: number;
+  @ApiPropertyOptional({ example: '2026-12-10' }) @IsOptional() @IsDateString() dueDate?: string;
+  @ApiPropertyOptional({ description: '반 단위 청구(그 반 재원생 전체)' }) @IsOptional() @IsUUID() classId?: string;
+  @ApiPropertyOptional({ description: '원생 직접 선택. classId보다 우선' })
+  @IsOptional() @IsArray() @ArrayMaxSize(500) @IsUUID('all', { each: true }) studentIds?: string[];
+  @ApiPropertyOptional({ type: [AmountOverrideDto], description: '원생별 금액(예: 유니폼 사이즈별)' })
+  @IsOptional() @IsArray() @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => AmountOverrideDto) overrides?: AmountOverrideDto[];
+  @ApiPropertyOptional({ default: true }) @IsOptional() @IsBoolean() send?: boolean;
+}

@@ -21,6 +21,8 @@ interface PublicInvoice {
   };
   studentName: string;
   billingMonth: string;
+  /** 추가 청구 항목 이름(월 수강료면 null) */
+  title: string | null;
   amount: number;
   baseAmount: number | null;
   discountAmount: number;
@@ -105,7 +107,7 @@ export default function PayPage({ params }: { params: Promise<{ token: string }>
       {data ? (
         <>
           <p className="text-sm font-semibold text-text-secondary">{data.academy.name}</p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-text-primary">{monthLabel(data.billingMonth)} 수강료 안내</h1>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-text-primary">{data.title ?? `${monthLabel(data.billingMonth)} 수강료`} 안내</h1>
 
           <Card className="mt-5">
             <p className="text-sm text-text-secondary">{data.studentName} 학생</p>

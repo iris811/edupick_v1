@@ -150,6 +150,9 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
           <Link href="/studio/billing" className="mt-5 block rounded-2xl bg-surface p-5 shadow-card hover:bg-surface-muted">
             <p className="text-sm text-text-secondary">{academy.name} · {monthLabel(month)} 아직 받을 돈</p>
             <p className="mt-1 text-3xl font-bold tabular-nums text-text-primary">{won(summary.outstandingAmount)}</p>
+            {board.data && board.data.extras.outstandingAmount > 0 ? (
+              <p className="mt-1 text-sm text-text-secondary">+ 추가 청구(대회비 등) {won(board.data.extras.outstandingAmount)}</p>
+            ) : null}
             <p className="mt-2 text-sm text-text-secondary">
               {summary.count}건 중 <span className="font-semibold text-success">{summary.paidCount}건 완납</span> · 재원생 {academy.activeStudentCount}명
             </p>
@@ -164,6 +167,19 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
                   icon={<AlertTriangle size={20} />}
                   title={`발송 실패 ${summary.failedCount}건`}
                   description="번호를 확인하고 다시 보내 주세요."
+                />
+              ) : null}
+              {board.data && board.data.extras.failedCount + board.data.extras.reportedCount > 0 ? (
+                <TodoRow
+                  href="/studio/billing?view=extra"
+                  tone={board.data.extras.failedCount ? "danger" : "warning"}
+                  icon={<ReceiptText size={20} />}
+                  title={
+                    board.data.extras.failedCount
+                      ? `추가 청구 발송 실패 ${board.data.extras.failedCount}건`
+                      : `추가 청구 입금 알림 ${board.data.extras.reportedCount}건`
+                  }
+                  description={board.data.extras.failedCount ? "번호를 확인하고 다시 보내 주세요." : "통장을 보고 ‘입금 확인’을 눌러 주세요."}
                 />
               ) : null}
               {acceptedCount > 0 ? (
@@ -211,7 +227,7 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
                   description={academy.autoRemindEnabled ? "자동 독촉이 켜져 있어요. 직접 보낼 수도 있어요." : "한 번에 독촉을 보내거나 자동 독촉을 켤 수 있어요."}
                 />
               ) : null}
-              {summary.reportedCount === 0 && notBilled === 0 && summary.unpaidCount === 0 && summary.failedCount === 0 && acceptedCount === 0 && seatsToOffer.length === 0 ? (
+              {summary.reportedCount === 0 && notBilled === 0 && summary.unpaidCount === 0 && summary.failedCount === 0 && acceptedCount === 0 && seatsToOffer.length === 0 && (board.data?.extras.failedCount ?? 0) + (board.data?.extras.reportedCount ?? 0) === 0 ? (
                 <p className="rounded-2xl bg-surface px-4 py-6 text-center text-sm text-text-secondary shadow-card">
                   밀린 일이 없어요. 이번 달 수강료를 모두 받았어요.
                 </p>

@@ -117,6 +117,10 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 - 공통 컴포넌트는 `components/ui/`에 있다(Button, Field, Feedback(Sheet·ConfirmSheet·Notice·SegmentedTabs), Layout(PageHeader·StickyActionBar·EmptyState), Badge, TabBar).
 - 로그인한 화면을 확인할 때는 Edge를 DevTools 프로토콜로 띄워 localStorage에 토큰을 넣고 390px로 캡처한다. 방법은 `docs/dev-log/2026-11-28.md`에 있다. Edge를 `--remote-debugging-port`로 띄우고 `Emulation.setDeviceMetricsOverride`로 화면 크기를 정한다.
 
+### 추가 청구(대회비 등)
+- 청구서는 (원생, 월, `chargeKey`)마다 하나다. 월 수강료는 `chargeKey = 'TUITION'`(상수 `TUITION`)이고, 추가 청구는 `Charge.id`다. **월 수강료를 다루는 쿼리에는 반드시 `chargeKey: TUITION`을 넣는다.** 넣지 않으면 추가 청구가 섞인다.
+- 추가 청구 문자는 `title`이 있는 청구서에서 `extraChargeMessage`로 만든다. 알림톡은 쓰지 않는다(항목형 템플릿 승인 전).
+
 ### 대기자(빈자리 안내)
 - ‘타임’은 반(`Class`)이고 정원은 `maxStudents`다. 빈자리 계산은 `src/studio/seats.ts`(`openSeats`)에 있다.
 - 선착순은 `SeatOffer.remaining`을 `updateMany(... remaining > 0)`로 줄여서 지킨다. 트랜잭션 밖에서 남은 자리를 읽고 판단하지 않는다.

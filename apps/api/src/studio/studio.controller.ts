@@ -16,6 +16,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import {
+  CreateChargeDto,
   AddWaitlistDto,
   CreateSeatOfferDto,
   EnrollWaitlistDto,
@@ -38,6 +39,7 @@ import {
 import { StudioService } from './studio.service';
 import { AttendanceService } from './attendance.service';
 import { WaitlistService } from './waitlist.service';
+import { ChargesService } from './charges.service';
 
 const userId = (req: Request) => (req as any).user.id as string;
 
@@ -50,6 +52,7 @@ export class StudioController {
     private readonly studio: StudioService,
     private readonly attendance: AttendanceService,
     private readonly waitlist: WaitlistService,
+    private readonly charges: ChargesService,
   ) {}
 
   @Get('messaging/status')
@@ -317,5 +320,31 @@ export class StudioController {
   @ApiOperation({ summary: '빈자리 안내 마감' })
   closeSeatOffer(@Req() req: Request, @Param('offerId', ParseUUIDPipe) offerId: string) {
     return this.waitlist.closeOffer(userId(req), offerId);
+  }
+
+  // ─── 추가 청구 ───
+
+  @Get('academies/:academyId/charges')
+  @ApiOperation({ summary: '추가 청구(대회비 등) 목록과 납부 현황' })
+  listCharges(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string) {
+    return this.charges.list(userId(req), academyId);
+  }
+
+  @Post('academies/:academyId/charges')
+  @ApiOperation({ summary: '추가 청구 만들기(반·원생 선택, 원생별 금액) 후 안내 발송' })
+  createCharge(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string, @Body() dto: CreateChargeDto) {
+    return this.charges.create(userId(req), academyId, dto);
+  }
+
+  @Get('charges/:chargeId')
+  @ApiOperation({ summary: '추가 청구 한 건의 원생별 청구서' })
+  chargeDetail(@Req() req: Request, @Param('chargeId', ParseUUIDPipe) chargeId: string) {
+    return this.charges.detail(userId(req), chargeId);
+  }
+
+  @Post('charges/:chargeId/cancel')
+  @ApiOperation({ summary: '추가 청구의 미납분 취소(입금 알림·완납은 유지)' })
+  cancelCharge(@Req() req: Request, @Param('chargeId', ParseUUIDPipe) chargeId: string) {
+    return this.charges.cancel(userId(req), chargeId);
   }
 }
