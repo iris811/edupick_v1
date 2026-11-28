@@ -306,6 +306,8 @@ export interface SeatSlot {
   /** 수락했지만 아직 원생 등록 전 */
   acceptedPending: number;
   openSeats: number;
+  /** 학부모가 링크로 새로 신청했고 아직 안 본 수 */
+  newApplications: number;
   /** 타임표용 시간표 */
   schedules: Array<{ dayOfWeek: DayOfWeek; startTime: string; endTime: string }>;
   offer: SeatOfferSummary | null;
@@ -340,6 +342,12 @@ export interface WaitlistEntry {
   note: string | null;
   status: WaitlistStatus;
   acceptedAt: string | null;
+  /** 강사 직접 추가 / 학부모 링크 신청 */
+  source: "TEACHER" | "PUBLIC";
+  kakaoVerified: boolean;
+  birthYear: number | null;
+  /** 이번에 처음 본 링크 신청 */
+  isNew?: boolean;
   createdAt: string;
   position: number | null;
   lastOffer: {
@@ -369,4 +377,16 @@ export function deadlineLabel(value: string) {
   const day = fmt(target) === today ? "오늘" : fmt(target) === tomorrow ? "내일" : new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", timeZone: "Asia/Seoul" }).format(target);
   const time = new Intl.DateTimeFormat("ko-KR", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Seoul" }).format(target);
   return `${day} ${time}`;
+}
+
+// ─── 공개 대기 신청(대기자 C단계) ───
+
+export interface JoinSettings {
+  enabled: boolean;
+  code: string | null;
+  showWaitCount: boolean;
+  requireKakao: boolean;
+  /** 서버에 카카오 로그인 키가 있는지(없으면 확인 없이 받고 ‘미확인’ 표시) */
+  kakaoAvailable: boolean;
+  classes: Array<{ classId: string; label: string; joinOpen: boolean }>;
 }

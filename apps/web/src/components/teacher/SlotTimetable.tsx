@@ -37,6 +37,7 @@ function Badges({ slot }: { slot: SeatSlot }) {
         <StatusBadge tone="success">빈 {slot.openSeats}</StatusBadge>
       ) : null}
       {slot.waitingCount > 0 ? <StatusBadge tone="neutral">대기 {slot.waitingCount}</StatusBadge> : null}
+      {slot.newApplications > 0 ? <StatusBadge tone="info">새 신청 {slot.newApplications}</StatusBadge> : null}
       {slot.acceptedPending > 0 ? <StatusBadge tone="warning">수락 {slot.acceptedPending}</StatusBadge> : null}
     </span>
   );
@@ -48,6 +49,7 @@ function CompactStatus({ slot }: { slot: SeatSlot }) {
   if (slot.offer) parts.push({ text: slot.offer.mode === "SEQUENTIAL" ? "순번 안내 중" : "안내 중", className: "text-primary" });
   else if (slot.openSeats > 0) parts.push({ text: `빈 ${slot.openSeats}`, className: "text-success" });
   if (slot.waitingCount > 0) parts.push({ text: `대기 ${slot.waitingCount}`, className: "text-text-secondary" });
+  if (slot.newApplications > 0) parts.push({ text: `새 신청 ${slot.newApplications}`, className: "text-primary" });
   if (slot.acceptedPending > 0) parts.push({ text: `수락 ${slot.acceptedPending}`, className: "text-warning" });
   if (parts.length === 0) return null;
   return (

@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, BellRing, Check, ChevronRight, ClipboardList, Copy, Plus, UserPlus, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, BellRing, Check, ChevronRight, ClipboardList, Copy, Link2, Plus, UserPlus, Users } from "lucide-react";
 import { StudioPageShell } from "@/components/teacher/StudioPageShell";
 import { FixPhoneField } from "@/components/teacher/FixPhoneField";
 import { KakaoPreview } from "@/components/teacher/KakaoPreview";
 import { SlotTimetable } from "@/components/teacher/SlotTimetable";
+import { JoinLinkSheet } from "@/components/teacher/JoinLinkSheet";
 import { StatusBadge } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { ConfirmSheet, Notice, SegmentedTabs, Sheet } from "@/components/ui/Feedback";
@@ -17,6 +18,7 @@ import {
   type AcceptedWaitlistEntry,
   deadlineLabel,
   formatPhone,
+  type JoinSettings,
   type SeatOfferMode,
   type SeatOfferProgressState,
   type SeatSlot,
@@ -425,8 +427,15 @@ function SlotSheet({ academy, slot, onClose, onResult }: { academy: StudioAcadem
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2">
                           <span className="truncate text-[15px] font-semibold text-text-primary">{entry.childName}</span>
+                          {entry.isNew ? <StatusBadge tone="info">새 신청</StatusBadge> : null}
                           {last ? <StatusBadge tone={last.tone}>{last.text}</StatusBadge> : null}
                         </span>
+                        {entry.source === "PUBLIC" ? (
+                          <span className="block text-xs text-text-tertiary">
+                            링크 신청 · {entry.kakaoVerified ? "카카오 확인" : "카카오 미확인"}
+                            {entry.birthYear ? ` · ${entry.birthYear}년생` : ""}
+                          </span>
+                        ) : null}
                         {entry.lastOffer?.sendError ? (
                           <span className="block text-sm text-text-secondary">
                             <FixPhoneField
@@ -526,6 +535,11 @@ function WaitlistBoard({ academy }: { academy: StudioAcademy }) {
     queryKey: ["studio-slots", academy.id],
     queryFn: () => api.get<SeatSlot[]>(`/studio/academies/${academy.id}/slots`),
   });
+  const [joinOpen, setJoinOpen] = useState(false);
+  const join = useQuery({
+    queryKey: ["studio-join-settings", academy.id],
+    queryFn: () => api.get<JoinSettings>(`/studio/academies/${academy.id}/join-settings`),
+  });
   const accepted = useQuery({
     queryKey: ["studio-waitlist-accepted", academy.id],
     queryFn: () => api.get<AcceptedWaitlistEntry[]>(`/studio/academies/${academy.id}/waitlist/accepted`),
@@ -535,6 +549,7 @@ function WaitlistBoard({ academy }: { academy: StudioAcademy }) {
   if (slots.error) return <Notice tone="danger" className="mt-5">{errorText(slots.error, "불러오지 못했어요.")}</Notice>;
   const list = slots.data ?? [];
   const slot = list.find((item) => item.classId === selected) ?? null;
+  const totalNew = list.reduce((sum, item) => sum + (item.newApplications ?? 0), 0);
 
   if (list.length === 0) {
     return (
@@ -577,6 +592,26 @@ function WaitlistBoard({ academy }: { academy: StudioAcademy }) {
         </Section>
       ) : null}
 
+      <button
+        type="button"
+        onClick={() => setJoinOpen(true)}
+        className="mt-4 flex min-h-16 w-full items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-left shadow-card hover:bg-surface-muted"
+      >
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+          <Link2 size={20} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-semibold text-text-primary">대기 신청 링크·QR</span>
+          <span className="block text-sm text-text-secondary">
+            {join.data?.enabled
+              ? `신청 받는 중${totalNew > 0 ? ` · 새 신청 ${totalNew}건` : ""}`
+              : "학부모가 링크·QR로 직접 대기를 신청하게 해요"}
+          </span>
+        </span>
+        <ChevronRight size={18} className="shrink-0 text-text-tertiary" />
+      </button>
+      <JoinLinkSheet academy={academy} open={joinOpen} onClose={() => setJoinOpen(false)} />
+
       <Section title="타임별 정원과 대기">
         <SegmentedTabs<View>
           ariaLabel="보기 방식"
@@ -611,6 +646,7 @@ function WaitlistBoard({ academy }: { academy: StudioAcademy }) {
                         <StatusBadge tone="success">빈자리 {item.openSeats}</StatusBadge>
                       ) : null}
                       {item.waitingCount > 0 ? <StatusBadge tone="neutral">대기 {item.waitingCount}</StatusBadge> : null}
+                      {item.newApplications > 0 ? <StatusBadge tone="info">새 신청 {item.newApplications}</StatusBadge> : null}
                       {item.acceptedPending > 0 ? <StatusBadge tone="warning">수락 {item.acceptedPending}</StatusBadge> : null}
                     </span>
                   </span>

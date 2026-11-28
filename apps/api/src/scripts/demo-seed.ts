@@ -27,6 +27,7 @@ import {
   RosterStudentStatus,
   SeatOfferResponse,
   SeatOfferStatus,
+  WaitlistSource,
   WaitlistStatus,
 } from '@prisma/client';
 import { TERMS_VERSION } from '../auth/terms';
@@ -397,6 +398,9 @@ async function seedProfile(prisma: PrismaClient, profile: Profile, password: str
       ...profile.academy,
       ...profile.bank,
       isDemo: true,
+      // 대기 신청 링크도 켜 둔다(설명하며 QR을 보여 줄 수 있게)
+      joinEnabled: true,
+      joinCode: randomBytes(5).toString('hex').slice(0, 8),
       autoRemindEnabled: profile.autoRemind,
       autoRemindDaysAfterDue: 3,
       siblingDiscountType: profile.sibling?.type ?? null,
@@ -807,8 +811,22 @@ async function seedProfile(prisma: PrismaClient, profile: Profile, password: str
         createdAt: new Date(now.getTime() - (70 - i * Math.floor(60 / spec.waiting!)) * DAY_MS),
         status: WaitlistStatus.WAITING as WaitlistStatus,
         acceptedAt: null as Date | null,
+        // 맨 뒤 대기자는 학부모가 링크로 신청한 것으로(‘새 신청’ 시연)
+        ...(i === spec.waiting! - 1
+          ? {
+              source: WaitlistSource.PUBLIC,
+              kakaoVerified: true,
+              birthYear: 2018 + (i % 3),
+              consentAt: new Date(now.getTime() - 26 * 3600_000),
+              consentVersion: '2026-11-29',
+              statusToken: token(),
+              createdAt: new Date(now.getTime() - 26 * 3600_000),
+            }
+          : {}),
       };
     });
+    // 대기 순번은 신청 시각 순서
+    for (const entry of entries) Object.assign(entry, { sortAt: entry.createdAt });
     const label = slotLabel(spec.name, spec.days.map((dayOfWeek) => ({ dayOfWeek, startTime: spec.start })));
     const tokens = entries.map(() => token());
 

@@ -68,6 +68,11 @@ export class WaitlistService {
   /** 타임별 정원·재원생·대기·빈자리·안내 상태 */
   async slots(userId: string, academyId: string) {
     await this.assertAcademy(userId, academyId);
+    return this.slotsForAcademy(academyId);
+  }
+
+  /** 권한 확인 없이 타임 현황(공개 신청 화면도 쓴다) */
+  async slotsForAcademy(academyId: string) {
     // 화면을 열 때도 순번대로 안내를 최신으로(크론 5분을 기다리지 않게)
     const sequential = await this.prisma.seatOffer.findMany({
       where: { academyId, status: SeatOfferStatus.OPEN, mode: SeatOfferMode.SEQUENTIAL },
@@ -75,7 +80,7 @@ export class WaitlistService {
     });
     for (const offer of sequential) await this.advanceSequential(offer.id);
     await this.expireOffers();
-    const [classes, active, waiting, accepted, offers] = await Promise.all([
+    const [classes, active, waiting, accepted, fresh, offers] = await Promise.all([
       this.prisma.class.findMany({
         where: { academyId, status: { not: 'CLOSED' } },
         select: {
@@ -90,6 +95,11 @@ export class WaitlistService {
       this.prisma.rosterStudent.groupBy({ by: ['classId'], where: { academyId, status: RosterStudentStatus.ACTIVE, classId: { not: null } }, _count: { _all: true } }),
       this.prisma.waitlistEntry.groupBy({ by: ['classId'], where: { academyId, status: WaitlistStatus.WAITING }, _count: { _all: true } }),
       this.prisma.waitlistEntry.groupBy({ by: ['classId'], where: { academyId, status: WaitlistStatus.ACCEPTED }, _count: { _all: true } }),
+      this.prisma.waitlistEntry.groupBy({
+        by: ['classId'],
+        where: { academyId, status: WaitlistStatus.WAITING, source: 'PUBLIC', seenAt: null },
+        _count: { _all: true },
+      }),
       this.prisma.seatOffer.findMany({
         where: { academyId, status: SeatOfferStatus.OPEN },
         select: {
@@ -123,6 +133,8 @@ export class WaitlistService {
         activeCount,
         waitingCount: count(waiting, klass.id),
         acceptedPending,
+        /** 학부모가 링크로 새로 신청했고 강사가 아직 안 본 수 */
+        newApplications: count(fresh, klass.id),
         openSeats: openSeats({ capacity: klass.maxStudents, activeCount, acceptedPending, offering: offer?.remaining ?? 0 }),
         schedules: klass.schedules,
         offer: offer ? this.offerSummary(offer) : null,
@@ -152,8 +164,11 @@ export class WaitlistService {
         },
       },
     });
+    const unseen = entries.filter((entry) => entry.source === 'PUBLIC' && !entry.seenAt).map((entry) => entry.id);
+    if (unseen.length) await this.prisma.waitlistEntry.updateMany({ where: { id: { in: unseen } }, data: { seenAt: new Date() } });
     let position = 0;
     return entries.map(({ recipients, ...entry }) => ({
+      isNew: unseen.includes(entry.id),
       ...entry,
       position: entry.status === WaitlistStatus.WAITING ? ++position : null,
       lastOffer: recipients[0] ?? null,

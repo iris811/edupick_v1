@@ -210,3 +210,14 @@ summary:focus-visible {
     scroll-behavior: auto !important;
   }
 }
+
+/* 인쇄(QR 포스터 등): 버튼·탭은 감춘다 */
+@media print {
+  .no-print,
+  nav {
+    display: none !important;
+  }
+  body {
+    background: #fff !important;
+  }
+}

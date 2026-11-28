@@ -137,6 +137,12 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 - 청구서는 (원생, 월, `chargeKey`)마다 하나다. 월 수강료는 `chargeKey = 'TUITION'`(상수 `TUITION`)이고, 추가 청구는 `Charge.id`다. **월 수강료를 다루는 쿼리에는 반드시 `chargeKey: TUITION`을 넣는다.** 넣지 않으면 추가 청구가 섞인다.
 - 추가 청구 문자는 `title`이 있는 청구서에서 `extraChargeMessage`로 만든다. 알림톡은 쓰지 않는다(항목형 템플릿 승인 전).
 
+### 대기자 C단계(공개 대기 신청)
+- 공개 API는 `src/studio/public-join.controller.ts`/`public-join.service.ts`(`/public/join/:code`, `/public/waitlist-status/:token`)이고, 웹은 `/join/[code]`, `/join/kakao`, `/waitlist/[token]`이다.
+- 카카오 확인은 `KAKAO_REST_API_KEY`(api)와 `NEXT_PUBLIC_KAKAO_REST_API_KEY`(web)가 **둘 다** 있어야 켜진다. 없으면 확인 없이 받고 `kakaoVerified = false`로 둔다. 설정은 `KakaoLoginSetup.md`를 따른다.
+- 신청용 토큰은 `JWT_SECRET`으로 서명한 30분짜리 HMAC이다. 신청 API는 IP당 분당 10번까지라, 로컬 검증 스크립트는 호출 사이에 간격을 둔다.
+- 동의 문구를 바꾸면 `JOIN_CONSENT_VERSION`과 `/join` 화면의 동의 목록을 함께 고친다.
+
 ### 대기자 B단계(순번대로 안내·타임표)
 - 순번대로 안내(`SeatOffer.mode = SEQUENTIAL`)의 흐름
   - 대기자 전원을 `queueOrder` 순서로 수신자에 미리 만든다. 보낼 때는 한 명씩 `sentAt`·`expiresAt`을 채운다.

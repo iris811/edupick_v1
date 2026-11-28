@@ -329,3 +329,35 @@ export class FixParentPhoneDto {
 export class MoveWaitlistDto {
   @ApiProperty({ enum: ['up', 'down'] }) @IsIn(['up', 'down']) direction!: 'up' | 'down';
 }
+
+// ─── 공개 대기 신청(대기자 C단계) ───
+
+export class JoinKakaoDto {
+  @ApiProperty() @IsString() @MaxLength(512) code!: string;
+  @ApiProperty() @IsString() @MaxLength(300) redirectUri!: string;
+}
+
+export class JoinApplyDto {
+  @ApiPropertyOptional({ description: '카카오 확인 토큰(/kakao 응답)' }) @IsOptional() @IsString() @MaxLength(1000) applicantToken?: string;
+  @ApiProperty() @IsArray() @ArrayMaxSize(5) @IsUUID('all', { each: true }) classIds!: string[];
+  @ApiProperty({ example: '김하린' }) @IsString() @MinLength(1) @MaxLength(40) childName!: string;
+  @ApiPropertyOptional({ example: 2019 }) @IsOptional() @Type(() => Number) @IsInt() birthYear?: number;
+  @ApiProperty({ example: '김지은' }) @IsString() @MinLength(1) @MaxLength(40) parentName!: string;
+  @ApiProperty({ example: '010-1234-5678' }) @IsString() @MaxLength(20) parentPhone!: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) note?: string;
+  @ApiProperty({ description: '개인정보 수집·이용 동의' }) @IsBoolean() agree!: boolean;
+  /** 봇 막기용 빈칸(사람에게는 보이지 않음) */
+  @IsOptional() @IsString() @MaxLength(200) website?: string;
+}
+
+export class JoinCancelDto {
+  @ApiProperty() @IsUUID() entryId!: string;
+}
+
+export class JoinSettingsDto {
+  @ApiProperty() @IsBoolean() enabled!: boolean;
+  @ApiProperty() @IsBoolean() showWaitCount!: boolean;
+  @ApiProperty() @IsBoolean() requireKakao!: boolean;
+  @ApiPropertyOptional({ description: '신청 링크에 보일 타임' }) @IsOptional() @IsArray() @ArrayMaxSize(200) @IsUUID('all', { each: true }) openClassIds?: string[];
+  @ApiPropertyOptional({ description: '링크(코드) 새로 만들기 — 예전 링크·포스터는 열리지 않는다' }) @IsOptional() @IsBoolean() regenerate?: boolean;
+}

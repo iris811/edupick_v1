@@ -16,6 +16,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import {
+  JoinSettingsDto,
   MoveWaitlistDto,
   FixParentPhoneDto,
   ClassChangeDayQueryDto,
@@ -45,6 +46,7 @@ import { AttendanceService } from './attendance.service';
 import { WaitlistService } from './waitlist.service';
 import { ChargesService } from './charges.service';
 import { ClassChangesService } from './class-changes.service';
+import { PublicJoinService } from './public-join.service';
 
 const userId = (req: Request) => (req as any).user.id as string;
 
@@ -59,6 +61,7 @@ export class StudioController {
     private readonly waitlist: WaitlistService,
     private readonly charges: ChargesService,
     private readonly classChanges: ClassChangesService,
+    private readonly publicJoin: PublicJoinService,
   ) {}
 
   @Get('messaging/status')
@@ -320,6 +323,18 @@ export class StudioController {
   @ApiOperation({ summary: '대기자 메모 수정, 대기에서 빼기, 다시 대기로' })
   updateWaitlist(@Req() req: Request, @Param('entryId', ParseUUIDPipe) entryId: string, @Body() dto: UpdateWaitlistDto) {
     return this.waitlist.updateEntry(userId(req), entryId, dto);
+  }
+
+  @Get('academies/:academyId/join-settings')
+  @ApiOperation({ summary: '공개 대기 신청 링크 설정' })
+  joinSettings(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string) {
+    return this.publicJoin.settings(userId(req), academyId);
+  }
+
+  @Put('academies/:academyId/join-settings')
+  @ApiOperation({ summary: '공개 대기 신청 켜기·끄기, 타임 고르기, 링크 새로 만들기' })
+  updateJoinSettings(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string, @Body() dto: JoinSettingsDto) {
+    return this.publicJoin.updateSettings(userId(req), academyId, dto);
   }
 
   @Post('waitlist/:entryId/move')
