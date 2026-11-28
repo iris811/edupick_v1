@@ -10,5 +10,5 @@ dist/
 coverage/
 .DS_Store
 Thumbs.db
-images/
+/images/
 apps/web/images/character.png
