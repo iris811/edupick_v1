@@ -117,6 +117,11 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 - 공통 컴포넌트는 `components/ui/`에 있다(Button, Field, Feedback(Sheet·ConfirmSheet·Notice·SegmentedTabs), Layout(PageHeader·StickyActionBar·EmptyState), Badge, TabBar).
 - 로그인한 화면을 확인할 때는 Edge를 DevTools 프로토콜로 띄워 localStorage에 토큰을 넣고 390px로 캡처한다. 방법은 `docs/dev-log/2026-11-28.md`에 있다. Edge를 `--remote-debugging-port`로 띄우고 `Emulation.setDeviceMetricsOverride`로 화면 크기를 정한다.
 
+### 체험(데모) 계정
+- 학원 종류별 체험 계정 5개(`demo-<종류>@edupick.local`)는 `src/scripts/demo-seed.ts`로 만든다. 비밀번호와 실행 명령은 `docs/dev-log/test-accounts.local.md`(git 제외)에 있다.
+- 운영에서 실행하는 명령: `railway ssh --service api -- 'DEMO_SEED_PASSWORDS="…" node dist/scripts/demo-seed.js'`. 날짜는 실행한 날 기준이라, 영업 설명 전날 다시 돌리면 데이터가 새로워진다.
+- `Academy.isDemo = true`인 학원은 `MessagingService.dispatch`가 항상 테스트 발송기로 보낸다. **발송 경로를 새로 만들 때도 `dispatch`를 거쳐야** 이 안전장치가 걸린다.
+
 ### 추가 청구(대회비 등)
 - 청구서는 (원생, 월, `chargeKey`)마다 하나다. 월 수강료는 `chargeKey = 'TUITION'`(상수 `TUITION`)이고, 추가 청구는 `Charge.id`다. **월 수강료를 다루는 쿼리에는 반드시 `chargeKey: TUITION`을 넣는다.** 넣지 않으면 추가 청구가 섞인다.
 - 추가 청구 문자는 `title`이 있는 청구서에서 `extraChargeMessage`로 만든다. 알림톡은 쓰지 않는다(항목형 템플릿 승인 전).

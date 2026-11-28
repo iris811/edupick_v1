@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { MessageKind, MessageStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { MESSAGE_PROVIDER, MessageProvider, OutgoingMessage } from './messaging.types';
+import { MockMessageProvider } from './providers/mock.provider';
 
 export interface DispatchItem {
   message: OutgoingMessage;
@@ -22,6 +23,8 @@ const BATCH_SIZE = 500;
 
 @Injectable()
 export class MessagingService {
+  private readonly demoProvider = new MockMessageProvider();
+
   constructor(
     @Inject(MESSAGE_PROVIDER) private readonly provider: MessageProvider,
     private readonly prisma: PrismaService,
@@ -61,10 +64,13 @@ export class MessagingService {
   /** 메시지를 발송하고 결과를 MessageLog에 남긴다. */
   async dispatch(academyId: string, items: DispatchItem[]): Promise<DispatchOutcome[]> {
     const outcomes: DispatchOutcome[] = [];
+    // 체험(데모) 학원은 실제 발송 대신 테스트 발송기로 보낸다(가짜 번호로 문자가 나가지 않게)
+    const academy = await this.prisma.academy.findUnique({ where: { id: academyId }, select: { isDemo: true } });
+    const provider = academy?.isDemo ? this.demoProvider : this.provider;
 
     for (let start = 0; start < items.length; start += BATCH_SIZE) {
       const chunk = items.slice(start, start + BATCH_SIZE);
-      const results = await this.provider.send(chunk.map((item) => item.message));
+      const results = await provider.send(chunk.map((item) => item.message));
 
       await this.prisma.messageLog.createMany({
         data: chunk.map((item, index) => ({

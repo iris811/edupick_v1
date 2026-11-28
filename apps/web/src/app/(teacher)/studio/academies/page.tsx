@@ -29,6 +29,9 @@ interface OwnedAcademy {
   hasParking: boolean;
   monthlyFeeMin: number | null;
   monthlyFeeMax: number | null;
+  bankName: string | null;
+  bankAccount: string | null;
+  bankHolder: string | null;
   metrics: { classCount: number; openClassCount: number; activeEnrollmentCount: number };
 }
 
@@ -42,6 +45,9 @@ interface FormState {
   monthlyFeeMax: string;
   hasShuttle: boolean;
   hasParking: boolean;
+  bankName: string;
+  bankAccount: string;
+  bankHolder: string;
 }
 
 // 위치(좌표)는 서버가 주소로 자동으로 찾는다(학원 찾기 기능에서만 쓰인다)
@@ -55,6 +61,9 @@ const emptyForm: FormState = {
   monthlyFeeMax: "",
   hasShuttle: false,
   hasParking: false,
+  bankName: "",
+  bankAccount: "",
+  bankHolder: "",
 };
 
 const toForm = (academy: OwnedAcademy): FormState => ({
@@ -67,6 +76,9 @@ const toForm = (academy: OwnedAcademy): FormState => ({
   monthlyFeeMax: academy.monthlyFeeMax ? String(academy.monthlyFeeMax) : "",
   hasShuttle: academy.hasShuttle,
   hasParking: academy.hasParking,
+  bankName: academy.bankName ?? "",
+  bankAccount: academy.bankAccount ?? "",
+  bankHolder: academy.bankHolder ?? "",
 });
 
 const digits = (value: string) => {
@@ -85,10 +97,17 @@ function AcademyForm({
   const [form, setForm] = useState<FormState>(editing ? toForm(editing) : emptyForm);
   const set = (patch: Partial<FormState>) => setForm((current) => ({ ...current, ...patch }));
   const categories = form.categories.split(",").map((item) => item.trim()).filter(Boolean);
-  const canSubmit = form.name.trim() && form.address.trim() && categories.length > 0;
+  // 입금 계좌는 세 칸을 모두 채우거나 모두 비운다(수납 화면에서도 같은 계좌를 고칠 수 있다)
+  const bankFields = [form.bankName, form.bankAccount, form.bankHolder].map((value) => value.trim());
+  const bankFilled = bankFields.every(Boolean);
+  const bankPartial = !bankFilled && bankFields.some(Boolean);
+  const bankChanged =
+    bankFilled &&
+    (bankFields[0] !== (editing?.bankName ?? "") || bankFields[1] !== (editing?.bankAccount ?? "") || bankFields[2] !== (editing?.bankHolder ?? ""));
+  const canSubmit = form.name.trim() && form.address.trim() && categories.length > 0 && !bankPartial;
 
   const submit = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const payload = {
         name: form.name.trim(),
         address: form.address.trim(),
@@ -100,11 +119,20 @@ function AcademyForm({
         monthlyFeeMin: digits(form.monthlyFeeMin),
         monthlyFeeMax: digits(form.monthlyFeeMax),
       };
-      return editing
+      const saved = await (editing
         ? api.patch<OwnedAcademy>(`/academies/${editing.id}`, payload)
-        : api.post<OwnedAcademy>("/academies", payload);
+        : api.post<OwnedAcademy>("/academies", payload));
+      if (bankChanged) {
+        await api.patch(`/studio/academies/${saved.id}/bank-account`, {
+          bankName: bankFields[0],
+          bankAccount: bankFields[1],
+          bankHolder: bankFields[2],
+        });
+      }
+      return saved;
     },
     onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["studio-invoices"] });
       void queryClient.invalidateQueries({ queryKey: ["my-academies"] });
       void queryClient.invalidateQueries({ queryKey: ["studio-academies"] });
       onDone(!editing);
@@ -125,6 +153,24 @@ function AcademyForm({
       <Field label="학원 전화번호" optional hint="학부모 결제 안내 페이지에 ‘학원 문의’로 보여요.">
         <Input inputMode="tel" value={form.phone} onChange={(e) => set({ phone: e.target.value })} placeholder="02-1234-5678" />
       </Field>
+
+      <div className="rounded-xl border border-line p-4">
+        <p className="text-sm font-semibold text-text-primary">수강료 입금 계좌</p>
+        <p className="mt-0.5 text-xs leading-5 text-text-tertiary">학부모 결제 안내 페이지에 보여요. 수납 화면에서도 고칠 수 있어요.</p>
+        <div className="mt-3 space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="은행" optional>
+              <Input value={form.bankName} onChange={(e) => set({ bankName: e.target.value })} placeholder="예: 국민은행" />
+            </Field>
+            <Field label="예금주" optional>
+              <Input value={form.bankHolder} onChange={(e) => set({ bankHolder: e.target.value })} />
+            </Field>
+          </div>
+          <Field label="계좌번호" optional error={bankPartial ? "은행, 계좌번호, 예금주를 모두 적어 주세요." : undefined}>
+            <Input inputMode="numeric" value={form.bankAccount} onChange={(e) => set({ bankAccount: e.target.value })} placeholder="숫자와 - 만 입력" />
+          </Field>
+        </div>
+      </div>
 
       <details className="group rounded-xl bg-surface-muted">
         <summary className="flex h-12 cursor-pointer list-none items-center justify-between px-4 text-sm font-medium text-text-secondary">

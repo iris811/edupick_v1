@@ -169,6 +169,8 @@ model Academy {
   /// 형제 할인: 같은 학부모 번호의 두 번째 원생부터 적용(첫째는 정가)
   siblingDiscountType    DiscountType?
   siblingDiscountValue   Int           @default(0)
+  /// 영업 설명용 체험(데모) 학원. 문자·알림은 실제로 나가지 않는다(발송 기록만 남김)
+  isDemo                 Boolean       @default(false)
   createdAt              DateTime      @default(now())
   updatedAt              DateTime      @updatedAt
 

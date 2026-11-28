@@ -92,7 +92,11 @@ export function StudioPageShell({ title, description, backHref, action, children
         }
       />
 
-      {enabled && status.data?.testMode ? (
+      {enabled && academy?.isDemo ? (
+        <Notice tone="info" className="mt-3 py-2">
+          체험용 학원이에요 · 원생과 학부모는 예시이고, 문자는 실제로 나가지 않아요
+        </Notice>
+      ) : enabled && status.data?.testMode ? (
         <Notice tone="warning" className="mt-3 py-2">
           테스트 모드 · 실제 문자는 나가지 않아요
         </Notice>

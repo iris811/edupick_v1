@@ -94,6 +94,7 @@ export class StudioService {
         autoRemindRepeat: true,
         siblingDiscountType: true,
         siblingDiscountValue: true,
+        isDemo: true,
         classes: {
           where: { status: { not: 'CLOSED' } },
           select: { id: true, name: true, monthlyFee: true },
