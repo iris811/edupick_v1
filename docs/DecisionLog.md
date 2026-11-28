@@ -145,7 +145,7 @@
 - 발송: `src/messaging/` — `MESSAGING_PROVIDER=mock|solapi`, 알림톡을 우선 시도하고 실패하면 SMS/LMS로 대체
 - Web: `/studio/roster`, `/studio/billing`, `/studio/notice`, `/pay/[token]`
 - 기존 Enrollment/Payment 기반 화면(`/studio/students`, `/studio/payments`, `/studio/announcements`)은 메뉴에서 뺐다. 코드는 남아 있다.
-- 설정 방법은 `docs/MessagingSetup.md`를 따른다.
+- 설정 방법은 `docs/dev-log/MessagingSetup.md`를 따른다.
 
 ## 10. 이 문서 사용 방식
 
