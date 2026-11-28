@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { AttendanceStatus, DiscountType, InvoicePaidMethod, InvoiceStatus, RosterStudentStatus } from '@prisma/client';
+import { AttendanceStatus, DayOfWeek, DiscountType, InvoicePaidMethod, InvoiceStatus, RosterStudentStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -360,4 +360,63 @@ export class JoinSettingsDto {
   @ApiProperty() @IsBoolean() requireKakao!: boolean;
   @ApiPropertyOptional({ description: '신청 링크에 보일 타임' }) @IsOptional() @IsArray() @ArrayMaxSize(200) @IsUUID('all', { each: true }) openClassIds?: string[];
   @ApiPropertyOptional({ description: '링크(코드) 새로 만들기 — 예전 링크·포스터는 열리지 않는다' }) @IsOptional() @IsBoolean() regenerate?: boolean;
+}
+
+// ─── 차량(셔틀) 알림 ───
+
+export class VehicleDto {
+  @ApiProperty({ example: '1호차' }) @IsString() @MinLength(1) @MaxLength(20) name!: string;
+  @ApiPropertyOptional({ example: '스타렉스 · 기사 김기사' }) @IsOptional() @IsString() @MaxLength(60) note?: string;
+}
+
+export class BusStopInputDto {
+  @IsString() @MinLength(1) @MaxLength(40) name!: string;
+  @IsOptional() @Matches(/^\d{2}:\d{2}$/) time?: string;
+  @IsArray() @ArrayMaxSize(60) @IsUUID('all', { each: true }) studentIds!: string[];
+}
+
+export class BusRouteDto {
+  @ApiProperty() @IsUUID() vehicleId!: string;
+  @ApiProperty({ example: '하원 1코스' }) @IsString() @MinLength(1) @MaxLength(30) name!: string;
+  @ApiProperty({ enum: ['PICKUP', 'DROPOFF'] }) @IsIn(['PICKUP', 'DROPOFF']) direction!: 'PICKUP' | 'DROPOFF';
+  @ApiProperty() @IsArray() @ArrayMaxSize(7) @IsIn(['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'], { each: true }) days!: DayOfWeek[];
+  @ApiProperty({ example: '15:40' }) @Matches(/^\d{2}:\d{2}$/) departTime!: string;
+  @ApiProperty({ type: [BusStopInputDto] }) @IsArray() @ArrayMaxSize(40) @ValidateNested({ each: true }) @Type(() => BusStopInputDto) stops!: BusStopInputDto[];
+}
+
+export class ShuttleNotifyDto {
+  @IsBoolean() board!: boolean;
+  @IsBoolean() alight!: boolean;
+  @IsBoolean() arriving!: boolean;
+}
+
+export class GuideSessionDto {
+  @ApiProperty({ example: '1234' }) @Matches(/^\d{4}$/) pin!: string;
+}
+
+export class BusEventDto {
+  @ApiProperty({ enum: ['BOARD', 'ALIGHT', 'SKIP', 'ARRIVING'] }) @IsIn(['BOARD', 'ALIGHT', 'SKIP', 'ARRIVING']) type!: 'BOARD' | 'ALIGHT' | 'SKIP' | 'ARRIVING';
+  @IsOptional() @IsUUID() studentId?: string;
+  @IsOptional() @IsUUID() stopId?: string;
+}
+
+export class BusFinishDto {
+  /** 등원: 탄 아이를 모두 학원 도착(하차)으로 */
+  @IsOptional() @IsBoolean() alightAll?: boolean;
+  /** 안 내린 아이가 있어도 끝내기(확인한 뒤) */
+  @IsOptional() @IsBoolean() force?: boolean;
+}
+
+export class PushKeysDto {
+  @IsString() @MaxLength(200) p256dh!: string;
+  @IsString() @MaxLength(100) auth!: string;
+}
+
+export class PushSubscribeDto {
+  @IsString() @MaxLength(1000) endpoint!: string;
+  @ValidateNested() @Type(() => PushKeysDto) keys!: PushKeysDto;
+}
+
+export class PushUnsubscribeDto {
+  @IsString() @MaxLength(1000) endpoint!: string;
 }

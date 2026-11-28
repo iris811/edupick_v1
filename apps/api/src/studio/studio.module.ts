@@ -9,11 +9,14 @@ import { ChargesService } from './charges.service';
 import { ClassChangesService } from './class-changes.service';
 import { PublicJoinService } from './public-join.service';
 import { PublicJoinController } from './public-join.controller';
+import { BusService } from './bus.service';
+import { PushService } from './push.service';
+import { BusPublicController } from './bus-public.controller';
 import { PublicWaitlistController } from './public-waitlist.controller';
 
 @Module({
-  controllers: [StudioController, PublicPayController, PublicWaitlistController, PublicJoinController],
-  providers: [StudioService, AutoRemindService, AttendanceService, WaitlistService, ChargesService, ClassChangesService, PublicJoinService],
+  controllers: [StudioController, PublicPayController, PublicWaitlistController, PublicJoinController, BusPublicController],
+  providers: [StudioService, AutoRemindService, AttendanceService, WaitlistService, ChargesService, ClassChangesService, PublicJoinService, BusService, PushService],
   exports: [StudioService],
 })
 export class StudioModule {}

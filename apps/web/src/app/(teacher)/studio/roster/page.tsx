@@ -167,6 +167,35 @@ function AddStudentsSheet({ academy, open, onClose, onCreated }: { academy: Stud
 /** 원생 정보 수정 시트: 정보, 상태, 삭제 */
 type SeatHint = { classId: string; label: string; openSeats: number; waitingCount: number };
 
+/** 학부모 차량 알림 링크(누르면 만들고 복사). 차량을 타는 원생의 학부모에게 카카오톡 대화방 등으로 보내면 된다 */
+function ShuttleLinkRow({ studentId }: { studentId: string }) {
+  const [state, setState] = useState<"idle" | "copied" | "error">("idle");
+  const [subscribed, setSubscribed] = useState<boolean | null>(null);
+  return (
+    <div className="flex items-center gap-2 rounded-xl bg-surface-muted px-4 py-2.5 text-sm text-text-secondary">
+      <span className="min-w-0 flex-1">
+        차량 알림 링크{subscribed === null ? "" : subscribed ? " · 학부모가 알림 받는 중" : " · 아직 알림 안 켬"}
+      </span>
+      <Button
+        size="sm"
+        variant="secondary"
+        onClick={async () => {
+          try {
+            const link = await api.get<{ url: string; subscribed: boolean }>(`/studio/students/${studentId}/shuttle-link`);
+            setSubscribed(link.subscribed);
+            await navigator.clipboard.writeText(link.url);
+            setState("copied");
+          } catch {
+            setState("error");
+          }
+        }}
+      >
+        {state === "copied" ? "복사했어요" : state === "error" ? "다시 시도" : "링크 복사"}
+      </Button>
+    </div>
+  );
+}
+
 function EditStudentSheet({
   academy,
   student,
@@ -239,6 +268,7 @@ function EditStudentSheet({
     <>
       <Sheet open onClose={onClose} title={`${student.name} 정보`}>
         <div className="space-y-4">
+          <ShuttleLinkRow studentId={student.id} />
           {attendance.data ? (
             <div className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-text-secondary">
               {monthLabel(month)} 출결 · 출석 <b className="text-success">{attendance.data.present}</b> · 지각{" "}

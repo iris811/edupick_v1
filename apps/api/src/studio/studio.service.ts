@@ -829,14 +829,25 @@ export class StudioService {
     const invoice = await this.prisma.invoice.findUnique({
       where: { payToken: token },
       include: {
-        student: { select: { name: true } },
+        student: { select: { id: true, name: true, shuttleToken: true, _count: { select: { busRiders: true } } } },
         academy: { select: { name: true, phone: true, bankName: true, bankAccount: true, bankHolder: true } },
       },
     });
     if (!invoice || invoice.status === InvoiceStatus.CANCELLED) {
       throw new NotFoundException('결제 안내를 찾을 수 없습니다.');
     }
+    // 차량을 타는 원생이면 학부모가 여기서 차량 알림 링크로 갈 수 있게(문자 비용 없이 알리는 길)
+    let shuttlePath: string | null = null;
+    if (invoice.student._count.busRiders > 0) {
+      let token = invoice.student.shuttleToken;
+      if (!token) {
+        token = randomBytes(18).toString('base64url');
+        await this.prisma.rosterStudent.update({ where: { id: invoice.student.id }, data: { shuttleToken: token } });
+      }
+      shuttlePath = `/r/${token}`;
+    }
     return {
+      shuttlePath,
       academy: invoice.academy,
       studentName: invoice.student.name,
       billingMonth: invoice.billingMonth,

@@ -307,6 +307,43 @@ const PROFILES: Profile[] = [
   },
 ];
 
+// ─── 차량(셔틀) ───
+
+interface BusPlan {
+  vehicle: string;
+  note: string;
+  days: DayOfWeek[];
+  pickupTime: string;
+  dropoffTime: string;
+  stops: string[];
+  riders: number;
+}
+
+const BUS_PLANS: Partial<Record<Kind, BusPlan[]>> = {
+  soccer: [
+    { vehicle: '1호차', note: '스타렉스 · 기사 박기사', days: ['MON', 'TUE', 'WED', 'THU', 'FRI'], pickupTime: '15:20', dropoffTime: '19:10', stops: ['해오름아파트 정문', '초록마을 3단지', '송파초 후문', '올림픽공원역 2번 출구'], riders: 16 },
+  ],
+  taekwondo: [
+    { vehicle: '1호차', note: '노란 버스 · 기사 최기사', days: ['MON', 'TUE', 'WED', 'THU', 'FRI'], pickupTime: '13:40', dropoffTime: '18:00', stops: ['한빛아파트 101동', '동일로 상가 앞', '노원초 정문', '중계역 3번 출구'], riders: 18 },
+    { vehicle: '2호차', note: '카니발 · 기사 이기사', days: ['MON', 'TUE', 'WED', 'THU', 'FRI'], pickupTime: '14:40', dropoffTime: '18:50', stops: ['상계주공 5단지', '수락초 후문', '마들역 1번 출구'], riders: 14 },
+  ],
+  swim: [
+    { vehicle: '노란 차량', note: '스타리아 · 기사 정기사', days: ['TUE', 'THU', 'SAT'], pickupTime: '13:30', dropoffTime: '17:10', stops: ['개포래미안 정문', '대치초 후문', '구룡역 2번 출구'], riders: 10 },
+  ],
+};
+const DEMO_SHUTTLE_PIN = process.env.DEMO_SHUTTLE_PIN ?? '2580';
+
+function hashPin(pin: string) {
+  const salt = randomBytes(16).toString('hex');
+  return `${salt}:${scryptSync(pin, salt, 32).toString('hex')}`;
+}
+
+const addMinutes = (time: string, minutes: number) => {
+  const [h, m] = time.split(':').map(Number);
+  const total = h * 60 + m + minutes;
+  return `${String(Math.floor(total / 60) % 24).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+};
+
 // ─── 이름·번호 만들기 ───
 
 const SURNAMES = ['김', '김', '김', '이', '이', '박', '박', '최', '정', '강', '조', '윤', '장', '임', '한', '오', '서', '신', '권', '황', '안', '송', '류', '홍', '전', '문'];
@@ -348,6 +385,7 @@ const shiftMonth = (month: string, diff: number) => {
 };
 const DOW: DayOfWeek[] = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const dowOf = (date: string) => DOW[new Date(`${date}T12:00:00+09:00`).getUTCDay()];
+const runsOnDemo = (days: DayOfWeek[], date: string) => days.includes(dowOf(date));
 
 function hashPassword(password: string) {
   const salt = randomBytes(16).toString('hex');
@@ -899,6 +937,66 @@ async function seedProfile(prisma: PrismaClient, profile: Profile, password: str
 
   await prisma.messageLog.createMany({ data: logRows });
 
+  // 차량: 노선(등원·하원), 정류장별 원생, 오늘 등원 운행 기록(이미 지난 시간이면)
+  let riderPool = students.filter((s) => s.status === RosterStudentStatus.ACTIVE && !recentJoin.includes(s));
+  let vehicles = 0;
+  for (const plan of BUS_PLANS[profile.kind] ?? []) {
+    const vehicle = await prisma.vehicle.create({
+      data: { academyId: academy.id, name: plan.vehicle, note: plan.note, guideToken: token(), guidePinHash: hashPin(DEMO_SHUTTLE_PIN) },
+    });
+    vehicles += 1;
+    const riders = riderPool.slice(0, plan.riders);
+    riderPool = riderPool.slice(plan.riders);
+    for (const direction of ['PICKUP', 'DROPOFF'] as const) {
+      const depart = direction === 'PICKUP' ? plan.pickupTime : plan.dropoffTime;
+      const order = direction === 'PICKUP' ? plan.stops : [...plan.stops].reverse();
+      const route = await prisma.busRoute.create({
+        data: {
+          academyId: academy.id,
+          vehicleId: vehicle.id,
+          name: `${direction === 'PICKUP' ? '등원' : '하원'} ${plan.vehicle} 코스`,
+          direction,
+          days: plan.days,
+          departTime: depart,
+        },
+      });
+      const stopIds: string[] = [];
+      for (const [index, name] of order.entries()) {
+        const stopRiders = riders.filter((_, i) => i % order.length === (direction === 'PICKUP' ? index : order.length - 1 - index));
+        const stop = await prisma.busStop.create({
+          data: {
+            routeId: route.id,
+            order: index,
+            name,
+            time: addMinutes(depart, 8 + index * 7),
+            riders: { create: stopRiders.map((rider) => ({ routeId: route.id, studentId: rider.id })) },
+          },
+        });
+        stopIds.push(stop.id);
+      }
+      // 오늘 등원 운행이 이미 끝났을 시간이면 기록을 남긴다(강사 화면·학부모 화면 시연)
+      const departAt = at(today, depart);
+      if (direction === 'PICKUP' && runsOnDemo(plan.days, today) && now.getTime() > departAt.getTime() + 70 * 60_000) {
+        const run = await prisma.busRun.create({ data: { routeId: route.id, date: today, startedAt: departAt, finishedAt: new Date(departAt.getTime() + 55 * 60_000) } });
+        const events: Prisma.BusEventCreateManyInput[] = [];
+        order.forEach((_, index) => {
+          const stopRiders = riders.filter((__, i) => i % order.length === index);
+          const time = new Date(departAt.getTime() + (8 + index * 7) * 60_000);
+          events.push({ runId: run.id, type: 'ARRIVING', stopId: stopIds[index], at: new Date(time.getTime() - 3 * 60_000) });
+          stopRiders.forEach((rider, k) => {
+            events.push({ runId: run.id, type: index === 1 && k === 0 ? 'SKIP' : 'BOARD', studentId: rider.id, stopId: stopIds[index], at: new Date(time.getTime() + k * 30_000) });
+          });
+        });
+        const arrive = new Date(departAt.getTime() + 50 * 60_000);
+        for (const event of [...events]) {
+          if (event.type === 'BOARD') events.push({ runId: run.id, type: 'ALIGHT', studentId: event.studentId, stopId: event.stopId, at: arrive });
+        }
+        events.push({ runId: run.id, type: 'FINISH', at: new Date(arrive.getTime() + 5 * 60_000) });
+        await prisma.busEvent.createMany({ data: events });
+      }
+    }
+  }
+
   // 반 상태(정원 마감 표시)와 예전 칸(currentStudents)을 맞춘다
   for (const spec of profile.classes) {
     const classId = classIds.get(spec.name)!;
@@ -924,6 +1022,7 @@ async function seedProfile(prisma: PrismaClient, profile: Profile, password: str
     attendance: attendanceRows.length,
     waiting: profile.classes.reduce((sum, c) => sum + (c.waiting ?? 0), 0),
     messages: logRows.length,
+    vehicles,
   };
 }
 

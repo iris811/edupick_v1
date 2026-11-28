@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, ChevronRight, ClipboardList, LogOut } from "lucide-react";
+import { Building2, ChevronRight, ClipboardList, LogOut, Bus } from "lucide-react";
 import { LoginRequiredCard } from "@/components/auth/LoginRequiredCard";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -28,6 +28,7 @@ interface UserProfile {
 const manageLinks = [
   { href: "/studio/academies", label: "학원 정보", description: "학원 이름, 주소, 연락처", icon: Building2 },
   { href: "/studio/classes", label: "반 관리", description: "반별 시간표와 월 수강료", icon: ClipboardList },
+  { href: "/studio/shuttle", label: "차량", description: "노선·정류장, 인솔 선생님 링크, 학부모 승하차 알림", icon: Bus },
 ] as const;
 
 /** 강사 계정: 내 정보 수정, 학원·반 관리로 이동, 로그아웃 */

@@ -137,6 +137,12 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 - 청구서는 (원생, 월, `chargeKey`)마다 하나다. 월 수강료는 `chargeKey = 'TUITION'`(상수 `TUITION`)이고, 추가 청구는 `Charge.id`다. **월 수강료를 다루는 쿼리에는 반드시 `chargeKey: TUITION`을 넣는다.** 넣지 않으면 추가 청구가 섞인다.
 - 추가 청구 문자는 `title`이 있는 청구서에서 `extraChargeMessage`로 만든다. 알림톡은 쓰지 않는다(항목형 템플릿 승인 전).
 
+### 차량 알림 1단계
+- 모델은 `Vehicle`·`Bus*`(`BusRoute`·`BusStop`·`BusRider`·`BusRun`·`BusEvent`)와 `PushSubscription`이다. **예전 `ShuttleRoute`·`ShuttleStop`(초기 기획)은 쓰지 않는다. 새 코드에서도 쓰지 않는다.**
+- 인솔 교사 공개 API는 `/public/shuttle/:guideToken/*`이다. PIN으로 받은 세션을 `x-shuttle-session` 헤더에 담는다(HMAC, 16시간). 학부모 API는 `/public/ride/:token/*`이다.
+- 웹 푸시는 `PushService`가 보낸다. `VAPID_*` 키가 없으면 보내지 않는다(`WebPushSetup.md`). 서비스 워커는 `apps/web/public/sw.js`다.
+- 문구·시각·안 내린 아이 판정은 `src/studio/bus.ts`(단위 테스트 있음)에 있다.
+
 ### 대기자 C단계(공개 대기 신청)
 - 공개 API는 `src/studio/public-join.controller.ts`/`public-join.service.ts`(`/public/join/:code`, `/public/waitlist-status/:token`)이고, 웹은 `/join/[code]`, `/join/kakao`, `/waitlist/[token]`이다.
 - 카카오 확인은 `KAKAO_REST_API_KEY`(api)와 `NEXT_PUBLIC_KAKAO_REST_API_KEY`(web)가 **둘 다** 있어야 켜진다. 없으면 확인 없이 받고 `kakaoVerified = false`로 둔다. 설정은 `KakaoLoginSetup.md`를 따른다.

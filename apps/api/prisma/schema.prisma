@@ -181,6 +181,10 @@ model Academy {
   joinShowWaitCount      Boolean       @default(true)
   /// 카카오로 본인 확인한 신청만 받을지(카카오 로그인 설정이 없으면 확인 없이 받고 ‘미확인’으로 표시)
   joinRequireKakao       Boolean       @default(true)
+  /// 차량 알림 종류(학부모 웹 푸시): 탑승·하차·곧 도착
+  shuttleNotifyBoard     Boolean       @default(true)
+  shuttleNotifyAlight    Boolean       @default(true)
+  shuttleNotifyArriving  Boolean       @default(true)
   createdAt              DateTime      @default(now())
   updatedAt              DateTime      @updatedAt
 
@@ -195,6 +199,8 @@ model Academy {
   seatOffers     SeatOffer[]
   charges        Charge[]
   classChanges   ClassChange[]
+  vehicles       Vehicle[]
+  busRoutes      BusRoute[]
   reviews        Review[]
   shuttleRoutes  ShuttleRoute[]
   fundings       Funding[]
@@ -484,6 +490,21 @@ enum MessageKind {
   WAITLIST
 }
 
+/// 차량 노선 방향: 등원(학원으로) / 하원(집으로)
+enum BusDirection {
+  PICKUP
+  DROPOFF
+}
+
+/// 운행 기록: 탑승·하차·안 탐·곧 도착·운행 끝
+enum BusEventType {
+  BOARD
+  ALIGHT
+  SKIP
+  ARRIVING
+  FINISH
+}
+
 /// 대기자를 누가 넣었나: 강사 직접 / 학부모 공개 신청 링크
 enum WaitlistSource {
   TEACHER
@@ -551,25 +572,30 @@ enum MessageStatus {
 
 /// 강사가 직접 등록하는 원생. 학부모 회원가입 없이 연락처만으로 관리한다.
 model RosterStudent {
-  id          String              @id @default(uuid()) @db.Uuid
-  academyId   String              @db.Uuid
-  classId     String?             @db.Uuid
-  name        String
-  parentName  String?
-  parentPhone String
-  monthlyFee  Int?
-  memo        String?
-  status      RosterStudentStatus @default(ACTIVE)
+  id           String              @id @default(uuid()) @db.Uuid
+  academyId    String              @db.Uuid
+  classId      String?             @db.Uuid
+  name         String
+  parentName   String?
+  parentPhone  String
+  monthlyFee   Int?
+  memo         String?
+  status       RosterStudentStatus @default(ACTIVE)
   /// 수업 시작일. 청구하는 달 중간이면 첫 달 수강료를 일할 계산한다(비우면 정가)
-  startDate   DateTime?
-  createdAt   DateTime            @default(now())
-  updatedAt   DateTime            @updatedAt
+  startDate    DateTime?
+  /// 학부모 차량 알림 링크(/r/[shuttleToken])
+  shuttleToken String?             @unique
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
 
-  academy     Academy      @relation(fields: [academyId], references: [id], onDelete: Cascade)
-  class       Class?       @relation(fields: [classId], references: [id], onDelete: SetNull)
-  invoices    Invoice[]
-  messages    MessageLog[]
-  attendances Attendance[]
+  academy           Academy            @relation(fields: [academyId], references: [id], onDelete: Cascade)
+  class             Class?             @relation(fields: [classId], references: [id], onDelete: SetNull)
+  invoices          Invoice[]
+  messages          MessageLog[]
+  attendances       Attendance[]
+  busRiders         BusRider[]
+  busEvents         BusEvent[]
+  pushSubscriptions PushSubscription[]
 
   @@index([academyId, status])
   @@index([classId])
@@ -829,4 +855,119 @@ model ClassChange {
 
   @@unique([classId, date])
   @@index([academyId, date])
+}
+
+/// 차량(호차). 인솔 교사는 링크 + 4자리 PIN으로 운행 화면에 들어온다(강사 계정 없음)
+model Vehicle {
+  id           String   @id @default(uuid()) @db.Uuid
+  academyId    String   @db.Uuid
+  name         String
+  note         String?
+  /// 인솔 교사 운행 화면 링크(/shuttle/[guideToken])
+  guideToken   String   @unique
+  /// PIN은 해시만 저장(scrypt)
+  guidePinHash String
+  createdAt    DateTime @default(now())
+
+  academy Academy    @relation(fields: [academyId], references: [id], onDelete: Cascade)
+  routes  BusRoute[]
+
+  @@index([academyId])
+}
+
+/// 노선: 차량·방향·요일·출발 시각, 정류장 순서
+model BusRoute {
+  id         String       @id @default(uuid()) @db.Uuid
+  academyId  String       @db.Uuid
+  vehicleId  String       @db.Uuid
+  name       String
+  direction  BusDirection
+  days       DayOfWeek[]
+  departTime String
+  createdAt  DateTime     @default(now())
+
+  academy Academy    @relation(fields: [academyId], references: [id], onDelete: Cascade)
+  vehicle Vehicle    @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  stops   BusStop[]
+  riders  BusRider[]
+  runs    BusRun[]
+
+  @@index([academyId])
+  @@index([vehicleId])
+}
+
+model BusStop {
+  id      String  @id @default(uuid()) @db.Uuid
+  routeId String  @db.Uuid
+  order   Int
+  name    String
+  /// 예정 시각 'HH:MM'
+  time    String?
+
+  route  BusRoute   @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  riders BusRider[]
+
+  @@index([routeId, order])
+}
+
+/// 노선을 타는 원생과 정류장(노선마다 한 번)
+model BusRider {
+  id        String @id @default(uuid()) @db.Uuid
+  routeId   String @db.Uuid
+  stopId    String @db.Uuid
+  studentId String @db.Uuid
+
+  route   BusRoute      @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  stop    BusStop       @relation(fields: [stopId], references: [id], onDelete: Cascade)
+  student RosterStudent @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([routeId, studentId])
+  @@index([studentId])
+}
+
+/// 날짜별 운행 한 번
+model BusRun {
+  id         String    @id @default(uuid()) @db.Uuid
+  routeId    String    @db.Uuid
+  /// 'YYYY-MM-DD'(한국 시간)
+  date       String
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  route  BusRoute   @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  events BusEvent[]
+
+  @@unique([routeId, date])
+}
+
+model BusEvent {
+  id        String       @id @default(uuid()) @db.Uuid
+  runId     String       @db.Uuid
+  type      BusEventType
+  studentId String?      @db.Uuid
+  stopId    String?      @db.Uuid
+  at        DateTime     @default(now())
+  /// 학부모에게 보낸 웹 푸시 수(성공)
+  pushSent  Int          @default(0)
+
+  run     BusRun         @relation(fields: [runId], references: [id], onDelete: Cascade)
+  student RosterStudent? @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([runId])
+  @@index([studentId, at])
+}
+
+/// 학부모 휴대폰의 웹 푸시 구독(차량 알림, 무료). 원생마다 여러 기기 가능
+model PushSubscription {
+  id            String    @id @default(uuid()) @db.Uuid
+  studentId     String    @db.Uuid
+  endpoint      String    @unique
+  p256dh        String
+  auth          String
+  createdAt     DateTime  @default(now())
+  lastSuccessAt DateTime?
+
+  student RosterStudent @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
 }

@@ -16,6 +16,9 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import {
+  BusRouteDto,
+  ShuttleNotifyDto,
+  VehicleDto,
   JoinSettingsDto,
   MoveWaitlistDto,
   FixParentPhoneDto,
@@ -47,6 +50,7 @@ import { WaitlistService } from './waitlist.service';
 import { ChargesService } from './charges.service';
 import { ClassChangesService } from './class-changes.service';
 import { PublicJoinService } from './public-join.service';
+import { BusService } from './bus.service';
 
 const userId = (req: Request) => (req as any).user.id as string;
 
@@ -62,6 +66,7 @@ export class StudioController {
     private readonly charges: ChargesService,
     private readonly classChanges: ClassChangesService,
     private readonly publicJoin: PublicJoinService,
+    private readonly bus: BusService,
   ) {}
 
   @Get('messaging/status')
@@ -323,6 +328,68 @@ export class StudioController {
   @ApiOperation({ summary: '대기자 메모 수정, 대기에서 빼기, 다시 대기로' })
   updateWaitlist(@Req() req: Request, @Param('entryId', ParseUUIDPipe) entryId: string, @Body() dto: UpdateWaitlistDto) {
     return this.waitlist.updateEntry(userId(req), entryId, dto);
+  }
+
+  // ─── 차량(셔틀) 알림 ───
+
+  @Get('academies/:academyId/shuttle')
+  @ApiOperation({ summary: '차량·노선·오늘 운행·알림 설정' })
+  shuttle(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string) {
+    return this.bus.overview(userId(req), academyId);
+  }
+
+  @Put('academies/:academyId/shuttle-notify')
+  @ApiOperation({ summary: '차량 알림 종류(탑승·하차·곧 도착)' })
+  shuttleNotify(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string, @Body() dto: ShuttleNotifyDto) {
+    return this.bus.updateNotify(userId(req), academyId, dto);
+  }
+
+  @Post('academies/:academyId/vehicles')
+  @ApiOperation({ summary: '차량 추가(인솔 교사 링크·PIN은 이때만 보여 줌)' })
+  createVehicle(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string, @Body() dto: VehicleDto) {
+    return this.bus.createVehicle(userId(req), academyId, dto);
+  }
+
+  @Patch('vehicles/:vehicleId')
+  @ApiOperation({ summary: '차량 이름·메모' })
+  updateVehicle(@Req() req: Request, @Param('vehicleId', ParseUUIDPipe) vehicleId: string, @Body() dto: VehicleDto) {
+    return this.bus.updateVehicle(userId(req), vehicleId, dto);
+  }
+
+  @Post('vehicles/:vehicleId/guide-access')
+  @ApiOperation({ summary: '인솔 교사 링크·PIN 새로 만들기' })
+  resetGuide(@Req() req: Request, @Param('vehicleId', ParseUUIDPipe) vehicleId: string) {
+    return this.bus.resetGuideAccess(userId(req), vehicleId);
+  }
+
+  @Delete('vehicles/:vehicleId')
+  @ApiOperation({ summary: '차량 지우기(노선도 함께)' })
+  removeVehicle(@Req() req: Request, @Param('vehicleId', ParseUUIDPipe) vehicleId: string) {
+    return this.bus.removeVehicle(userId(req), vehicleId);
+  }
+
+  @Post('academies/:academyId/bus-routes')
+  @ApiOperation({ summary: '노선 만들기(정류장·원생)' })
+  createBusRoute(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string, @Body() dto: BusRouteDto) {
+    return this.bus.createRoute(userId(req), academyId, dto);
+  }
+
+  @Put('bus-routes/:routeId')
+  @ApiOperation({ summary: '노선 고치기' })
+  updateBusRoute(@Req() req: Request, @Param('routeId', ParseUUIDPipe) routeId: string, @Body() dto: BusRouteDto) {
+    return this.bus.updateRoute(userId(req), routeId, dto);
+  }
+
+  @Delete('bus-routes/:routeId')
+  @ApiOperation({ summary: '노선 지우기' })
+  removeBusRoute(@Req() req: Request, @Param('routeId', ParseUUIDPipe) routeId: string) {
+    return this.bus.removeRoute(userId(req), routeId);
+  }
+
+  @Get('students/:studentId/shuttle-link')
+  @ApiOperation({ summary: '학부모 차량 알림 링크' })
+  shuttleLink(@Req() req: Request, @Param('studentId', ParseUUIDPipe) studentId: string) {
+    return this.bus.studentLink(userId(req), studentId);
   }
 
   @Get('academies/:academyId/join-settings')
