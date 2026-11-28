@@ -154,14 +154,21 @@ model Academy {
   monthlyFeeMin Int?
   monthlyFeeMax Int?
   status        AcademyStatus @default(ACTIVE)
+  bankName      String?
+  bankAccount   String?
+  bankHolder    String?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
-  owner         User           @relation("AcademyOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  classes       Class[]
-  reviews       Review[]
-  shuttleRoutes ShuttleRoute[]
-  fundings      Funding[]
+  owner          User            @relation("AcademyOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  classes        Class[]
+  rosterStudents RosterStudent[]
+  invoices       Invoice[]
+  broadcasts     Broadcast[]
+  messageLogs    MessageLog[]
+  reviews        Review[]
+  shuttleRoutes  ShuttleRoute[]
+  fundings       Funding[]
 
   @@index([ownerId])
   @@index([lat, lng])
@@ -181,11 +188,13 @@ model Class {
   status          ClassStatus @default(OPEN)
   createdAt       DateTime    @default(now())
 
-  academy     Academy         @relation(fields: [academyId], references: [id], onDelete: Cascade)
-  instructor  User?           @relation("ClassInstructor", fields: [instructorId], references: [id], onDelete: SetNull)
-  schedules   ClassSchedule[]
-  enrollments Enrollment[]
-  chatRooms   ChatRoom[]
+  academy        Academy         @relation(fields: [academyId], references: [id], onDelete: Cascade)
+  instructor     User?           @relation("ClassInstructor", fields: [instructorId], references: [id], onDelete: SetNull)
+  schedules      ClassSchedule[]
+  enrollments    Enrollment[]
+  chatRooms      ChatRoom[]
+  rosterStudents RosterStudent[]
+  broadcasts     Broadcast[]
 
   @@index([academyId])
   @@index([instructorId])
@@ -294,12 +303,12 @@ model Funding {
 }
 
 model FundingParticipant {
-  id        String                    @id @default(uuid()) @db.Uuid
-  fundingId String                    @db.Uuid
-  userId    String                    @db.Uuid
-  childId   String?                   @db.Uuid
-  status    FundingParticipantStatus  @default(JOINED)
-  joinedAt  DateTime                  @default(now())
+  id        String                   @id @default(uuid()) @db.Uuid
+  fundingId String                   @db.Uuid
+  userId    String                   @db.Uuid
+  childId   String?                  @db.Uuid
+  status    FundingParticipantStatus @default(JOINED)
+  joinedAt  DateTime                 @default(now())
 
   funding Funding @relation(fields: [fundingId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -409,4 +418,138 @@ model Notification {
 
   @@index([userId])
   @@index([userId, isRead])
+}
+
+// ─── Instructor tool: roster / invoices / messaging ─────
+
+enum RosterStudentStatus {
+  ACTIVE
+  PAUSED
+  LEFT
+}
+
+enum InvoiceStatus {
+  UNPAID
+  REPORTED
+  PAID
+  CANCELLED
+}
+
+enum InvoicePaidMethod {
+  BANK_TRANSFER
+  CASH
+  CARD
+  OTHER
+}
+
+enum MessageKind {
+  INVOICE
+  REMINDER
+  ANNOUNCEMENT
+}
+
+enum MessageChannel {
+  ALIMTALK
+  SMS
+  LMS
+  MOCK
+}
+
+enum MessageStatus {
+  SENT
+  FAILED
+}
+
+/// 강사가 직접 등록하는 원생. 학부모 회원가입 없이 연락처만으로 관리한다.
+model RosterStudent {
+  id          String              @id @default(uuid()) @db.Uuid
+  academyId   String              @db.Uuid
+  classId     String?             @db.Uuid
+  name        String
+  parentName  String?
+  parentPhone String
+  monthlyFee  Int?
+  memo        String?
+  status      RosterStudentStatus @default(ACTIVE)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  academy  Academy      @relation(fields: [academyId], references: [id], onDelete: Cascade)
+  class    Class?       @relation(fields: [classId], references: [id], onDelete: SetNull)
+  invoices Invoice[]
+  messages MessageLog[]
+
+  @@index([academyId, status])
+  @@index([classId])
+}
+
+/// 월 단위 청구서. payToken으로 학부모가 로그인 없이 결제 안내 페이지에 접근한다.
+model Invoice {
+  id               String             @id @default(uuid()) @db.Uuid
+  academyId        String             @db.Uuid
+  studentId        String             @db.Uuid
+  billingMonth     String
+  amount           Int
+  dueDate          DateTime?
+  status           InvoiceStatus      @default(UNPAID)
+  payToken         String             @unique
+  sentAt           DateTime?
+  lastRemindedAt   DateTime?
+  remindCount      Int                @default(0)
+  reportedAt       DateTime?
+  depositorName    String?
+  paidAt           DateTime?
+  paidMethod       InvoicePaidMethod?
+  portonePaymentId String?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  academy  Academy       @relation(fields: [academyId], references: [id], onDelete: Cascade)
+  student  RosterStudent @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  messages MessageLog[]
+
+  @@unique([studentId, billingMonth])
+  @@index([academyId, billingMonth])
+  @@index([status])
+}
+
+model Broadcast {
+  id             String   @id @default(uuid()) @db.Uuid
+  academyId      String   @db.Uuid
+  classId        String?  @db.Uuid
+  senderId       String   @db.Uuid
+  title          String
+  content        String
+  recipientCount Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  academy  Academy      @relation(fields: [academyId], references: [id], onDelete: Cascade)
+  class    Class?       @relation(fields: [classId], references: [id], onDelete: SetNull)
+  messages MessageLog[]
+
+  @@index([academyId, createdAt])
+}
+
+model MessageLog {
+  id                String         @id @default(uuid()) @db.Uuid
+  academyId         String         @db.Uuid
+  kind              MessageKind
+  channel           MessageChannel
+  status            MessageStatus
+  recipientPhone    String
+  studentId         String?        @db.Uuid
+  invoiceId         String?        @db.Uuid
+  broadcastId       String?        @db.Uuid
+  text              String
+  providerMessageId String?
+  error             String?
+  createdAt         DateTime       @default(now())
+
+  academy   Academy        @relation(fields: [academyId], references: [id], onDelete: Cascade)
+  student   RosterStudent? @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  invoice   Invoice?       @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  broadcast Broadcast?     @relation(fields: [broadcastId], references: [id], onDelete: SetNull)
+
+  @@index([academyId, createdAt])
+  @@index([invoiceId])
 }

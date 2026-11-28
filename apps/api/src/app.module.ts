@@ -10,6 +10,8 @@ import { EnrollmentModule } from './enrollment/enrollment.module';
 import { CalendarModule } from './calendar/calendar.module';
 import { PaymentModule } from './payment/payment.module';
 import { NotificationModule } from './notification/notification.module';
+import { MessagingModule } from './messaging/messaging.module';
+import { StudioModule } from './studio/studio.module';
 
 @Module({
   imports: [
@@ -24,6 +26,8 @@ import { NotificationModule } from './notification/notification.module';
     CalendarModule,
     PaymentModule,
     NotificationModule,
+    MessagingModule,
+    StudioModule,
   ],
 })
 export class AppModule {}

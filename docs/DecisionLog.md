@@ -1,6 +1,6 @@
 # Decision Log
 
-> Updated: 2026-03-12
+> Updated: 2026-11-28
 
 이 문서는 현재까지 대화에서 확정된 제품/구현 결정을 기록한다.
 장기 전략 문서와 충돌할 경우, 현재 구현 우선순위와 실제 코드 작업 기준은 이 문서를 따른다.
@@ -127,7 +127,27 @@
 - 운영 통계
 - 배포 전 역할 전환 UI 노출 정책 확정
 
-## 9. 이 문서 사용 방식
+## 9. 재시작 결정 (2026-11-28)
+
+### 결정
+- 범위를 **강사 혼자 써도 가치가 있는 "원생 명단 + 월 수납 + 공지" 도구**로 좁힌다.
+- 학부모는 회원가입하지 않는다. 강사가 원생 이름과 학부모 연락처만 등록하고, 학부모는 문자/알림톡 링크(`/pay/[token]`)로 결제 안내를 받는다.
+- 1단계 결제는 **계좌이체**다: 학원 계좌 안내 → 학부모 "입금했어요" → 강사 "입금 확인".
+  - 에듀픽이 대금을 받아 정산하는 구조는 PG 하위몰 심사와 정산대행 부담이 있어 보류한다.
+  - 포트원 카드 결제는 PG 계약 후에 붙인다 (`Invoice.portonePaymentId` 필드는 마련해 둠).
+- 발송 대행사는 **솔라피**로 한다. 사업자등록은 되어 있고 카카오 비즈니스 채널은 아직 없다. 채널과 템플릿이 승인되기 전까지는 SMS/LMS로 발송한다.
+- 배포는 Railway에서 API, Postgres, Redis, Web을 한 번에 띄우는 방향으로 한다.
+- 학부모 탐색, 지도, 펀딩은 실제 강사 3~5명이 수업 데이터를 넣기 시작한 뒤로 미룬다.
+
+### 구현 (2026-11-28)
+- DB: `RosterStudent`, `Invoice`, `Broadcast`, `MessageLog` 테이블과 학원 입금 계좌 필드 (migration `instructor_tool`)
+- API: `/v1/studio/*` (강사), `/v1/public/invoices/:token` (학부모 공개)
+- 발송: `src/messaging/` — `MESSAGING_PROVIDER=mock|solapi`, 알림톡을 우선 시도하고 실패하면 SMS/LMS로 대체
+- Web: `/studio/roster`, `/studio/billing`, `/studio/notice`, `/pay/[token]`
+- 기존 Enrollment/Payment 기반 화면(`/studio/students`, `/studio/payments`, `/studio/announcements`)은 메뉴에서 뺐다. 코드는 남아 있다.
+- 설정 방법은 `docs/MessagingSetup.md`를 따른다.
+
+## 10. 이 문서 사용 방식
 
 - 제품 방향이 헷갈릴 때 먼저 이 문서를 확인한다.
 - 새 결정이 나오면 날짜와 함께 이 문서에 누적 기록한다.

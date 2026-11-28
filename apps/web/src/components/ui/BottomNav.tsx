@@ -7,6 +7,7 @@ import {
   Calendar,
   ClipboardList,
   Home,
+  Megaphone,
   MessageCircle,
   Search,
   User,
@@ -26,9 +27,9 @@ const learnerTabs = [
 
 const operatorTabs = [
   { href: "/studio", label: "스튜디오", icon: Home },
-  { href: "/studio/classes", label: "반 관리", icon: ClipboardList },
-  { href: "/calendar", label: "일정", icon: Calendar },
-  { href: "/studio/payments", label: "수납", icon: WalletCards },
+  { href: "/studio/roster", label: "원생", icon: ClipboardList },
+  { href: "/studio/billing", label: "수납", icon: WalletCards },
+  { href: "/studio/notice", label: "공지", icon: Megaphone },
   { href: "/mypage", label: "계정", icon: Building2 },
 ] as const;
 

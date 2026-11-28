@@ -55,7 +55,7 @@ API는 `apps\api\.env` 파일을 사용합니다.
 예시 기준 핵심 값:
 
 ```env
-DATABASE_URL=postgresql://postgres:edupick123@localhost:5433/edupick
+DATABASE_URL=postgresql://postgres:edupick123@localhost:5434/edupick
 REDIS_URL=redis://localhost:6379
 PORT=4000
 ```
@@ -105,7 +105,7 @@ docker ps
 
 기본 포트:
 
-- PostgreSQL: `localhost:5433`
+- PostgreSQL: `localhost:5434`
 - Redis: `localhost:6379`
 
 ---
@@ -302,7 +302,7 @@ npm install -g pnpm
 
 - `3000`
 - `4000`
-- `5433`
+- `5434`
 - `6379`
 
 Windows CMD에서 확인:
@@ -310,7 +310,7 @@ Windows CMD에서 확인:
 ```cmd
 netstat -ano | findstr :3000
 netstat -ano | findstr :4000
-netstat -ano | findstr :5433
+netstat -ano | findstr :5434
 netstat -ano | findstr :6379
 ```
 

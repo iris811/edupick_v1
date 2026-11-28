@@ -1,0 +1,171 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { InvoicePaidMethod, InvoiceStatus, RosterStudentStatus } from '@prisma/client';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsBoolean,
+  IsDateString,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  MaxLength,
+  Min,
+  MinLength,
+  ValidateNested,
+} from 'class-validator';
+
+const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+export class RosterStudentInputDto {
+  @ApiProperty({ example: '김하린' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(40)
+  name!: string;
+
+  @ApiPropertyOptional({ example: '김지은' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  parentName?: string;
+
+  @ApiProperty({ example: '010-1234-5678' })
+  @IsString()
+  @MaxLength(20)
+  parentPhone!: string;
+
+  @ApiPropertyOptional({ description: '반 ID (선택)' })
+  @IsOptional()
+  @IsUUID()
+  classId?: string;
+
+  @ApiPropertyOptional({ description: '월 수강료. 비우면 반 수강료 사용', example: 220000 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  monthlyFee?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  memo?: string;
+}
+
+export class BulkRosterDto {
+  @ApiProperty({ type: [RosterStudentInputDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(300)
+  @ValidateNested({ each: true })
+  @Type(() => RosterStudentInputDto)
+  students!: RosterStudentInputDto[];
+}
+
+export class UpdateRosterStudentDto {
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(40) name?: string;
+  @IsOptional() @IsString() @MaxLength(40) parentName?: string;
+  @IsOptional() @IsString() @MaxLength(20) parentPhone?: string;
+  @IsOptional() @IsUUID() classId?: string | null;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) monthlyFee?: number | null;
+  @IsOptional() @IsString() @MaxLength(200) memo?: string;
+  @IsOptional() @IsEnum(RosterStudentStatus) status?: RosterStudentStatus;
+}
+
+export class MonthQueryDto {
+  @ApiProperty({ example: '2026-12' })
+  @Matches(MONTH_PATTERN, { message: 'month는 YYYY-MM 형식이어야 합니다.' })
+  month!: string;
+}
+
+export class GenerateInvoicesDto extends MonthQueryDto {
+  @ApiPropertyOptional({ example: '2026-12-05' })
+  @IsOptional()
+  @IsDateString()
+  dueDate?: string;
+
+  @ApiPropertyOptional({ description: '생성 직후 학부모에게 청구 안내 발송', default: false })
+  @IsOptional()
+  @IsBoolean()
+  send?: boolean;
+}
+
+export class InvoiceIdsDto {
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(500)
+  @IsUUID('all', { each: true })
+  invoiceIds!: string[];
+}
+
+export class UpdateInvoiceDto {
+  @ApiPropertyOptional({ enum: InvoiceStatus })
+  @IsOptional()
+  @IsEnum(InvoiceStatus)
+  status?: InvoiceStatus;
+
+  @ApiPropertyOptional({ enum: InvoicePaidMethod })
+  @IsOptional()
+  @IsEnum(InvoicePaidMethod)
+  paidMethod?: InvoicePaidMethod;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  amount?: number;
+}
+
+export class BankAccountDto {
+  @ApiProperty({ example: '국민은행' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(30)
+  bankName!: string;
+
+  @ApiProperty({ example: '123456-01-123456' })
+  @IsString()
+  @Matches(/^[0-9-]{6,30}$/, { message: '계좌번호는 숫자와 - 만 입력할 수 있습니다.' })
+  bankAccount!: string;
+
+  @ApiProperty({ example: '홍길동' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(30)
+  bankHolder!: string;
+}
+
+export class SendBroadcastDto {
+  @ApiProperty({ example: '12월 발표회 안내' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(40)
+  title!: string;
+
+  @ApiProperty()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(1000)
+  content!: string;
+
+  @ApiPropertyOptional({ description: '특정 반에만 발송. 비우면 재원생 전체' })
+  @IsOptional()
+  @IsUUID()
+  classId?: string;
+}
+
+export class ReportDepositDto {
+  @ApiProperty({ example: '김지은' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(30)
+  depositorName!: string;
+}

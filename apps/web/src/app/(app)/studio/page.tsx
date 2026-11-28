@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
-  BarChart3,
   Building2,
   CalendarClock,
   ChevronRight,
@@ -18,57 +17,31 @@ import { LoginRequiredCard } from "@/components/auth/LoginRequiredCard";
 import { useProtectedPage } from "@/lib/use-protected-page";
 import { getRoleLabel, isOperatorRole } from "@/lib/role-ui";
 import { api } from "@/lib/api";
-
-interface OperatorSummary {
-  metrics: {
-    academyCount: number;
-    classCount: number;
-    activeEnrollmentCount: number;
-    pendingPaymentCount: number;
-    completedAmount: number;
-  };
-  academies: Array<{
-    id: string;
-    name: string;
-  }>;
-  recentPayments: Array<{
-    id: string;
-    amount: number;
-    status: "PENDING" | "COMPLETED" | "FAILED" | "REFUNDED";
-    createdAt: string;
-    paidAt: string | null;
-    className: string;
-    subject: string;
-    academy: {
-      id: string;
-      name: string;
-    };
-    child: {
-      id: string;
-      name: string;
-    } | null;
-  }>;
-  pendingPayments: Array<{
-    id: string;
-    amount: number;
-    createdAt: string;
-    className: string;
-    academy: {
-      id: string;
-      name: string;
-    };
-    child: {
-      id: string;
-      name: string;
-    } | null;
-  }>;
-}
+import { currentMonth, type InvoiceBoard, monthLabel, useStudioAcademies, won } from "@/lib/studio";
 
 const operatorQuickActions = [
   {
+    href: "/studio/roster",
+    title: "원생 명단",
+    description: "학부모 가입 없이 연락처만으로 원생을 등록합니다. 엑셀 붙여넣기 지원.",
+    icon: UsersRound,
+  },
+  {
+    href: "/studio/billing",
+    title: "월 수납",
+    description: "청구서를 보내고, 입금을 확인하고, 미납은 바로 독촉합니다.",
+    icon: WalletCards,
+  },
+  {
+    href: "/studio/notice",
+    title: "공지 보내기",
+    description: "수업 변경이나 준비물 공지를 학부모 휴대폰으로 바로 보냅니다.",
+    icon: Megaphone,
+  },
+  {
     href: "/studio/academies",
     title: "학원 관리",
-    description: "학원 정보, 카테고리, 셔틀 정보를 관리합니다.",
+    description: "학원 정보와 연락처를 관리합니다.",
     icon: Building2,
   },
   {
@@ -78,30 +51,6 @@ const operatorQuickActions = [
     icon: ClipboardList,
   },
   {
-    href: "/studio/students",
-    title: "원생 관리",
-    description: "재원생, 보호자, 최근 수납 상태를 함께 확인합니다.",
-    icon: UsersRound,
-  },
-  {
-    href: "/studio/announcements",
-    title: "공지 발송",
-    description: "수업 변경이나 준비물 공지를 즉시 발송합니다.",
-    icon: Megaphone,
-  },
-  {
-    href: "/studio/payments",
-    title: "수납 현황",
-    description: "입금 대기, 완료 건수와 최근 결제를 확인합니다.",
-    icon: WalletCards,
-  },
-  {
-    href: "/studio/statistics",
-    title: "운영 통계",
-    description: "월별 매출 추이와 학원·과목별 현황을 확인합니다.",
-    icon: BarChart3,
-  },
-  {
     href: "/calendar",
     title: "운영 일정",
     description: "반 일정과 수업 시간을 주간/월간으로 검토합니다.",
@@ -109,25 +58,17 @@ const operatorQuickActions = [
   },
 ] as const;
 
-function formatCurrency(amount: number) {
-  return `${amount.toLocaleString()}원`;
-}
-
-function formatDate(dateString: string) {
-  return new Intl.DateTimeFormat("ko-KR", {
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(dateString));
-}
-
 export default function StudioPage() {
   const { mounted, canUseProtectedApi } = useProtectedPage();
   const user = useAuth((state) => state.user);
 
-  const summaryQuery = useQuery({
-    queryKey: ["operator-summary"],
-    queryFn: () => api.get<OperatorSummary>("/payments/operator/summary"),
-    enabled: canUseProtectedApi && isOperatorRole(user?.role),
+  const enabled = canUseProtectedApi && isOperatorRole(user?.role);
+  const { academy } = useStudioAcademies(enabled);
+  const month = currentMonth();
+  const boardQuery = useQuery({
+    queryKey: ["studio-invoices", academy?.id, month],
+    queryFn: () => api.get<InvoiceBoard>(`/studio/academies/${academy!.id}/invoices`, { month }),
+    enabled: enabled && Boolean(academy),
   });
 
   if (!mounted) {
@@ -167,7 +108,7 @@ export default function StudioPage() {
     );
   }
 
-  const metrics = summaryQuery.data?.metrics;
+  const summary = boardQuery.data?.summary;
 
   return (
     <div className="min-h-screen px-4 pb-8 pt-5">
@@ -176,32 +117,36 @@ export default function StudioPage() {
           {getRoleLabel(user?.role)} 모드
         </span>
         <h1 className="display-font mt-3 text-2xl font-bold tracking-[-0.05em] text-text-primary">
-          강사 스튜디오
+          {academy?.name ?? "강사 스튜디오"}
         </h1>
         <p className="mt-2 max-w-xl text-sm leading-7 text-text-secondary">
-          학원, 반, 원생, 공지, 수납 흐름을 한 화면에서 관리하는 강사 작업 공간입니다.
+          {academy
+            ? `${monthLabel(month)} 수납 현황입니다.`
+            : "학원을 등록하면 원생 명단, 월 수납, 공지 발송을 시작할 수 있습니다."}
         </p>
 
         <div className="mt-5 grid grid-cols-3 gap-2">
           <Card className="bg-[linear-gradient(180deg,#ffffff_0%,#f8fbff_100%)] text-center" padding="sm">
-            <p className="text-xl font-bold text-primary sm:text-2xl">
-              {metrics?.academyCount ?? 0}
-            </p>
-            <p className="mt-0.5 text-[11px] text-text-secondary">운영 학원</p>
+            <p className="text-xl font-bold text-primary sm:text-2xl">{academy?.activeStudentCount ?? 0}</p>
+            <p className="mt-0.5 text-[11px] text-text-secondary">재원생</p>
           </Card>
           <Card className="bg-[linear-gradient(180deg,#ffffff_0%,#f7fff9_100%)] text-center" padding="sm">
             <p className="text-xl font-bold text-secondary sm:text-2xl">
-              {metrics?.classCount ?? 0}
+              {summary?.paidCount ?? 0}
+              <span className="text-xs text-text-secondary">/{summary?.count ?? 0}</span>
             </p>
-            <p className="mt-0.5 text-[11px] text-text-secondary">운영 반</p>
+            <p className="mt-0.5 text-[11px] text-text-secondary">이번 달 완납</p>
           </Card>
           <Card className="bg-[linear-gradient(180deg,#ffffff_0%,#fffaf3_100%)] text-center" padding="sm">
-            <p className="text-xl font-bold text-accent sm:text-2xl">
-              {metrics?.pendingPaymentCount ?? 0}
-            </p>
-            <p className="mt-0.5 text-[11px] text-text-secondary">입금 대기</p>
+            <p className="text-sm font-bold leading-8 text-accent">{won(summary?.outstandingAmount ?? 0)}</p>
+            <p className="mt-0.5 text-[11px] text-text-secondary">미수금</p>
           </Card>
         </div>
+        {summary && summary.reportedCount > 0 ? (
+          <Link href="/studio/billing" className="mt-3 block rounded-[18px] bg-amber-50 px-4 py-3 text-xs font-medium text-accent">
+            학부모 입금 알림 {summary.reportedCount}건 — 통장 확인 후 입금 확인을 눌러주세요 →
+          </Link>
+        ) : null}
       </div>
 
       <div className="mt-4 grid gap-3">
@@ -217,9 +162,7 @@ export default function StudioPage() {
                     </span>
                     <div>
                       <p className="text-sm font-semibold text-text-primary">{item.title}</p>
-                      <p className="mt-1 text-xs leading-6 text-text-secondary">
-                        {item.description}
-                      </p>
+                      <p className="mt-1 text-xs leading-6 text-text-secondary">{item.description}</p>
                     </div>
                   </div>
                   <ChevronRight size={18} className="text-text-secondary" />
@@ -228,85 +171,6 @@ export default function StudioPage() {
             </Link>
           );
         })}
-      </div>
-
-      <div className="mt-4 grid gap-4 lg:grid-cols-[0.96fr_1.04fr]">
-        <Card className="p-5">
-          <div className="flex items-center gap-2">
-            <UsersRound size={18} className="text-primary" />
-            <h2 className="text-base font-semibold text-text-primary">운영 요약</h2>
-          </div>
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <div className="rounded-[20px] bg-[linear-gradient(180deg,#ffffff_0%,#f8fbff_100%)] p-4">
-              <p className="text-xs font-semibold text-text-secondary">활성 수강</p>
-              <p className="mt-2 text-lg font-bold text-primary">
-                {metrics?.activeEnrollmentCount ?? 0}명
-              </p>
-            </div>
-            <div className="rounded-[20px] bg-[linear-gradient(180deg,#ffffff_0%,#f7fff9_100%)] p-4">
-              <p className="text-xs font-semibold text-text-secondary">누적 완료 결제</p>
-              <p className="mt-2 text-lg font-bold text-secondary">
-                {formatCurrency(metrics?.completedAmount ?? 0)}
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-4 rounded-[24px] bg-[linear-gradient(180deg,#ffffff_0%,#fafbfd_100%)] p-4">
-            <p className="text-sm font-semibold text-text-primary">운영 학원</p>
-            <div className="mt-3 space-y-2">
-              {(summaryQuery.data?.academies ?? []).length === 0 ? (
-                <p className="text-sm text-text-secondary">아직 연결된 학원이 없습니다.</p>
-              ) : (
-                summaryQuery.data?.academies.map((academy) => (
-                  <div
-                    key={academy.id}
-                    className="rounded-[18px] bg-white/80 px-4 py-3 text-sm font-medium text-text-primary"
-                  >
-                    {academy.name}
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </Card>
-
-        <Card className="p-5">
-          <h2 className="text-base font-semibold text-text-primary">최근 결제</h2>
-          <div className="mt-4 space-y-3">
-            {(summaryQuery.data?.recentPayments ?? []).length === 0 ? (
-              <div className="rounded-[20px] bg-[linear-gradient(180deg,#ffffff_0%,#fafbfd_100%)] px-4 py-10 text-center text-sm text-text-secondary">
-                아직 운영 결제 데이터가 없습니다.
-              </div>
-            ) : (
-              summaryQuery.data?.recentPayments.map((payment) => (
-                <div
-                  key={payment.id}
-                  className="rounded-[20px] bg-[linear-gradient(180deg,#ffffff_0%,#fafbfd_100%)] px-4 py-3"
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-text-primary">
-                        {payment.className}
-                      </p>
-                      <p className="mt-1 text-xs text-text-secondary">
-                        {payment.academy.name}
-                        {payment.child ? ` · ${payment.child.name}` : ""}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm font-bold text-primary">
-                        {formatCurrency(payment.amount)}
-                      </p>
-                      <p className="mt-1 text-[11px] text-text-secondary">
-                        {formatDate(payment.paidAt ?? payment.createdAt)}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </Card>
       </div>
     </div>
   );
