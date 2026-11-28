@@ -7,19 +7,17 @@ interface FilterChipProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   selected?: boolean;
 }
 
-export function FilterChip({
-  className,
-  selected = false,
-  children,
-  ...props
-}: FilterChipProps) {
+/** 필터 칩. 높이 40px, 칩 사이는 8px 이상 띄운다 */
+export function FilterChip({ className, selected = false, type = "button", children, ...props }: FilterChipProps) {
   return (
     <button
+      type={type}
+      aria-pressed={selected}
       className={cn(
-        "inline-flex items-center px-3.5 py-2 text-sm rounded-full transition-colors whitespace-nowrap cursor-pointer shadow-[0_12px_24px_rgba(195,200,220,0.16)]",
+        "inline-flex h-10 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full px-4 text-sm font-medium",
         selected
-          ? "bg-[linear-gradient(135deg,#81b7ff_0%,#6aa8ff_100%)] text-white"
-          : "border border-white/70 bg-white/72 text-text-secondary backdrop-blur-md hover:bg-white hover:text-text-primary",
+          ? "bg-text-primary text-white"
+          : "border border-line bg-surface text-text-secondary hover:text-text-primary",
         className
       )}
       {...props}

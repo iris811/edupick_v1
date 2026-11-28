@@ -28,7 +28,7 @@ function KakaoCallbackContent() {
   const attemptedRef = useRef(false);
   const requestedRole = parseRoleParam(searchParams.get("state"));
   const retryHref =
-    requestedRole === "INSTRUCTOR" ? "/login?role=INSTRUCTOR" : "/login";
+    requestedRole === "PARENT" ? "/login?role=PARENT" : "/login";
 
   useEffect(() => {
     if (attemptedRef.current) {
@@ -93,11 +93,11 @@ function KakaoCallbackContent() {
   }, [login, router, searchParams]);
 
   return (
-    <div className="w-full max-w-sm rounded-[34px] bg-[linear-gradient(180deg,#ffffff_0%,#f8fbff_100%)] p-8 text-center shadow-[0_22px_38px_rgba(188,196,222,0.24)]">
+    <div className="w-full max-w-sm rounded-3xl bg-surface p-8 text-center shadow-card">
       <p className="text-xs font-semibold uppercase tracking-[0.24em] text-text-secondary">
         Kakao Auth
       </p>
-      <h1 className="display-font mt-3 text-3xl font-bold tracking-[-0.05em] text-text-primary">
+      <h1 className="display-font mt-3 text-3xl font-bold tracking-tight text-text-primary">
         카카오 로그인
       </h1>
       {error ? (
@@ -105,7 +105,7 @@ function KakaoCallbackContent() {
           <p className="mt-4 text-sm leading-7 text-red-500">{error}</p>
           <Link
             href={retryHref}
-            className="mt-6 inline-flex rounded-full bg-[linear-gradient(135deg,#84b9ff_0%,#69a8ff_100%)] px-5 py-3 text-sm font-semibold text-white shadow-[0_16px_30px_rgba(106,168,255,0.28)]"
+            className="mt-6 inline-flex rounded-full bg-primary px-5 py-3 text-sm font-semibold text-white shadow-card"
           >
             다시 로그인
           </Link>
@@ -124,7 +124,7 @@ export default function KakaoCallbackPage() {
     <div className="flex min-h-screen items-center justify-center px-4">
       <Suspense
         fallback={
-          <div className="w-full max-w-sm rounded-[34px] bg-[linear-gradient(180deg,#ffffff_0%,#f8fbff_100%)] p-8 text-center shadow-[0_22px_38px_rgba(188,196,222,0.24)]">
+          <div className="w-full max-w-sm rounded-3xl bg-surface p-8 text-center shadow-card">
             <p className="text-sm text-text-secondary">로그인 처리 중…</p>
           </div>
         }

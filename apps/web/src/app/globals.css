@@ -1,57 +1,87 @@
 @import "tailwindcss";
+@import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 
-:root {
+/*
+ * 에듀픽 디자인 토큰. 원칙과 사용법은 docs/design/DesignPrinciples.md
+ * 임의 색(#xxxxxx), 임의 그림자(shadow-[...]), 임의 모서리(rounded-[..px])를 쓰지 말고 아래 토큰을 쓴다.
+ */
+@theme {
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo",
+    "Noto Sans KR", "Malgun Gothic", sans-serif;
+
   --color-primary: #3182f6;
-  --color-secondary: #23b26d;
-  --color-accent: #ff9f43;
-  --color-background: #f5f7fb;
-  --color-surface: #FFFFFF;
-  --color-text: #191f28;
-  --color-text-secondary: #6b7684;
-  --color-kakao: #FEE500;
+  --color-primary-strong: #1b64da;
+  --color-primary-soft: #e8f3ff;
+
+  --color-background: #f2f4f6;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f9fafb;
+  --color-line: #e5e8eb;
+
+  --color-text-primary: #191f28;
+  --color-text-secondary: #4e5968;
+  --color-text-tertiary: #8b95a1;
+
+  --color-success: #0e9f6e;
+  --color-success-soft: #e7f8f0;
+  --color-warning: #e57a00;
+  --color-warning-soft: #fff4e5;
+  --color-danger: #e5484d;
+  --color-danger-soft: #ffeef0;
+
+  /* 예전 이름(호환용). 새 코드에서는 success / warning을 쓴다 */
+  --color-secondary: #0e9f6e;
+  --color-accent: #e57a00;
+
+  --color-kakao: #fee500;
   --color-kakao-text: #191919;
-  --shadow-soft: 0 24px 72px rgba(15, 23, 42, 0.08);
-  --shadow-card: 0 18px 40px rgba(148, 163, 184, 0.2);
-  --border-soft: rgba(255, 255, 255, 0.78);
+  /* 카카오톡 대화방 배경(메시지 미리보기용) */
+  --color-kakao-chat: #b2c7da;
+
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 8px rgba(15, 23, 42, 0.04);
+  --shadow-raised: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --shadow-sheet: 0 -6px 24px rgba(15, 23, 42, 0.08);
 }
 
 html {
   min-height: 100%;
-  background:
-    radial-gradient(circle at 14% 16%, rgba(255, 255, 255, 0.94), transparent 22%),
-    radial-gradient(circle at 88% 12%, rgba(49, 130, 246, 0.14), transparent 18%),
-    radial-gradient(circle at 76% 32%, rgba(56, 189, 248, 0.12), transparent 16%),
-    linear-gradient(180deg, #fbfcfe 0%, #f5f7fb 48%, #eef3fb 100%);
+  background: var(--color-background);
   scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  background-color: var(--color-background);
-  color: var(--color-text);
   min-height: 100%;
+  background: var(--color-background);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
   word-break: keep-all;
-  background:
-    radial-gradient(circle at 0% 10%, rgba(255, 255, 255, 0.82), transparent 24%),
-    radial-gradient(circle at 100% 0%, rgba(255, 255, 255, 0.62), transparent 22%),
-    linear-gradient(140deg, rgba(255, 255, 255, 0.42), transparent 40%),
-    var(--color-background);
+  overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent;
 }
-
 
 a,
 button,
 input,
+select,
+textarea,
 summary {
   touch-action: manipulation;
   transition:
-    background-color 180ms ease,
-    border-color 180ms ease,
-    color 180ms ease,
-    box-shadow 180ms ease,
-    transform 180ms ease;
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
 }
 
-h1, h2, h3 {
+button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+h1,
+h2,
+h3 {
   text-wrap: balance;
 }
 
@@ -59,15 +89,14 @@ h1, h2, h3 {
   position: fixed;
   left: 16px;
   top: 16px;
-  z-index: 50;
+  z-index: 60;
   transform: translateY(-160%);
   border-radius: 9999px;
-  background: #111827;
+  background: var(--color-text-primary);
   color: white;
   padding: 10px 16px;
   font-size: 14px;
   font-weight: 600;
-  box-shadow: 0 14px 28px rgba(15, 23, 42, 0.18);
 }
 
 .skip-link:focus-visible {
@@ -77,31 +106,19 @@ h1, h2, h3 {
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
 summary:focus-visible {
-  outline: 2px solid rgba(49, 130, 246, 0.42);
-  outline-offset: 3px;
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: rgba(49, 130, 246, 0.2);
 }
 
 .safe-area-pb {
   padding-bottom: env(safe-area-inset-bottom, 0px);
-}
-
-::selection {
-  background: rgba(106, 168, 255, 0.24);
-}
-
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-
-::-webkit-scrollbar-thumb {
-  background: rgba(143, 147, 164, 0.28);
-  border-radius: 9999px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
 }
 
 .app-shell {
@@ -109,32 +126,61 @@ summary:focus-visible {
   z-index: 1;
 }
 
+/* 예전 클래스(호환용). 새 코드에서는 Card 컴포넌트나 토큰 클래스를 쓴다 */
 .display-font {
-  font-family: var(--font-display), var(--font-noto-sans-kr), sans-serif;
+  font-family: var(--font-sans);
 }
 
 .soft-panel {
-  background: rgba(255, 255, 255, 0.78);
-  border: 1px solid var(--border-soft);
-  box-shadow: var(--shadow-soft);
-  backdrop-filter: blur(20px);
-}
-
-.soft-card {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.84));
-  border: 1px solid rgba(255, 255, 255, 0.78);
+  background: var(--color-surface);
+  border-radius: 1rem;
   box-shadow: var(--shadow-card);
 }
 
+.soft-card {
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.skeleton {
+  border-radius: 1rem;
+  background: #e9ecef;
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(16px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.sheet-enter {
+  animation: sheet-up 180ms ease-out;
+}
+
+/* 소개 페이지 일러스트 전용 */
 @keyframes float-gentle {
   0%,
   100% {
     transform: translate3d(0, 0, 0);
   }
-
   50% {
-    transform: translate3d(0, -10px, 0);
+    transform: translate3d(0, -8px, 0);
   }
 }
 
@@ -148,18 +194,6 @@ summary:focus-visible {
 
 .float-gentle-slow {
   animation: float-gentle 12s ease-in-out infinite 0.6s;
-}
-
-@theme {
-  --color-primary: #3182f6;
-  --color-secondary: #23b26d;
-  --color-accent: #ff9f43;
-  --color-background: #f5f7fb;
-  --color-surface: #FFFFFF;
-  --color-text-primary: #191f28;
-  --color-text-secondary: #6b7684;
-  --color-kakao: #FEE500;
-  --color-kakao-text: #191919;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -66,6 +66,7 @@ railway logs --build --service web <deploymentId>   # 빌드 로그
 - **`railway up`은 `.gitignore`를 따른다.** 예전에는 `images/` 규칙이 `apps/web/images`까지 막아서 웹 빌드가 실패했다. 지금은 `/images/`(루트 폴더만)로 고쳐 두었다. 새 ignore 규칙을 넣을 때는 앞에 `/`를 붙일지 따져 볼 것.
 - **`NEXT_PUBLIC_*` 값은 빌드할 때 번들에 들어간다.** API 주소를 바꾸면 변수만 바꿔서는 안 되고 웹을 다시 빌드·배포해야 한다.
 - **`.dockerignore`는 `**/node_modules` 형태로 써야 한다.** `node_modules`만 쓰면 루트 폴더에만 적용된다. 그러면 Windows에서 pnpm 링크 파일 때문에 빌드 컨텍스트 전송이 실패한다.
+- **웹 `standalone` 출력은 Docker 빌드에서만 켠다**(`NEXT_OUTPUT_STANDALONE=1`). Windows에서 켜면 심볼릭 링크 권한 오류(EPERM)로 로컬 빌드가 실패한다.
 - **API 이미지는 Debian(bookworm-slim) 기반이다.** Prisma `binaryTargets`가 `debian-openssl-3.0.x`라서 alpine으로 바꾸면 실행 중에 깨진다.
 - **API는 시작할 때 `prisma migrate deploy`를 실행한다.** 마이그레이션은 반드시 `prisma migrate dev`로 만들어 커밋한 뒤 배포한다.
 
@@ -84,14 +85,38 @@ railway logs --build --service web <deploymentId>   # 빌드 로그
 - 실행 방법은 `docs/LocalhostRunGuide.md`에 있다.
 - **Windows에서 curl로 한글을 보내면 깨진다.** Git Bash 인코딩 문제이고 앱 문제는 아니다. 브라우저는 UTF-8로 보내므로 정상이다. 한글이 들어간 API 테스트는 UTF-8 파일에 담아 `--data-binary @file`로 보낸다.
 - 이 컴퓨터에는 pandoc, LibreOffice, pdftoppm이 없다. Word 문서는 Word 자체(COM)로 PDF 변환까지만 확인할 수 있다.
-- Chrome 확장(Claude in Chrome)이 연결되지 않아 화면을 눈으로 확인하지 못했다. 다음에는 확장 연결부터 확인한다.
+- Chrome 확장(Claude in Chrome)이 연결되지 않으면 Edge headless로 화면을 찍는다. 다만 Edge headless는 창 폭이 약 500px 아래로 줄지 않는다. 휴대폰 폭은 390px `iframe`을 담은 HTML을 찍어서 확인한다. 로그인 전 화면만 확인할 수 있다.
+
+### 웹 구조 (세 영역)
+URL은 그대로이고, 폴더만 route group으로 나눴다.
+
+| 영역 | 폴더 | 주소 | 상태 |
+|---|---|---|---|
+| 소개 | `app/(marketing)/` | `/` (강사 중심), `/parents` (학부모 안내) | 공개 |
+| 강사용 | `app/(teacher)/studio/` | `/studio`, `/studio/{roster,billing,notice,account,academies,classes}` | 공개(로그인 필요) |
+| 학부모 링크 | `app/(parent)/(link)/` | `/pay/[token]` | 항상 공개, 로그인 없음 |
+| 학부모 앱 | `app/(parent)/(app)/` | `/home`, `/discover`, `/calendar`, `/mypage` | **닫힘** → `/parents`로 이동 |
+| 로그인·가입 | `app/(auth)/` | `/login`, `/signup`, `/kakao/callback`, `/onboarding` | 가입 기본 역할은 강사 |
+
+- 컴포넌트도 영역별로 둔다: `components/teacher/`(StudioPageShell, TeacherNav, SwitchToTeacherCard), `components/parent/`(ParentNav), `components/marketing/`(CtaLink, CharacterSprite). 하단 탭은 공통 `components/ui/TabBar.tsx`를 쓴다.
+- 학부모 앱을 다시 열려면 web 서비스 변수에 `NEXT_PUBLIC_PARENT_APP=on`을 넣고 다시 빌드한다. `next.config.ts`의 redirects와 `lib/role-ui.ts`의 `getRoleHomePath`가 이 값을 본다.
+- 학부모 계정이 강사 화면에 들어오면 ‘강사 계정으로 바꾸기’ 카드가 뜬다(`PATCH /users/me/role`).
+- 예전 `/instructor`는 `/`로 이동한다. 예전 강사 화면(`/studio/students`, `payments`, `announcements`, `statistics`)은 삭제했다.
+
+### 디자인
+- 원칙, 토큰, 컴포넌트, 체크리스트는 `docs/design/DesignPrinciples.md`에 있다.
+  - 임의 색·그림자·모서리(`#xxxxxx`, `shadow-[...]`, `rounded-[..px]`)는 쓰지 않는다.
+  - 12px보다 작은 글자를 쓰지 않는다. 입력칸 글자는 16px다.
+  - 누르는 곳은 44px 이상이다.
+- 공통 컴포넌트는 `components/ui/`에 있다(Button, Field, Feedback(Sheet·ConfirmSheet·Notice·SegmentedTabs), Layout(PageHeader·StickyActionBar·EmptyState), Badge, TabBar).
+- 로그인한 화면을 확인할 때는 Edge를 DevTools 프로토콜로 띄워 localStorage에 토큰을 넣고 390px로 캡처한다. 방법은 `docs/dev-log/2026-11-28.md`에 있다. Edge를 `--remote-debugging-port`로 띄우고 `Emulation.setDeviceMetricsOverride`로 화면 크기를 정한다.
 
 ### 코드
-- 강사 도구 API는 `apps/api/src/studio/`, 발송은 `apps/api/src/messaging/`에 있다. 화면은 `apps/web/src/app/(app)/studio/{roster,billing,notice}`, `apps/web/src/app/pay/[token]`이다.
+- 강사 도구 API는 `apps/api/src/studio/`, 발송은 `apps/api/src/messaging/`에 있다. 화면은 `apps/web/src/app/(teacher)/studio/{roster,billing,notice}`, `apps/web/src/app/(parent)/(link)/pay/[token]`이다.
 - 모든 studio API는 `academy.ownerId === 사용자 id`로 권한을 확인한다. 새 API를 만들 때도 `assertAcademy`를 거쳐야 한다.
 - 결제 안내 페이지(`/v1/public/invoices/:token`)는 인증이 없다. 학부모 연락처 같은 개인정보는 응답에 넣지 않는다.
 - 알림톡 템플릿 문구는 `message-templates.ts`의 `ALIMTALK_TEMPLATE_BODIES`와 **글자 하나까지 같아야** 한다. 문구를 고치면 카카오 검수를 다시 받아야 한다.
-- 예전 화면(`/studio/students`, `/studio/payments`, `/studio/announcements`)은 메뉴에서만 빠졌고 코드는 남아 있다. 예전 알림 스케줄러(cron)도 아직 돌아간다.
+- 예전 알림 스케줄러(cron)는 아직 돌아간다. 정리 대상이다.
 
 ## 5. 다음 할 일
 
@@ -108,6 +133,6 @@ railway logs --build --service web <deploymentId>   # 빌드 로그
 4. 학원 등록 때 주소로 좌표를 자동 입력한다. 지금은 위도·경도를 직접 입력하는 칸이 있고 기본값이 들어 있다.
 5. 납부기한이 지난 미납 건 자동 독촉을 만든다. 학원별로 켜고 끌 수 있어야 한다.
 6. 공개 결제 안내 API에 호출 횟수 제한을 둔다.
-7. 예전 화면과 예전 알림 스케줄러를 정리한다. 저장소의 대용량 데이터(`apps/api/data` 약 23MB), 임시 파일, 로그 파일도 정리한다.
+7. 예전 알림 스케줄러를 정리한다. 저장소의 대용량 데이터(`apps/api/data` 약 23MB), 임시 파일, 로그 파일도 정리한다.
 
 장기 확장 계획(카드결제, 출결, 구독 요금제, 탐색 재개 등)은 진행 보고서(`docs/dev-log/2026-11-28_진행보고.docx`) 8장에 정리해 두었다.

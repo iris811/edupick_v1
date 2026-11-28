@@ -1,31 +1,27 @@
 import { cn } from "@/lib/utils";
 import type { HTMLAttributes } from "react";
 
-type BadgeVariant = "default" | "shuttle" | "verified" | "new" | "popular";
+export type BadgeTone = "neutral" | "info" | "success" | "warning" | "danger";
 
-interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
-  variant?: BadgeVariant;
-}
-
-const variantStyles: Record<BadgeVariant, string> = {
-  default: "bg-slate-100/90 text-slate-600",
-  shuttle: "bg-blue-50/90 text-primary",
-  verified: "bg-emerald-50/90 text-secondary",
-  new: "bg-amber-50/90 text-accent",
-  popular: "bg-rose-50/90 text-rose-500",
+const toneStyles: Record<BadgeTone, string> = {
+  neutral: "bg-background text-text-secondary",
+  info: "bg-primary-soft text-primary",
+  success: "bg-success-soft text-success",
+  warning: "bg-warning-soft text-warning",
+  danger: "bg-danger-soft text-danger",
 };
 
-export function Badge({
-  className,
-  variant = "default",
-  children,
-  ...props
-}: BadgeProps) {
+interface StatusBadgeProps extends HTMLAttributes<HTMLSpanElement> {
+  tone?: BadgeTone;
+}
+
+/** 상태 표시. 색만으로 구분하지 않도록 늘 글자를 함께 쓴다 */
+export function StatusBadge({ className, tone = "neutral", children, ...props }: StatusBadgeProps) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]",
-        variantStyles[variant],
+        "inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-semibold",
+        toneStyles[tone],
         className
       )}
       {...props}
@@ -33,4 +29,21 @@ export function Badge({
       {children}
     </span>
   );
+}
+
+/** 예전 Badge 이름(학부모 앱에서 사용). 새 코드는 StatusBadge를 쓴다 */
+type BadgeVariant = "default" | "shuttle" | "verified" | "new" | "popular";
+const legacyTone: Record<BadgeVariant, BadgeTone> = {
+  default: "neutral",
+  shuttle: "info",
+  verified: "success",
+  new: "warning",
+  popular: "danger",
+};
+
+export function Badge({
+  variant = "default",
+  ...props
+}: HTMLAttributes<HTMLSpanElement> & { variant?: BadgeVariant }) {
+  return <StatusBadge tone={legacyTone[variant]} {...props} />;
 }

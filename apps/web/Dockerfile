@@ -15,10 +15,12 @@ FROM deps AS build
 ARG NEXT_PUBLIC_API_URL
 ARG NEXT_PUBLIC_KAKAO_JS_KEY
 ARG NEXT_PUBLIC_KAKAO_REST_API_KEY
+ARG NEXT_PUBLIC_PARENT_APP
 COPY apps/web apps/web
 COPY packages/shared packages/shared
 COPY tsconfig.base.json ./
 ENV NEXT_TELEMETRY_DISABLED=1
+ENV NEXT_OUTPUT_STANDALONE=1
 RUN mkdir -p apps/web/public && pnpm --filter @edupick/web build
 
 # ── Production ──

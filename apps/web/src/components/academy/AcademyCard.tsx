@@ -61,19 +61,19 @@ export function AcademyCard({
   const visual = categoryVisuals[category] ?? {
     icon: School,
     tint: "from-slate-100 to-slate-50",
-    iconColor: "text-slate-400",
+    iconColor: "text-text-tertiary",
   };
   const CategoryIcon = visual.icon;
 
   return (
     <Link
       href={`/discover/${id}`}
-      className="block rounded-[30px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+      className="block rounded-3xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
     >
-      <Card className="transition-transform hover:-translate-y-0.5">
+      <Card className="transition-transform">
         <div className="flex gap-3">
           <div
-            className={`flex h-[72px] w-[72px] flex-shrink-0 items-center justify-center overflow-hidden rounded-[20px] bg-gradient-to-br ${visual.tint} sm:h-20 sm:w-20 sm:rounded-[22px]`}
+            className={`flex h-[72px] w-[72px] flex-shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br ${visual.tint} sm:h-20 sm:w-20 sm:rounded-3xl`}
           >
             {thumbnail ? (
               <img
@@ -120,7 +120,7 @@ export function AcademyCard({
             </div>
 
             {description ? (
-              <p className="mt-1 truncate text-[11px] text-text-secondary">
+              <p className="mt-1 truncate text-xs text-text-secondary">
                 {description}
               </p>
             ) : null}

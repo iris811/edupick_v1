@@ -40,10 +40,10 @@ function SignupPageContent() {
     () =>
       requestedRole === "INSTRUCTOR"
         ? {
-            badge: "강사 전용",
+            badge: "강사용",
             title: "강사 계정 만들기",
-            description: "가입이 완료되면 스튜디오 화면으로 바로 이동해 운영을 시작할 수 있습니다.",
-            helper: "강사 계정으로 학원, 반, 원생, 원비 관리 기능을 바로 사용할 수 있습니다.",
+            description: "가입하면 바로 원생을 등록하고 이달 수강료 안내를 보낼 수 있습니다.",
+            helper: "학부모님은 가입하지 않아도 됩니다. 연락처만 등록하면 문자 링크로 안내를 받습니다.",
           }
         : {
             badge: "학부모 메인",
@@ -108,7 +108,7 @@ function SignupPageContent() {
   }
 
   const loginHref =
-    requestedRole === "INSTRUCTOR" ? "/login?role=INSTRUCTOR" : "/login";
+    requestedRole === "PARENT" ? "/login?role=PARENT" : "/login";
 
   return (
     <div className="relative min-h-screen overflow-hidden px-4 py-5 sm:py-6">
@@ -116,11 +116,11 @@ function SignupPageContent() {
         <PublicHeader />
 
         <div className="mt-6 grid items-start gap-6 lg:grid-cols-[0.96fr_1.04fr]">
-          <div className="hidden space-y-5 rounded-[34px] bg-[linear-gradient(180deg,#ffffff_0%,#f8fbff_100%)] p-7 shadow-[0_22px_38px_rgba(188,196,222,0.18)] lg:block">
+          <div className="hidden space-y-5 rounded-3xl bg-surface p-7 shadow-card lg:block">
             <span className="inline-flex rounded-full bg-white px-4 py-2 text-xs font-semibold tracking-[0.12em] text-text-secondary">
               {copy.badge}
             </span>
-            <h1 className="display-font text-4xl font-bold leading-[1.04] tracking-[-0.06em] text-text-primary">
+            <h1 className="display-font text-4xl font-bold leading-[1.04] tracking-tight text-text-primary">
               {copy.title}
             </h1>
             <p className="max-w-lg text-sm leading-7 text-text-secondary">
@@ -128,7 +128,7 @@ function SignupPageContent() {
             </p>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <Card className="bg-[linear-gradient(180deg,#ffffff_0%,#f8fbff_100%)]">
+              <Card className="bg-surface">
                 <p className="text-xs font-semibold tracking-[0.12em] text-text-secondary">
                   일반 회원가입
                 </p>
@@ -136,7 +136,7 @@ function SignupPageContent() {
                   카카오 계정이 없어도 바로 가입할 수 있습니다
                 </p>
               </Card>
-              <Card className="bg-[linear-gradient(180deg,#ffffff_0%,#fff9dd_100%)]">
+              <Card className="bg-warning-soft">
                 <p className="text-xs font-semibold tracking-[0.12em] text-text-secondary">
                   카카오 시작
                 </p>
@@ -147,18 +147,18 @@ function SignupPageContent() {
             </div>
           </div>
 
-          <Card className="p-6">
-            <div className="rounded-[28px] bg-[linear-gradient(180deg,#ffffff_0%,#f8fbff_100%)] p-5">
+          <Card className="p-6 sm:p-8">
+            <div>
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <p className="text-xs font-semibold tracking-[0.14em] text-text-secondary">
                     {copy.badge}
                   </p>
-                  <h2 className="display-font mt-2 text-2xl font-bold tracking-[-0.05em] text-text-primary">
+                  <h2 className="display-font mt-2 text-2xl font-bold tracking-tight text-text-primary">
                     {copy.title}
                   </h2>
                 </div>
-                <div className="rounded-full bg-amber-50 p-3 text-accent" aria-hidden="true">
+                <div className="rounded-full bg-warning-soft p-3 text-accent" aria-hidden="true">
                   <Sparkles size={18} />
                 </div>
               </div>
@@ -169,14 +169,14 @@ function SignupPageContent() {
 
               <form className="mt-6 space-y-3" onSubmit={handleSignup}>
                 <label className="block">
-                  <span className="text-xs font-semibold text-text-secondary">이름</span>
-                  <div className="mt-1.5 flex items-center gap-3 rounded-[18px] border border-white/70 bg-white/82 px-4 py-3 shadow-[0_10px_18px_rgba(195,200,220,0.14)]">
+                  <span className="text-sm font-medium text-text-secondary">이름</span>
+                  <div className="mt-1.5 flex h-12 items-center gap-3 rounded-xl border border-line bg-surface px-4 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
                     <User size={16} className="text-text-secondary" />
                     <input
                       type="text"
                       value={name}
                       onChange={(event) => setName(event.target.value)}
-                      className="w-full bg-transparent text-sm text-text-primary outline-none"
+                      className="w-full bg-transparent text-base text-text-primary outline-none placeholder:text-text-tertiary"
                       placeholder="이름을 입력해 주세요"
                       autoComplete="name"
                       required
@@ -185,14 +185,14 @@ function SignupPageContent() {
                 </label>
 
                 <label className="block">
-                  <span className="text-xs font-semibold text-text-secondary">이메일</span>
-                  <div className="mt-1.5 flex items-center gap-3 rounded-[18px] border border-white/70 bg-white/82 px-4 py-3 shadow-[0_10px_18px_rgba(195,200,220,0.14)]">
+                  <span className="text-sm font-medium text-text-secondary">이메일</span>
+                  <div className="mt-1.5 flex h-12 items-center gap-3 rounded-xl border border-line bg-surface px-4 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
                     <Mail size={16} className="text-text-secondary" />
                     <input
                       type="email"
                       value={email}
                       onChange={(event) => setEmail(event.target.value)}
-                      className="w-full bg-transparent text-sm text-text-primary outline-none"
+                      className="w-full bg-transparent text-base text-text-primary outline-none placeholder:text-text-tertiary"
                       placeholder="name@example.com"
                       autoComplete="email"
                       required
@@ -201,14 +201,14 @@ function SignupPageContent() {
                 </label>
 
                 <label className="block">
-                  <span className="text-xs font-semibold text-text-secondary">전화번호</span>
-                  <div className="mt-1.5 flex items-center gap-3 rounded-[18px] border border-white/70 bg-white/82 px-4 py-3 shadow-[0_10px_18px_rgba(195,200,220,0.14)]">
+                  <span className="text-sm font-medium text-text-secondary">전화번호</span>
+                  <div className="mt-1.5 flex h-12 items-center gap-3 rounded-xl border border-line bg-surface px-4 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
                     <Phone size={16} className="text-text-secondary" />
                     <input
                       type="tel"
                       value={phone}
                       onChange={(event) => setPhone(event.target.value)}
-                      className="w-full bg-transparent text-sm text-text-primary outline-none"
+                      className="w-full bg-transparent text-base text-text-primary outline-none placeholder:text-text-tertiary"
                       placeholder="010-0000-0000"
                       autoComplete="tel"
                     />
@@ -216,14 +216,14 @@ function SignupPageContent() {
                 </label>
 
                 <label className="block">
-                  <span className="text-xs font-semibold text-text-secondary">비밀번호</span>
-                  <div className="mt-1.5 flex items-center gap-3 rounded-[18px] border border-white/70 bg-white/82 px-4 py-3 shadow-[0_10px_18px_rgba(195,200,220,0.14)]">
+                  <span className="text-sm font-medium text-text-secondary">비밀번호</span>
+                  <div className="mt-1.5 flex h-12 items-center gap-3 rounded-xl border border-line bg-surface px-4 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
                     <Lock size={16} className="text-text-secondary" />
                     <input
                       type="password"
                       value={password}
                       onChange={(event) => setPassword(event.target.value)}
-                      className="w-full bg-transparent text-sm text-text-primary outline-none"
+                      className="w-full bg-transparent text-base text-text-primary outline-none placeholder:text-text-tertiary"
                       placeholder="8자 이상 비밀번호"
                       autoComplete="new-password"
                       minLength={8}
@@ -233,7 +233,7 @@ function SignupPageContent() {
                 </label>
 
                 {error ? (
-                  <p className="rounded-[18px] bg-rose-50 px-4 py-3 text-sm text-rose-500">
+                  <p className="rounded-2xl bg-danger-soft px-4 py-3 text-sm text-danger">
                     {error}
                   </p>
                 ) : null}

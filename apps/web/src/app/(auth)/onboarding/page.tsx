@@ -64,7 +64,7 @@ export default function OnboardingPage() {
   if (!mounted) {
     return (
       <div className="flex min-h-screen items-center justify-center px-4">
-        <div className="soft-card h-40 w-full max-w-xl animate-pulse rounded-[34px]" />
+        <div className="soft-card h-40 w-full max-w-xl animate-pulse rounded-3xl" />
       </div>
     );
   }
@@ -73,7 +73,7 @@ export default function OnboardingPage() {
     return (
       <div className="flex min-h-screen items-center justify-center px-4">
         <Card className="w-full max-w-lg p-8 text-center">
-          <h1 className="display-font text-2xl font-bold tracking-[-0.05em] text-text-primary">
+          <h1 className="display-font text-2xl font-bold tracking-tight text-text-primary">
             로그인이 필요합니다
           </h1>
           <p className="mt-3 text-sm leading-7 text-text-secondary">
@@ -81,7 +81,7 @@ export default function OnboardingPage() {
           </p>
           <Link
             href="/login"
-            className="mt-6 inline-flex rounded-full bg-[linear-gradient(135deg,#84b9ff_0%,#69a8ff_100%)] px-5 py-3 text-sm font-semibold text-white shadow-[0_16px_30px_rgba(106,168,255,0.28)]"
+            className="mt-6 inline-flex rounded-full bg-primary px-5 py-3 text-sm font-semibold text-white shadow-card"
           >
             로그인
           </Link>
@@ -96,14 +96,14 @@ export default function OnboardingPage() {
         <div className="grid items-start gap-8 lg:grid-cols-[0.92fr_1.08fr]">
           {/* Left */}
           <div className="space-y-4">
-            <h1 className="display-font text-3xl font-bold leading-[1.08] tracking-[-0.06em] text-text-primary sm:text-4xl">
+            <h1 className="display-font text-3xl font-bold leading-[1.08] tracking-tight text-text-primary sm:text-4xl">
               어떻게 사용하실 건가요?
             </h1>
             <p className="text-sm leading-7 text-text-secondary">
               사용 목적에 맞는 역할을 선택해 주세요.
             </p>
 
-            <Card className="hidden bg-[linear-gradient(180deg,#ffffff_0%,#f8fbff_100%)] p-5 lg:block">
+            <Card className="hidden bg-surface p-5 lg:block">
               <p className="text-xs font-semibold tracking-[0.12em] text-text-secondary">
                 현재 계정
               </p>
@@ -116,7 +116,7 @@ export default function OnboardingPage() {
           {/* Right — 역할 카드 */}
           <div className="space-y-3">
             {error ? (
-              <p role="alert" className="rounded-[24px] bg-rose-50 px-5 py-4 text-sm text-rose-500">
+              <p role="alert" className="rounded-3xl bg-danger-soft px-5 py-4 text-sm text-danger">
                 {error}
               </p>
             ) : null}
@@ -129,7 +129,7 @@ export default function OnboardingPage() {
                 <button
                   key={role.id}
                   type="button"
-                  className={`soft-card w-full cursor-pointer rounded-[30px] p-5 text-left transition-transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-primary/40 ${
+                  className={`soft-card w-full cursor-pointer rounded-3xl p-5 text-left transition-transform focus-visible:ring-2 focus-visible:ring-primary/40 ${
                     isSubmitting ? "ring-2 ring-primary/25" : ""
                   }`}
                   disabled={!!submittingRole}
@@ -137,7 +137,7 @@ export default function OnboardingPage() {
                 >
                   <div className="flex items-center gap-4">
                     <div
-                      className={`flex h-14 w-14 items-center justify-center rounded-[22px] bg-gradient-to-br ${role.tint}`}
+                      className={`flex h-14 w-14 items-center justify-center rounded-3xl bg-gradient-to-br ${role.tint}`}
                     >
                       <Icon size={26} className="text-text-primary" aria-hidden="true" />
                     </div>
@@ -147,7 +147,7 @@ export default function OnboardingPage() {
                           {role.title}
                         </h3>
                         {isSubmitting ? (
-                          <span className="rounded-full bg-blue-50 px-2 py-1 text-[11px] font-semibold text-primary">
+                          <span className="rounded-full bg-primary-soft px-2 py-1 text-xs font-semibold text-primary">
                             저장 중…
                           </span>
                         ) : null}

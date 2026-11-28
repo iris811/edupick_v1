@@ -117,11 +117,11 @@ export function PublicLandingDataSection() {
     <div className="mt-28 space-y-24">
       <section id="proof" className="scroll-mt-28">
         <div className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
-          <div className="rounded-[40px] border border-white/75 bg-[linear-gradient(135deg,#ffffff_0%,#f3f8ff_100%)] p-6 shadow-[0_22px_60px_rgba(15,23,42,0.08)] sm:p-8">
+          <div className="rounded-3xl border border-line bg-surface p-6 shadow-card sm:p-8">
             <p className="text-xs font-semibold tracking-[0.18em] text-text-secondary">
               LIVE PROOF
             </p>
-            <h2 className="display-font mt-4 text-3xl font-bold tracking-[-0.06em] text-text-primary sm:text-4xl">
+            <h2 className="display-font mt-4 text-3xl font-bold tracking-tight text-text-primary sm:text-4xl">
               설명만 있는 랜딩이 아니라
               <br />
               실제 데이터까지 바로 보여 줍니다
@@ -135,9 +135,9 @@ export function PublicLandingDataSection() {
               {proofStats.map((item) => (
                 <div
                   key={item.label}
-                  className="rounded-[28px] border border-white/75 bg-white/88 px-5 py-5 shadow-[0_14px_30px_rgba(148,163,184,0.14)]"
+                  className="rounded-3xl border border-line bg-surface px-5 py-5 shadow-card"
                 >
-                  <p className="text-2xl font-semibold tracking-[-0.04em] text-text-primary">
+                  <p className="text-2xl font-semibold tracking-tight text-text-primary">
                     {item.value}
                   </p>
                   <p className="mt-2 text-sm text-text-secondary">{item.label}</p>
@@ -159,11 +159,11 @@ export function PublicLandingDataSection() {
             </div>
           </div>
 
-          <div className="rounded-[40px] bg-[#111823] p-6 text-white shadow-[0_24px_64px_rgba(15,23,42,0.18)] sm:p-8">
+          <div className="rounded-3xl bg-text-primary p-6 text-white shadow-card sm:p-8">
             <p className="text-xs font-semibold tracking-[0.18em] text-white/60">
               WHAT USERS SEE
             </p>
-            <h3 className="mt-4 text-2xl font-semibold tracking-[-0.04em] text-white">
+            <h3 className="mt-4 text-2xl font-semibold tracking-tight text-white">
               검색 결과와 실제 후기까지 같은 톤으로 이어집니다
             </h3>
             <p className="mt-4 text-sm leading-7 text-white/68 sm:text-base">
@@ -172,13 +172,13 @@ export function PublicLandingDataSection() {
             </p>
 
             <div className="mt-6 grid gap-3 sm:grid-cols-2">
-              <div className="rounded-[26px] bg-white/8 p-4">
+              <div className="rounded-3xl bg-white/8 p-4">
                 <p className="text-sm font-semibold text-white">추천 학원</p>
                 <p className="mt-2 text-sm leading-6 text-white/65">
                   카테고리, 거리, 수강료, 시간표를 함께 읽을 수 있습니다.
                 </p>
               </div>
-              <div className="rounded-[26px] bg-white/8 p-4">
+              <div className="rounded-3xl bg-white/8 p-4">
                 <p className="text-sm font-semibold text-white">실제 후기</p>
                 <p className="mt-2 text-sm leading-6 text-white/65">
                   최신 후기와 인증 표시를 랜딩 안에서 바로 노출합니다.
@@ -186,7 +186,7 @@ export function PublicLandingDataSection() {
               </div>
             </div>
 
-            <div className="mt-6 rounded-[30px] bg-white/6 p-5">
+            <div className="mt-6 rounded-3xl bg-white/6 p-5">
               <div className="flex items-center justify-between gap-3">
                 <p className="text-sm font-semibold text-white">이 영역이 하는 일</p>
                 <MessageSquareQuote size={18} className="text-blue-300" />
@@ -203,17 +203,17 @@ export function PublicLandingDataSection() {
           aria-busy={highlightsQuery.isLoading}
           className="mt-8 grid gap-6 xl:grid-cols-[1.05fr_0.95fr]"
         >
-          <div className="rounded-[36px] border border-white/75 bg-white/88 p-5 shadow-[0_20px_56px_rgba(15,23,42,0.08)] sm:p-6">
+          <div className="rounded-3xl border border-line bg-surface p-5 shadow-card sm:p-6">
             <div className="flex items-end justify-between gap-4">
               <div>
                 <p className="text-xs font-semibold tracking-[0.18em] text-text-secondary">
                   FEATURED ACADEMIES
                 </p>
-                <h3 className="mt-2 text-2xl font-semibold tracking-[-0.04em] text-text-primary">
+                <h3 className="mt-2 text-2xl font-semibold tracking-tight text-text-primary">
                   공개 검색 기준 추천 학원
                 </h3>
               </div>
-              <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-primary">
+              <span className="rounded-full bg-primary-soft px-3 py-1 text-xs font-semibold text-primary">
                 자동 반영
               </span>
             </div>
@@ -223,7 +223,7 @@ export function PublicLandingDataSection() {
                 Array.from({ length: 3 }).map((_, index) => (
                   <div
                     key={index}
-                    className="soft-card h-28 animate-pulse rounded-[30px]"
+                    className="soft-card h-28 animate-pulse rounded-3xl"
                   />
                 ))
               ) : highlightsQuery.isError ? (
@@ -278,13 +278,13 @@ export function PublicLandingDataSection() {
             </div>
           </div>
 
-          <div className="rounded-[36px] border border-white/75 bg-[linear-gradient(180deg,#f8fbff_0%,#ffffff_100%)] p-5 shadow-[0_20px_56px_rgba(15,23,42,0.08)] sm:p-6">
+          <div className="rounded-3xl border border-line bg-surface p-5 shadow-card sm:p-6">
             <div className="flex items-end justify-between gap-4">
               <div>
                 <p className="text-xs font-semibold tracking-[0.18em] text-text-secondary">
                   REAL REVIEWS
                 </p>
-                <h3 className="mt-2 text-2xl font-semibold tracking-[-0.04em] text-text-primary">
+                <h3 className="mt-2 text-2xl font-semibold tracking-tight text-text-primary">
                   실제 수강 후기
                 </h3>
               </div>
@@ -298,7 +298,7 @@ export function PublicLandingDataSection() {
                 Array.from({ length: 3 }).map((_, index) => (
                   <div
                     key={index}
-                    className="soft-card h-40 animate-pulse rounded-[30px]"
+                    className="soft-card h-40 animate-pulse rounded-3xl"
                   />
                 ))
               ) : highlightsQuery.isError ? (
@@ -323,7 +323,7 @@ export function PublicLandingDataSection() {
                 featuredReviews.map((review) => (
                   <Card
                     key={review.id}
-                    className="rounded-[30px] border border-white/80 bg-white/92 p-5"
+                    className="rounded-3xl border border-line bg-surface p-5"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
@@ -340,7 +340,7 @@ export function PublicLandingDataSection() {
                           {review.academy.address}
                         </p>
                       </div>
-                      <p className="text-[11px] font-semibold text-text-secondary">
+                      <p className="text-xs font-semibold text-text-secondary">
                         {formatDate(review.createdAt)}
                       </p>
                     </div>
@@ -391,7 +391,7 @@ export function PublicLandingDataSection() {
             <p className="text-xs font-semibold tracking-[0.18em] text-text-secondary">
               FAQ
             </p>
-            <h2 className="display-font mt-4 text-3xl font-bold tracking-[-0.06em] text-text-primary sm:text-4xl">
+            <h2 className="display-font mt-4 text-3xl font-bold tracking-tight text-text-primary sm:text-4xl">
               현재 서비스 기준으로
               <br />
               바로 답할 수 있는 질문
@@ -400,7 +400,7 @@ export function PublicLandingDataSection() {
               가입 방식, 역할 분리, 로그인 후 이동 경로처럼 랜딩을 읽으면서
               바로 생길 질문들을 한곳에 정리했습니다.
             </p>
-            <div className="mt-6 inline-flex items-center gap-2 rounded-full bg-white/80 px-4 py-2 text-sm font-semibold text-text-primary shadow-[0_14px_28px_rgba(148,163,184,0.14)]">
+            <div className="mt-6 inline-flex items-center gap-2 rounded-full bg-surface px-4 py-2 text-sm font-semibold text-text-primary shadow-card">
               <CircleHelp size={16} className="text-primary" />
               FAQ {publicFaqItems.length}개
             </div>
@@ -410,11 +410,11 @@ export function PublicLandingDataSection() {
             {publicFaqItems.map((item) => (
               <details
                 key={item.question}
-                className="group rounded-[30px] border border-white/75 bg-[linear-gradient(180deg,#ffffff_0%,#fafbfd_100%)] px-5 py-4 shadow-[0_16px_36px_rgba(148,163,184,0.14)]"
+                className="group rounded-3xl border border-line bg-surface px-5 py-4 shadow-card"
               >
-                <summary className="flex cursor-pointer list-none items-start justify-between gap-3 rounded-[20px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35">
+                <summary className="flex cursor-pointer list-none items-start justify-between gap-3 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35">
                   <div>
-                    <Badge className="bg-blue-50 text-primary shadow-none">
+                    <Badge className="bg-primary-soft text-primary shadow-none">
                       {item.label}
                     </Badge>
                     <p className="mt-3 text-sm font-semibold leading-6 text-text-primary">

@@ -1,0 +1,108 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { Building2 } from "lucide-react";
+import { ButtonLink } from "@/components/ui/Button";
+import { Notice } from "@/components/ui/Feedback";
+import { EmptyState, PageHeader, Skeleton } from "@/components/ui/Layout";
+import { SwitchToTeacherCard } from "@/components/teacher/SwitchToTeacherCard";
+import { LoginRequiredCard } from "@/components/auth/LoginRequiredCard";
+import { useAuth } from "@/lib/auth";
+import { isOperatorRole } from "@/lib/role-ui";
+import { useProtectedPage } from "@/lib/use-protected-page";
+import { type StudioAcademy, useMessagingStatus, useStudioAcademies } from "@/lib/studio";
+
+interface StudioPageShellProps {
+  title: string;
+  description?: string;
+  /** 뒤로가기 링크. 하단 탭으로 오가는 화면은 비워 둔다 */
+  backHref?: string;
+  action?: ReactNode;
+  children: (academy: StudioAcademy) => ReactNode;
+}
+
+/**
+ * 강사 화면 공통 틀: 로그인·역할 확인, 학원 선택, 발송 모드 안내.
+ * children은 선택된 학원이 있을 때만 그린다.
+ */
+export function StudioPageShell({ title, description, backHref, action, children }: StudioPageShellProps) {
+  const { mounted, canUseProtectedApi } = useProtectedPage();
+  const user = useAuth((state) => state.user);
+  const isOperator = isOperatorRole(user?.role);
+  const enabled = canUseProtectedApi && isOperator;
+  const { query, academies, academy, select } = useStudioAcademies(enabled);
+  const status = useMessagingStatus(enabled);
+
+  let body: ReactNode;
+  if (!mounted || (enabled && query.isLoading)) {
+    body = (
+      <div className="mt-5 space-y-3">
+        <Skeleton className="h-24" />
+        <Skeleton className="h-40" />
+      </div>
+    );
+  } else if (!canUseProtectedApi) {
+    body = <LoginRequiredCard description="강사 화면은 로그인 후 이용할 수 있어요." />;
+  } else if (!isOperator) {
+    body = <SwitchToTeacherCard />;
+  } else if (query.error instanceof Error) {
+    body = (
+      <Notice tone="danger" className="mt-5">
+        {query.error.message}
+      </Notice>
+    );
+  } else if (!academy) {
+    body = (
+      <EmptyState
+        className="mt-5"
+        icon={<Building2 size={22} />}
+        title="먼저 학원을 등록해 주세요"
+        description="원생, 수납, 공지는 학원 단위로 관리해요. 이름, 분야, 주소만 넣으면 바로 시작할 수 있어요."
+        action={<ButtonLink href="/studio/academies">학원 등록하기</ButtonLink>}
+      />
+    );
+  } else {
+    body = children(academy);
+  }
+
+  return (
+    <div className="min-h-screen px-4 pb-8">
+      <PageHeader
+        title={title}
+        description={description}
+        backHref={backHref}
+        action={
+          academies.length > 1 && academy ? (
+            <select
+              value={academy.id}
+              onChange={(event) => select(event.target.value)}
+              className="h-10 max-w-[9.5rem] truncate rounded-xl border border-line bg-surface px-3 text-sm font-medium"
+              aria-label="학원 선택"
+            >
+              {academies.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            action
+          )
+        }
+      />
+
+      {enabled && status.data?.testMode ? (
+        <Notice tone="warning" className="mt-3 py-2">
+          테스트 모드 · 실제 문자는 나가지 않아요
+        </Notice>
+      ) : null}
+      {enabled && status.data && !status.data.testMode && !status.data.alimtalkEnabled ? (
+        <Notice tone="info" className="mt-3 py-2">
+          카카오 채널 연결 전이라 문자로 보내요.
+        </Notice>
+      ) : null}
+
+      {body}
+    </div>
+  );
+}

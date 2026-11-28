@@ -19,8 +19,7 @@ export interface PublicHeaderAuthItem {
 
 const defaultNavItems: readonly PublicHeaderNavItem[] = [
   { href: "/", label: "서비스 소개" },
-  { href: "/discover", label: "학원 찾기" },
-  { href: "/instructor", label: "강사 전용" },
+  { href: "/parents", label: "학부모 안내" },
 ] as const;
 
 const defaultAuthItems: readonly PublicHeaderAuthItem[] = [
@@ -51,7 +50,7 @@ export function PublicHeader({
   navItems = defaultNavItems,
   authItems = defaultAuthItems,
   homeHref = "/",
-  subtitle = "학원 탐색·신청·일정을 하나로",
+  subtitle = "강사를 위한 공지·수납 도구",
 }: PublicHeaderProps) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -65,14 +64,14 @@ export function PublicHeader({
   }, [pathname]);
 
   return (
-    <header className="soft-panel relative rounded-[28px] px-4 py-3 sm:rounded-[32px] sm:px-5 sm:py-4">
+    <header className="soft-panel relative rounded-3xl px-4 py-3 sm:rounded-3xl sm:px-5 sm:py-4">
       <div className="flex items-center justify-between gap-4">
         <Link
           href={homeHref}
-          className="min-w-0 rounded-[20px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+          className="min-w-0 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
           onClick={handleNavigate}
         >
-          <p className="display-font text-lg font-bold tracking-[-0.04em] text-text-primary">
+          <p className="display-font text-lg font-bold tracking-tight text-text-primary">
             EduPick
           </p>
           <p className="text-xs text-text-secondary">
@@ -89,7 +88,7 @@ export function PublicHeader({
               className={cn(
                 "rounded-full px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35",
                 isActivePath(pathname, item.href)
-                  ? "bg-blue-50 text-primary"
+                  ? "bg-primary-soft text-primary"
                   : "text-text-secondary hover:bg-white/70 hover:text-text-primary"
               )}
             >
@@ -107,7 +106,7 @@ export function PublicHeader({
               className={cn(
                 "rounded-full px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35",
                 item.variant === "outline"
-                  ? "border border-white/70 bg-white/80 text-text-primary shadow-[0_12px_24px_rgba(193,199,221,0.22)] hover:bg-white"
+                  ? "border border-line bg-surface text-text-primary shadow-card hover:bg-white"
                   : "text-text-secondary hover:bg-white/72 hover:text-text-primary"
               )}
             >
@@ -119,7 +118,7 @@ export function PublicHeader({
         <button
           type="button"
           onClick={() => setMenuOpen((value) => !value)}
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-white/82 text-text-primary shadow-[0_12px_24px_rgba(193,199,221,0.22)] lg:hidden"
+          className="flex h-10 w-10 items-center justify-center rounded-full bg-surface text-text-primary shadow-card lg:hidden"
           aria-expanded={menuOpen}
           aria-controls="public-mobile-menu"
           aria-label={menuOpen ? "메뉴 닫기" : "메뉴 열기"}
@@ -131,7 +130,7 @@ export function PublicHeader({
       {menuOpen ? (
         <div
           id="public-mobile-menu"
-          className="absolute inset-x-3 top-[calc(100%+10px)] z-20 rounded-[28px] border border-white/70 bg-white/96 p-3 shadow-[0_18px_34px_rgba(193,199,221,0.24)] backdrop-blur-md lg:hidden"
+          className="absolute inset-x-3 top-[calc(100%+10px)] z-20 rounded-3xl border border-line bg-surface p-3 shadow-card lg:hidden"
         >
           <nav className="space-y-1">
             {navItems.map((item) => (
@@ -140,9 +139,9 @@ export function PublicHeader({
                 href={item.href}
                 onClick={handleNavigate}
                 className={cn(
-                  "block rounded-[18px] px-4 py-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35",
+                  "block rounded-2xl px-4 py-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35",
                   isActivePath(pathname, item.href)
-                    ? "bg-blue-50 text-primary"
+                    ? "bg-primary-soft text-primary"
                     : "text-text-primary hover:bg-slate-50"
                 )}
               >
@@ -160,7 +159,7 @@ export function PublicHeader({
                 className={cn(
                   "rounded-full px-4 py-3 text-center text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35",
                   item.variant === "outline"
-                    ? "border border-white/70 bg-white text-text-primary shadow-[0_12px_24px_rgba(193,199,221,0.22)]"
+                    ? "border border-line bg-white text-text-primary shadow-card"
                     : "bg-slate-100 text-text-primary"
                 )}
               >

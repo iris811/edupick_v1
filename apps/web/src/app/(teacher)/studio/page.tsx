@@ -1,0 +1,199 @@
+"use client";
+
+import Link from "next/link";
+import { type ReactNode, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { BellRing, Check, ChevronRight, Megaphone, ReceiptText, WalletCards } from "lucide-react";
+import { BankAccountSheet } from "@/components/teacher/BankAccountSheet";
+import { StudioPageShell } from "@/components/teacher/StudioPageShell";
+import { Button, ButtonLink } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Section, Skeleton } from "@/components/ui/Layout";
+import { api } from "@/lib/api";
+import { currentMonth, type InvoiceBoard, monthLabel, type StudioAcademy, won } from "@/lib/studio";
+import { cn } from "@/lib/utils";
+
+interface SetupStep {
+  title: string;
+  description: string;
+  done: boolean;
+  action: { label: string; href?: string; onClick?: () => void };
+}
+
+/** 처음 쓰는 강사용 단계 목록. 다음 단계 하나만 강조 버튼으로 보여 준다 */
+function SetupChecklist({ steps }: { steps: SetupStep[] }) {
+  const nextIndex = steps.findIndex((step) => !step.done);
+  const doneCount = steps.filter((step) => step.done).length;
+
+  return (
+    <Card padding="none" className="mt-5 overflow-hidden">
+      <div className="px-5 pt-5">
+        <p className="text-sm font-semibold text-primary">
+          시작하기 {doneCount}/{steps.length}
+        </p>
+        <h2 className="mt-1 text-lg font-bold text-text-primary">첫 수강료 안내까지 {steps.length - doneCount}단계 남았어요</h2>
+      </div>
+      <ol className="mt-3">
+        {steps.map((step, index) => {
+          const isNext = index === nextIndex;
+          return (
+            <li key={step.title} className={cn("flex gap-3 border-t border-line px-5 py-4", isNext && "bg-primary-soft/50")}>
+              <span
+                className={cn(
+                  "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold",
+                  step.done ? "bg-success text-white" : isNext ? "bg-primary text-white" : "bg-background text-text-tertiary"
+                )}
+                aria-hidden="true"
+              >
+                {step.done ? <Check size={15} strokeWidth={3} /> : index + 1}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className={cn("text-[15px] font-semibold", step.done ? "text-text-tertiary line-through" : "text-text-primary")}>
+                  {step.title}
+                  <span className="sr-only">{step.done ? " (완료)" : ""}</span>
+                </p>
+                {!step.done ? <p className="mt-0.5 text-sm leading-6 text-text-secondary">{step.description}</p> : null}
+                {isNext ? (
+                  step.action.href ? (
+                    <ButtonLink href={step.action.href} className="mt-3 w-full">
+                      {step.action.label}
+                    </ButtonLink>
+                  ) : (
+                    <Button className="mt-3 w-full" onClick={step.action.onClick}>
+                      {step.action.label}
+                    </Button>
+                  )
+                ) : null}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </Card>
+  );
+}
+
+function TodoRow({ href, icon, title, description, tone }: { href: string; icon: ReactNode; title: string; description: string; tone: "warning" | "danger" | "info" }) {
+  const toneClass = { warning: "bg-warning-soft text-warning", danger: "bg-danger-soft text-danger", info: "bg-primary-soft text-primary" }[tone];
+  return (
+    <Link href={href} className="flex min-h-16 items-center gap-3 rounded-2xl bg-surface px-4 py-3 shadow-card hover:bg-surface-muted">
+      <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", toneClass)}>{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-semibold text-text-primary">{title}</span>
+        <span className="block text-sm text-text-secondary">{description}</span>
+      </span>
+      <ChevronRight size={18} className="shrink-0 text-text-tertiary" />
+    </Link>
+  );
+}
+
+function StudioHome({ academy }: { academy: StudioAcademy }) {
+  const month = currentMonth();
+  const [bankOpen, setBankOpen] = useState(false);
+  const board = useQuery({
+    queryKey: ["studio-invoices", academy.id, month],
+    queryFn: () => api.get<InvoiceBoard>(`/studio/academies/${academy.id}/invoices`, { month }),
+  });
+
+  if (board.isLoading) return <Skeleton className="mt-5 h-64" />;
+
+  const summary = board.data?.summary;
+  // 수강료가 있어 바로 청구할 수 있는 원생만 센다
+  const notBilled = board.data?.notBilled.filter((student) => student.fee != null).length ?? 0;
+  const steps: SetupStep[] = [
+    {
+      title: "학원 등록",
+      description: "",
+      done: true,
+      action: { label: "" },
+    },
+    {
+      title: "입금 계좌 등록",
+      description: "학부모 결제 안내 페이지에 보일 계좌예요.",
+      done: academy.hasBankAccount,
+      action: { label: "계좌 등록하기", onClick: () => setBankOpen(true) },
+    },
+    {
+      title: "원생 등록",
+      description: "이름과 학부모 휴대폰만 있으면 돼요. 엑셀에서 붙여넣을 수도 있어요.",
+      done: academy.activeStudentCount > 0,
+      action: { label: "원생 등록하기", href: "/studio/roster" },
+    },
+    {
+      title: `${monthLabel(month)} 청구서 보내기`,
+      description: "버튼 한 번으로 학부모 모두에게 수강료 안내 문자가 가요.",
+      done: (summary?.count ?? 0) > 0,
+      action: { label: "청구서 보내러 가기", href: "/studio/billing" },
+    },
+  ];
+  const setupDone = steps.every((step) => step.done);
+
+  return (
+    <>
+      {!setupDone ? <SetupChecklist steps={steps} /> : null}
+
+      {setupDone && summary ? (
+        <>
+          <Link href="/studio/billing" className="mt-5 block rounded-2xl bg-surface p-5 shadow-card hover:bg-surface-muted">
+            <p className="text-sm text-text-secondary">{academy.name} · {monthLabel(month)} 아직 받을 돈</p>
+            <p className="mt-1 text-3xl font-bold tabular-nums text-text-primary">{won(summary.outstandingAmount)}</p>
+            <p className="mt-2 text-sm text-text-secondary">
+              {summary.count}건 중 <span className="font-semibold text-success">{summary.paidCount}건 완납</span> · 재원생 {academy.activeStudentCount}명
+            </p>
+          </Link>
+
+          <Section title="오늘 할 일">
+            <div className="space-y-2">
+              {summary.reportedCount > 0 ? (
+                <TodoRow
+                  href="/studio/billing"
+                  tone="warning"
+                  icon={<WalletCards size={20} />}
+                  title={`입금 알림 ${summary.reportedCount}건 확인하기`}
+                  description="통장을 보고 ‘입금 확인’을 눌러 주세요."
+                />
+              ) : null}
+              {notBilled > 0 ? (
+                <TodoRow
+                  href="/studio/billing"
+                  tone="info"
+                  icon={<ReceiptText size={20} />}
+                  title={`청구 안 한 원생 ${notBilled}명`}
+                  description="새로 등록한 원생에게도 이달 안내를 보내세요."
+                />
+              ) : null}
+              {summary.unpaidCount > 0 ? (
+                <TodoRow
+                  href="/studio/billing"
+                  tone="danger"
+                  icon={<BellRing size={20} />}
+                  title={`미납 ${summary.unpaidCount}명`}
+                  description="한 번에 독촉을 보낼 수 있어요."
+                />
+              ) : null}
+              {summary.reportedCount === 0 && notBilled === 0 && summary.unpaidCount === 0 ? (
+                <p className="rounded-2xl bg-surface px-4 py-6 text-center text-sm text-text-secondary shadow-card">
+                  밀린 일이 없어요. 이번 달 수강료를 모두 받았어요.
+                </p>
+              ) : null}
+            </div>
+          </Section>
+        </>
+      ) : null}
+
+      <Section title="바로 가기">
+        <TodoRow href="/studio/notice" tone="info" icon={<Megaphone size={20} />} title="공지 보내기" description="휴강, 준비물, 행사 안내를 학부모 휴대폰으로" />
+      </Section>
+
+      <BankAccountSheet key={`${academy.id}-${bankOpen}`} academy={academy} open={bankOpen} onClose={() => setBankOpen(false)} />
+    </>
+  );
+}
+
+export default function StudioPage() {
+  return (
+    <StudioPageShell title="홈" description="오늘 처리할 일부터 보여 드려요.">
+      {(academy) => <StudioHome key={academy.id} academy={academy} />}
+    </StudioPageShell>
+  );
+}
