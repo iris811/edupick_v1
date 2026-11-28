@@ -264,6 +264,7 @@ export class AddWaitlistDto {
 
 export class UpdateWaitlistDto {
   @IsOptional() @IsString() @MaxLength(200) note?: string;
+  @IsOptional() @IsString() @MaxLength(20) parentPhone?: string;
   /** CANCELLED: 대기에서 빼기, WAITING: 수락을 되돌려 다시 대기로 */
   @IsOptional() @IsIn(['CANCELLED', 'WAITING']) status?: 'CANCELLED' | 'WAITING';
 }
@@ -316,4 +317,9 @@ export class CreateClassChangeDto {
   @ApiPropertyOptional({ example: '○○초 체육관' }) @IsOptional() @IsString() @MaxLength(40) venue?: string;
   @ApiPropertyOptional({ example: '17:00' }) @IsOptional() @Matches(/^\d{2}:\d{2}$/) newStartTime?: string;
   @ApiPropertyOptional({ example: '보강 일정은 따로 알려 드릴게요.' }) @IsOptional() @IsString() @MaxLength(100) makeupNote?: string;
+}
+
+/** 발송 실패 화면에서 학부모 번호 바로 고치기(같은 번호를 쓰던 형제도 함께) */
+export class FixParentPhoneDto {
+  @ApiProperty({ example: '010-1234-5678' }) @IsString() @MaxLength(20) parentPhone!: string;
 }

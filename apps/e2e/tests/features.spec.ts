@@ -69,14 +69,18 @@ test("청구 금액 조정과 발송 실패 다시 보내기", async ({ page, re
     await expect(page.getByRole("button", { name: /보내지 못한 1건 다시 보내기/ })).toBeVisible();
     await expect(page.getByText("150,000원")).toBeVisible();
 
-    // 원생 화면에서 번호를 고치고 다시 보낸다
-    await page.getByRole("link", { name: "원생", exact: true }).click();
-    await page.getByRole("button", { name: /번호오류/ }).first().click();
-    const edit = page.getByRole("dialog", { name: "번호오류 정보" });
-    await edit.getByLabel("학부모 휴대폰").fill("010-0000-0502");
-    await edit.getByRole("button", { name: "저장하기" }).click();
-    await page.getByRole("link", { name: "수납", exact: true }).click();
-    await page.getByRole("button", { name: "다시 보내기", exact: true }).click();
+    // 실패 시트에서 누구에게 무엇이 실패했는지 보고, 그 자리에서 번호를 고쳐 다시 보낸다
+    await page.getByRole("button", { name: /보내지 못한 1건 다시 보내기/ }).click();
+    const failedSheet = page.getByRole("dialog", { name: "보내지 못한 1건" });
+    await expect(failedSheet.getByText(/번호오류/).first()).toBeVisible();
+    await expect(failedSheet.getByText(/실패 이유: 없는 번호/)).toBeVisible();
+    await failedSheet.getByRole("button", { name: "보낼 메시지 보기" }).click();
+    await expect(failedSheet.getByText("알림톡 도착")).toBeVisible();
+    await failedSheet.getByRole("button", { name: "번호오류 학부모 번호 고치기" }).click();
+    await failedSheet.getByLabel("번호오류 학부모 새 번호").fill("010-0000-0502");
+    await failedSheet.getByRole("button", { name: "저장" }).click();
+    await expect(failedSheet.getByText(/번호오류 학부모 번호를 010-0000-0502\(으\)로 고쳤어요/)).toBeVisible();
+    await failedSheet.getByRole("button", { name: "1건 다시 보내기" }).click();
     await expect(page.getByText(/1명에게 청구 안내를 보냈어요/)).toBeVisible();
     await expect(page.getByText("발송 실패", { exact: true })).toHaveCount(0);
 

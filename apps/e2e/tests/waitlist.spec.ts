@@ -123,7 +123,7 @@ test("빈자리 안내, 학부모 수락, 원생 등록", async ({
       page.getByText(/대기자 2명에게 빈자리를 알렸어요/),
     ).toBeVisible();
 
-    // 학부모(로그인 없음): 문자 링크로 들어와 수락
+    // 학부모(로그인 없음): 카카오톡 안내의 버튼으로 들어와 수락
     const list = await (
       await request.get(`${API_URL}/studio/classes/${klass.id}/waitlist`, {
         headers,
@@ -145,11 +145,11 @@ test("빈자리 안내, 학부모 수락, 원생 등록", async ({
     await page.getByRole("button", { name: "원생으로 등록" }).click();
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "등록하고 확정 문자 보내기" })
+      .getByRole("button", { name: "등록하고 확정 안내 보내기" })
       .click();
     await expect(
       page.getByText(
-        /박도윤 학생을 원생으로 등록했어요 · 확정 문자를 보냈어요/,
+        /박도윤 학생을 원생으로 등록했어요 · 확정 안내를 보냈어요/,
       ),
     ).toBeVisible();
     await expect(page.getByText("2/2명")).toBeVisible();

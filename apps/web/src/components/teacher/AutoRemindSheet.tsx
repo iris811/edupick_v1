@@ -54,7 +54,7 @@ export function AutoRemindSheet({ academy, open, onClose }: { academy: StudioAca
       open={open}
       onClose={onClose}
       title="자동 독촉"
-      description="납부기한이 지나도 입금 알림이 없는 학부모에게 독촉 문자를 자동으로 보내요. 밤에는 보내지 않아요."
+      description="납부기한이 지나도 입금 알림이 없는 학부모에게 카카오톡 독촉을 자동으로 보내요. 밤에는 보내지 않아요."
     >
       <div className="space-y-5">
         <div className="flex items-center justify-between gap-4 rounded-xl bg-surface-muted px-4 py-3">

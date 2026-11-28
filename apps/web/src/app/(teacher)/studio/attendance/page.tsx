@@ -6,12 +6,14 @@ import { BellRing, CalendarCheck, CheckCheck, ChevronLeft, ChevronRight, CloudRa
 import { StudioPageShell } from "@/components/teacher/StudioPageShell";
 import { Button, ButtonLink, IconButton } from "@/components/ui/Button";
 import { ConfirmSheet, Notice } from "@/components/ui/Feedback";
-import { FilterChip } from "@/components/ui/FilterChip";
+import { ClassFilter, type ClassFilterOption } from "@/components/teacher/ClassFilter";
+import { KakaoPreview } from "@/components/teacher/KakaoPreview";
 import { EmptyState, Skeleton, StickyActionBar } from "@/components/ui/Layout";
 import { api } from "@/lib/api";
 import {
   type AttendanceDay,
   type AttendanceStatus,
+  type ClassChangeDay,
   dateLabel,
   shiftDate,
   type StudioAcademy,
@@ -64,6 +66,35 @@ function AttendanceBoard({ academy }: { academy: StudioAcademy }) {
     },
   });
 
+  // 반 고르기: 이날 수업이 있는 반을 시간순으로 위에, 나머지는 아래에
+  const meeting = useQuery({
+    queryKey: ["studio-class-change-day", academy.id, date],
+    queryFn: () => api.get<ClassChangeDay>(`/studio/academies/${academy.id}/class-changes/day`, { date }),
+  });
+  const allRows = day.data?.rows ?? [];
+  const countOf = (id: string) => allRows.filter((row) => (id === "NONE" ? !row.student.classId : row.student.classId === id)).length;
+  const meetingIds = new Map((meeting.data?.classes ?? []).map((item) => [item.classId, item.startTime]));
+  const classOptions: ClassFilterOption[] = [
+    { value: "ALL", label: "전체", count: allRows.length },
+    ...[...academy.classes]
+      .sort((a, b) => {
+        const ta = meetingIds.get(a.id);
+        const tb = meetingIds.get(b.id);
+        if (ta && tb) return ta.localeCompare(tb);
+        if (ta) return -1;
+        if (tb) return 1;
+        // 나머지는 학원이 만든 순서 그대로
+        return academy.classes.indexOf(a) - academy.classes.indexOf(b);
+      })
+      .map((item) => ({
+        value: item.id,
+        label: item.name,
+        count: countOf(item.id),
+        hint: meetingIds.get(item.id) ? `${meetingIds.get(item.id)} 수업` : undefined,
+        highlight: meetingIds.has(item.id),
+      })),
+    ...(countOf("NONE") > 0 ? [{ value: "NONE", label: "반 없음", count: countOf("NONE") }] : []),
+  ];
   const rows = (day.data?.rows ?? []).filter((row) => classId === "ALL" || (classId === "NONE" ? !row.student.classId : row.student.classId === classId));
   const unchecked = rows.filter((row) => !row.status && !row.cancelled);
   const absentToNotify = rows.filter((row) => row.status === "ABSENT" && !row.notifiedAt && !row.cancelled);
@@ -124,17 +155,7 @@ function AttendanceBoard({ academy }: { academy: StudioAcademy }) {
         </ButtonLink>
       </div>
 
-      {academy.classes.length > 0 ? (
-        <div className="-mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pb-1">
-          <FilterChip selected={classId === "ALL"} onClick={() => setClassId("ALL")}>전체</FilterChip>
-          {academy.classes.map((item) => (
-            <FilterChip key={item.id} selected={classId === item.id} onClick={() => setClassId(item.id)}>
-              {item.name}
-            </FilterChip>
-          ))}
-          <FilterChip selected={classId === "NONE"} onClick={() => setClassId("NONE")}>반 없음</FilterChip>
-        </div>
-      ) : null}
+      {academy.classes.length > 0 ? <ClassFilter className="mt-2" value={classId} onChange={setClassId} options={classOptions} title="출결 볼 반 고르기" /> : null}
 
       {result ? (
         <Notice tone={result.tone} className="mt-3" onClose={() => setResult(null)}>
@@ -225,7 +246,15 @@ function AttendanceBoard({ academy }: { academy: StudioAcademy }) {
         title={`결석 ${absentToNotify.length}명의 학부모에게 알릴까요?`}
         description={
           <>
-            {absentToNotify.map((row) => row.student.name).join(", ")} 학생의 학부모에게 “{dateLabel(date).split(" (")[0]} 수업에 출석하지 않았어요”라는 문자를 보내요.
+            {absentToNotify.map((row) => row.student.name).join(", ")} 학생의 학부모에게 결석 안내를 보내요.
+            {absentToNotify[0] ? (
+              <KakaoPreview
+                className="mt-3"
+                code="ABSENCE"
+                values={{ 학원명: academy.name, 원생명: absentToNotify[0].student.name, 날짜: dateLabel(date).split(" (")[0] }}
+                caption={`예: ${absentToNotify[0].student.name} 학부모가 받을 카카오톡`}
+              />
+            ) : null}
           </>
         }
         confirmLabel="보내기"

@@ -1,5 +1,14 @@
 import { createHmac } from 'crypto';
-import { invoiceMessage, noticeMessage } from '../src/messaging/message-templates';
+import {
+  absenceMessage,
+  ALIMTALK_TEMPLATES,
+  classChangeMessage,
+  enrollConfirmMessage,
+  extraChargeMessage,
+  invoiceMessage,
+  noticeMessage,
+  seatOfferMessage,
+} from '../src/messaging/message-templates';
 import { normalizePhone, smsByteLength } from '../src/messaging/messaging.types';
 import { SolapiMessageProvider } from '../src/messaging/providers/solapi.provider';
 
@@ -41,9 +50,47 @@ describe('message templates', () => {
     expect(msg.smsText).toContain(base.payUrl);
   });
 
-  it('notice keeps content', () => {
+  it('notice keeps title and content', () => {
     const msg = noticeMessage({ academyName: '스완 발레', title: '발표회', content: '12/20 14시' });
-    expect(msg.smsText).toBe('[스완 발레] 발표회\n\n12/20 14시');
+    expect(msg.code).toBe('NOTICE');
+    expect(msg.smsText).toContain('[스완 발레] 학원 안내');
+    expect(msg.smsText).toContain('발표회\n\n12/20 14시');
+  });
+
+  it('extra charge uses the invoice template with the item title', () => {
+    const msg = extraChargeMessage(
+      { academyName: '해오름 FC', studentName: '김가온', title: '12월 대회 참가비', amount: 30000, dueDate: null, payUrl: 'https://e.kr/pay/t1' },
+      false,
+    );
+    expect(msg.code).toBe('INVOICE');
+    expect(msg.variables['#{항목}']).toBe('12월 대회 참가비');
+    expect(msg.smsText).toContain('결제 안내 보기: https://e.kr/pay/t1');
+  });
+
+  it('every template is fully filled and its variables match the template', () => {
+    const messages = [
+      invoiceMessage(base, false),
+      invoiceMessage(base, true),
+      noticeMessage({ academyName: 'A', title: 't', content: 'c' }),
+      classChangeMessage({
+        academyName: 'A',
+        dateText: '오늘(12/1 화)',
+        timeText: '오후 4시',
+        className: 'U9',
+        changeText: '휴강',
+        reason: '우천',
+        guide: '보강은 따로 안내드려요.',
+      }),
+      absenceMessage({ academyName: 'A', studentName: '김하린', date: '2026-12-01' }),
+      seatOfferMessage({ academyName: 'A', childName: '김하린', slot: '초급(화 14:00)', deadline: '오늘 오후 6시', url: 'https://e.kr/w/tok' }),
+      enrollConfirmMessage({ academyName: 'A', childName: '김하린', slot: '초급(화 14:00)', startDate: '2026-12-03' }),
+    ];
+    for (const msg of messages) {
+      expect(msg.text).not.toMatch(/#\{/);
+      const template = ALIMTALK_TEMPLATES[msg.code];
+      const used = new Set([...(template.body + (template.button?.urlPath ?? '')).matchAll(/#\{[^}]+\}/g)].map((m) => m[0]));
+      expect(new Set(Object.keys(msg.variables))).toEqual(used);
+    }
   });
 });
 

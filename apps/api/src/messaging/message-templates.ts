@@ -1,30 +1,143 @@
 /**
- * 발송 문구 템플릿.
+ * 학부모에게 보내는 모든 메시지의 문구. **카카오 알림톡을 기본**으로 한다.
  *
- * 알림톡은 카카오 심사를 통과한 템플릿 문구와 "글자 하나까지" 같아야 발송된다.
- * 아래 `alimtalkBody`를 솔라피 콘솔에 그대로 등록하고, 승인된 템플릿 ID를
- * ALIMTALK_TEMPLATE_INVOICE / ALIMTALK_TEMPLATE_REMINDER / ALIMTALK_TEMPLATE_NOTICE 에 넣는다.
- * 템플릿 ID가 없으면 같은 내용이 SMS/LMS(`smsText`)로 나간다.
- *
- * INVOICE / REMINDER 템플릿에는 웹링크 버튼 1개("결제 안내 보기")를 두고
- * 버튼 URL을 `https://<WEB 도메인>/pay/#{토큰}` 으로 등록한다.
- * 템플릿에 쓰는 변수와 아래 variables 키가 정확히 일치해야 한다.
+ * - 알림톡은 카카오 검수를 통과한 템플릿 문구와 "글자 하나까지" 같아야 나간다.
+ *   아래 `ALIMTALK_TEMPLATES`의 본문·버튼을 솔라피 콘솔에 그대로 등록하고,
+ *   승인된 템플릿 ID를 환경 변수 `ALIMTALK_TEMPLATE_<코드>`(예: ALIMTALK_TEMPLATE_INVOICE)에 넣는다.
+ *   등록용 정리는 docs/dev-log/AlimtalkTemplates.md에 있다.
+ * - 템플릿 ID가 없거나 알림톡이 실패하면 같은 내용이 문자(SMS/LMS)로 대신 나간다(`smsText` = 본문 + 링크).
+ * - 문구를 바꾸면 템플릿을 다시 검수받아야 한다. 이 파일과 AlimtalkTemplates.md를 함께 고친다.
  */
 
-export interface InvoiceTemplateInput {
-  academyName: string;
-  studentName: string;
-  billingMonth: string; // YYYY-MM
-  amount: number;
-  dueDate: Date | null;
-  payUrl: string;
+export type TemplateCode =
+  | 'INVOICE'
+  | 'REMINDER'
+  | 'NOTICE'
+  | 'CLASS_CHANGE'
+  | 'ABSENCE'
+  | 'SEAT_OFFER'
+  | 'ENROLL_CONFIRM';
+
+export interface AlimtalkTemplate {
+  /** 솔라피·카카오에 등록할 템플릿 이름 */
+  name: string;
+  body: string;
+  /** 웹링크 버튼(URL은 `https://<웹 도메인>` + urlPath, #{토큰}만 변수) */
+  button?: { name: string; urlPath: string };
 }
 
-export interface NoticeTemplateInput {
-  academyName: string;
-  title: string;
-  content: string;
+export const ALIMTALK_TEMPLATES: Record<TemplateCode, AlimtalkTemplate> = {
+  INVOICE: {
+    name: '에듀픽_납부안내',
+    body: [
+      '[#{학원명}] 납부 안내',
+      '',
+      '#{원생명} 학생의 납부 안내예요.',
+      '',
+      '- 항목: #{항목}',
+      '- 금액: #{금액}',
+      '- 납부기한: #{납부기한}',
+      '',
+      '아래 버튼에서 입금 계좌를 확인하시고, 입금 후 "입금했어요"를 눌러 주세요.',
+    ].join('\n'),
+    button: { name: '결제 안내 보기', urlPath: '/pay/#{토큰}' },
+  },
+  REMINDER: {
+    name: '에듀픽_납부확인요청',
+    body: [
+      '[#{학원명}] 납부 확인 요청',
+      '',
+      '#{원생명} 학생의 #{항목}(#{금액}) 입금이 아직 확인되지 않았어요.',
+      '',
+      '이미 입금하셨다면 아래 버튼에서 "입금했어요"를 눌러 주세요.',
+    ].join('\n'),
+    button: { name: '결제 안내 보기', urlPath: '/pay/#{토큰}' },
+  },
+  NOTICE: {
+    name: '에듀픽_학원안내',
+    body: ['[#{학원명}] 학원 안내', '', '#{제목}', '', '#{내용}', '', '※ #{학원명}에 등록된 원생의 보호자께 보내는 안내예요.'].join('\n'),
+  },
+  CLASS_CHANGE: {
+    name: '에듀픽_수업변경안내',
+    body: [
+      '[#{학원명}] 수업 변경 안내',
+      '',
+      '#{날짜} #{시간} #{반이름} 수업이 변경되었어요.',
+      '',
+      '- 변경 내용: #{변경내용}',
+      '- 사유: #{사유}',
+      '',
+      '#{안내}',
+    ].join('\n'),
+  },
+  ABSENCE: {
+    name: '에듀픽_출결안내',
+    body: ['[#{학원명}] 출결 안내', '', '#{원생명} 학생이 #{날짜} 수업에 출석하지 않았어요.', '사정이 있으시면 학원으로 연락 부탁드려요.'].join('\n'),
+  },
+  SEAT_OFFER: {
+    name: '에듀픽_빈자리안내',
+    body: [
+      '[#{학원명}] 빈자리 안내',
+      '',
+      '#{원생명} 학생이 대기 중인 #{타임}에 자리가 생겼어요.',
+      '',
+      '- 응답 마감: #{마감}',
+      '- 먼저 신청하신 분께 자리를 드려요.',
+      '',
+      '등록을 원하시면 아래 버튼에서 알려 주세요.',
+    ].join('\n'),
+    button: { name: '등록 여부 알리기', urlPath: '/w/#{토큰}' },
+  },
+  ENROLL_CONFIRM: {
+    name: '에듀픽_등록확정안내',
+    body: [
+      '[#{학원명}] 등록 확정 안내',
+      '',
+      '#{원생명} 학생의 #{타임} 등록이 확정되었어요.',
+      '',
+      '- 첫 수업: #{첫수업}',
+      '',
+      '궁금한 점은 학원으로 연락 주세요.',
+    ].join('\n'),
+  },
+};
+
+export const TEMPLATE_CODES = Object.keys(ALIMTALK_TEMPLATES) as TemplateCode[];
+
+/** 메시지 한 건: 알림톡 템플릿 코드·변수와, 알림톡을 못 쓸 때 보낼 문자 */
+export interface TemplateMessage {
+  code: TemplateCode;
+  /** 키는 템플릿 변수 그대로: `#{원생명}` */
+  variables: Record<string, string>;
+  /** 템플릿에 변수를 채운 알림톡 본문 */
+  text: string;
+  /** 문자로 대신 보낼 때: 본문 + 링크 */
+  smsText: string;
+  /** LMS 제목 */
+  subject: string;
+  link?: string;
 }
+
+/** 템플릿 본문에 변수를 채운다(웹 미리보기도 같은 규칙) */
+export function renderTemplate(code: TemplateCode, variables: Record<string, string>) {
+  return ALIMTALK_TEMPLATES[code].body.replace(/#\{([^}]+)\}/g, (match) => variables[match] ?? match);
+}
+
+function build(code: TemplateCode, values: Record<string, string>, link?: string): TemplateMessage {
+  const variables = Object.fromEntries(Object.entries(values).map(([key, value]) => [`#{${key}}`, value]));
+  const text = renderTemplate(code, variables);
+  const button = ALIMTALK_TEMPLATES[code].button;
+  return {
+    code,
+    variables,
+    text,
+    smsText: link ? `${text}\n\n${button?.name ?? '바로가기'}: ${link}` : text,
+    subject: text.split('\n')[0].slice(0, 40),
+    link,
+  };
+}
+
+const tokenOf = (url: string) => url.split('/').pop() ?? '';
 
 export function formatMonthLabel(billingMonth: string) {
   const [year, month] = billingMonth.split('-');
@@ -39,70 +152,63 @@ export function formatDueDate(date: Date | null) {
 
 const won = (amount: number) => `${amount.toLocaleString('ko-KR')}원`;
 
-export const ALIMTALK_TEMPLATE_BODIES = {
-  INVOICE: [
-    '[#{학원명}] 수강료 안내',
-    '',
-    '#{원생명} 학생의 #{청구월} 수강료를 안내드립니다.',
-    '',
-    '- 금액: #{금액}',
-    '- 납부기한: #{납부기한}',
-    '',
-    '아래 버튼에서 입금 계좌를 확인하시고, 입금 후 "입금했어요"를 눌러주세요.',
-  ].join('\n'),
-  REMINDER: [
-    '[#{학원명}] 수강료 납부 확인 요청',
-    '',
-    '#{원생명} 학생의 #{청구월} 수강료(#{금액})가 아직 확인되지 않았습니다.',
-    '',
-    '이미 입금하셨다면 아래 버튼에서 "입금했어요"를 눌러주세요.',
-  ].join('\n'),
-  NOTICE: ['[#{학원명}] #{제목}', '', '#{내용}'].join('\n'),
-} as const;
+export interface InvoiceTemplateInput {
+  academyName: string;
+  studentName: string;
+  billingMonth: string; // YYYY-MM
+  amount: number;
+  dueDate: Date | null;
+  payUrl: string;
+  /** 추가 청구 항목 이름(월 수강료면 비움) */
+  title?: string | null;
+}
 
+/** 납부 안내·독촉(월 수강료와 추가 청구 공용. 항목 이름만 다르다) */
 export function invoiceMessage(input: InvoiceTemplateInput, reminder: boolean) {
-  const variables: Record<string, string> = {
-    '#{학원명}': input.academyName,
-    '#{원생명}': input.studentName,
-    '#{청구월}': formatMonthLabel(input.billingMonth),
-    '#{금액}': won(input.amount),
-    '#{납부기한}': formatDueDate(input.dueDate),
-    // 알림톡 버튼(웹링크) URL: https://<도메인>/pay/#{토큰}
-    '#{토큰}': input.payUrl.split('/').pop() ?? '',
-  };
+  const item = input.title?.trim() || `${formatMonthLabel(input.billingMonth)} 수강료`;
+  const common = { 학원명: input.academyName, 원생명: input.studentName, 항목: item, 금액: won(input.amount) };
+  return reminder
+    ? build('REMINDER', { ...common, 토큰: tokenOf(input.payUrl) }, input.payUrl)
+    : build('INVOICE', { ...common, 납부기한: formatDueDate(input.dueDate), 토큰: tokenOf(input.payUrl) }, input.payUrl);
+}
 
-  // REMINDER 템플릿에는 납부기한 변수가 없다.
-  if (reminder) delete variables['#{납부기한}'];
+/** 추가 청구(대회비·유니폼비 등). 납부 안내 템플릿을 항목 이름만 바꿔 쓴다 */
+export function extraChargeMessage(
+  input: { academyName: string; studentName: string; title: string; amount: number; dueDate: Date | null; payUrl: string },
+  reminder: boolean,
+) {
+  return invoiceMessage({ ...input, billingMonth: '' }, reminder);
+}
 
-  const smsText = reminder
-    ? [
-        `[${input.academyName}] ${input.studentName} 학생 ${variables['#{청구월}']} 수강료(${variables['#{금액}']})가 아직 확인되지 않았습니다.`,
-        `입금하셨다면 링크에서 "입금했어요"를 눌러주세요.`,
-        input.payUrl,
-      ].join('\n')
-    : [
-        `[${input.academyName}] ${input.studentName} 학생 ${variables['#{청구월}']} 수강료 안내`,
-        `금액: ${variables['#{금액}']} / 기한: ${variables['#{납부기한}']}`,
-        `입금 계좌 확인: ${input.payUrl}`,
-      ].join('\n');
-
-  return {
-    smsText,
-    subject: reminder ? `[${input.academyName}] 수강료 확인 요청` : `[${input.academyName}] 수강료 안내`,
-    variables,
-  };
+export interface NoticeTemplateInput {
+  academyName: string;
+  title: string;
+  content: string;
 }
 
 export function noticeMessage(input: NoticeTemplateInput) {
-  return {
-    smsText: `[${input.academyName}] ${input.title}\n\n${input.content}`,
-    subject: `[${input.academyName}] ${input.title}`.slice(0, 40),
-    variables: {
-      '#{학원명}': input.academyName,
-      '#{제목}': input.title,
-      '#{내용}': input.content,
-    },
-  };
+  return build('NOTICE', { 학원명: input.academyName, 제목: input.title, 내용: input.content });
+}
+
+/** 수업 변경(휴강·장소·시간). 값은 class-change.ts의 classChangeNotice가 만든다 */
+export function classChangeMessage(input: {
+  academyName: string;
+  dateText: string;
+  timeText: string;
+  className: string;
+  changeText: string;
+  reason: string;
+  guide: string;
+}) {
+  return build('CLASS_CHANGE', {
+    학원명: input.academyName,
+    날짜: input.dateText,
+    시간: input.timeText,
+    반이름: input.className,
+    변경내용: input.changeText,
+    사유: input.reason,
+    안내: input.guide,
+  });
 }
 
 export interface AbsenceTemplateInput {
@@ -112,56 +218,24 @@ export interface AbsenceTemplateInput {
   date: string;
 }
 
-/** 결석 알림. 알림톡 템플릿은 아직 없어 문자(SMS)로 보낸다 */
 export function absenceMessage(input: AbsenceTemplateInput) {
   const [, m, d] = input.date.split('-').map(Number);
-  return {
-    smsText: `[${input.academyName}] ${input.studentName} 학생이 ${m}월 ${d}일 수업에 출석하지 않았어요. 사정이 있으면 학원으로 연락 부탁드려요.`,
-  };
+  return build('ABSENCE', { 학원명: input.academyName, 원생명: input.studentName, 날짜: `${m}월 ${d}일` });
 }
 
-/** 빈자리 안내(대기자에게). 먼저 수락한 분에게 배정한다는 점을 분명히 쓴다 */
+/** 빈자리 안내(대기자에게). 먼저 수락한 분께 배정한다는 점을 분명히 쓴다 */
 export function seatOfferMessage(input: { academyName: string; childName: string; slot: string; deadline: string; url: string }) {
-  return {
-    smsText: [
-      `[${input.academyName}] ${input.slot}에 자리가 생겼어요.`,
-      `${input.childName} 학생 등록을 원하시면 ${input.deadline}까지 아래 링크에서 알려 주세요. 먼저 신청하신 분께 드려요.`,
-      input.url,
-    ].join('\n'),
-    subject: `[${input.academyName}] 빈자리 안내`,
-  };
+  return build(
+    'SEAT_OFFER',
+    { 학원명: input.academyName, 원생명: input.childName, 타임: input.slot, 마감: input.deadline, 토큰: tokenOf(input.url) },
+    input.url,
+  );
 }
 
 /** 대기자 등록 확정 */
 export function enrollConfirmMessage(input: { academyName: string; childName: string; slot: string; startDate: string | null }) {
-  const start = input.startDate
-    ? ` 첫 수업은 ${Number(input.startDate.slice(5, 7))}월 ${Number(input.startDate.slice(8, 10))}일이에요.`
-    : '';
-  return {
-    smsText: `[${input.academyName}] ${input.childName} 학생 ${input.slot} 등록이 확정됐어요.${start}`,
-  };
-}
-
-/** 일회성 추가 청구(대회비·유니폼비 등) 안내·독촉. 추가 청구용 알림톡 템플릿 전에는 문자로 보낸다 */
-export function extraChargeMessage(
-  input: { academyName: string; studentName: string; title: string; amount: number; dueDate: Date | null; payUrl: string },
-  reminder: boolean,
-) {
-  const amount = won(input.amount);
-  const smsText = reminder
-    ? [
-        `[${input.academyName}] ${input.studentName} 학생 ${input.title}(${amount})가 아직 확인되지 않았어요.`,
-        `입금하셨다면 링크에서 "입금했어요"를 눌러 주세요.`,
-        input.payUrl,
-      ].join('\n')
-    : [
-        `[${input.academyName}] ${input.studentName} 학생 ${input.title} 안내`,
-        `금액: ${amount}${input.dueDate ? ` / 기한: ${formatDueDate(input.dueDate)}` : ''}`,
-        `입금 계좌 확인: ${input.payUrl}`,
-      ].join('\n');
-  return {
-    smsText,
-    subject: `[${input.academyName}] ${reminder ? `${input.title} 확인 요청` : input.title}`.slice(0, 40),
-    variables: {} as Record<string, string>,
-  };
+  const first = input.startDate
+    ? `${Number(input.startDate.slice(5, 7))}월 ${Number(input.startDate.slice(8, 10))}일`
+    : '학원에서 따로 안내드려요';
+  return build('ENROLL_CONFIRM', { 학원명: input.academyName, 원생명: input.childName, 타임: input.slot, 첫수업: first });
 }

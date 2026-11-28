@@ -5,6 +5,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, CloudRain, RotateCw, Send } from "lucide-react";
 import { StudioPageShell } from "@/components/teacher/StudioPageShell";
 import { ClassChangeSheet } from "@/components/teacher/ClassChangeSheet";
+import { FixPhoneField } from "@/components/teacher/FixPhoneField";
+import { KakaoPreview } from "@/components/teacher/KakaoPreview";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmSheet, Notice, Sheet } from "@/components/ui/Feedback";
@@ -32,7 +34,9 @@ interface BroadcastFailure {
 }
 
 /** 공지에서 보내지 못한 사람과 이유, 다시 보내기 */
-function FailuresSheet({ broadcast, onClose, onDone }: { broadcast: BroadcastItem | null; onClose: () => void; onDone: (text: string) => void }) {
+function FailuresSheet({ academy, broadcast, onClose, onDone }: { academy: StudioAcademy; broadcast: BroadcastItem | null; onClose: () => void; onDone: (text: string) => void }) {
+  const queryClient = useQueryClient();
+  const [fixed, setFixed] = useState<string | null>(null);
   const failures = useQuery({
     queryKey: ["studio-broadcast-failures", broadcast?.id],
     queryFn: () => api.get<BroadcastFailure[]>(`/studio/broadcasts/${broadcast!.id}/failures`),
@@ -44,24 +48,53 @@ function FailuresSheet({ broadcast, onClose, onDone }: { broadcast: BroadcastIte
   });
   if (!broadcast) return null;
   const list = failures.data ?? [];
+  const isClassChange = /^\[(휴강|장소 변경|시간 변경)\]/.test(broadcast.title);
   return (
-    <Sheet open onClose={onClose} title={`보내지 못한 ${broadcast.failedCount}명`} description={`“${broadcast.title}” 공지`}>
+    <Sheet open onClose={onClose} title={`보내지 못한 ${broadcast.failedCount}명`} description={`“${broadcast.title}” 공지 · 번호가 틀렸다면 여기서 고친 뒤 다시 보내세요.`}>
       <div className="space-y-4">
+        {fixed ? (
+          <Notice tone="success" onClose={() => setFixed(null)}>
+            {fixed}
+          </Notice>
+        ) : null}
         <ul className="divide-y divide-line rounded-xl border border-line">
           {list.map((item, index) => (
-            <li key={`${item.studentId ?? item.phone}-${index}`} className="px-4 py-3">
-              <p className="text-[15px] font-semibold text-text-primary">
-                {item.name ?? "원생 정보 없음"} <span className="text-sm font-normal text-text-tertiary">{formatPhone(item.phone)}</span>
-              </p>
-              <p className="mt-0.5 text-sm text-danger">{item.reason}</p>
-              {item.phoneChanged ? <p className="mt-0.5 text-xs text-success">번호를 고쳤어요. 다시 보내면 새 번호로 가요.</p> : null}
+            <li key={`${item.studentId ?? item.phone}-${index}`} className="px-4 py-3 text-sm">
+              <p className="text-[15px] font-semibold text-text-primary">{item.name ? `${item.name} 학부모` : "원생 정보 없음"}</p>
+              <div className="mt-0.5 text-text-secondary">
+                {item.studentId ? (
+                  <FixPhoneField
+                    name={`${item.name ?? "원생"} 학부모`}
+                    phone={item.phone}
+                    save={(phone) => api.post(`/studio/students/${item.studentId}/parent-phone`, { parentPhone: phone })}
+                    onSaved={(message) => {
+                      setFixed(`${message}. 다시 보내면 새 번호로 가요.`);
+                      void queryClient.invalidateQueries({ queryKey: ["studio-broadcast-failures", broadcast.id] });
+                      void queryClient.invalidateQueries({ queryKey: ["studio-roster"] });
+                    }}
+                  />
+                ) : (
+                  formatPhone(item.phone)
+                )}
+              </div>
+              <p className="mt-0.5 text-danger">실패 이유: {item.reason}</p>
+              {item.phoneChanged ? <p className="mt-0.5 text-xs font-medium text-success">번호를 고쳤어요 · 다시 보내면 새 번호로 가요</p> : null}
             </li>
           ))}
         </ul>
-        <p className="text-xs text-text-tertiary">번호가 틀렸다면 원생 화면에서 고친 뒤 다시 보내 주세요.</p>
+        {isClassChange ? (
+          <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm leading-6 text-text-secondary">{broadcast.content}</p>
+        ) : (
+          <KakaoPreview
+            code="NOTICE"
+            values={{ 학원명: academy.name, 제목: broadcast.title, 내용: broadcast.content }}
+            caption="다시 보낼 메시지(처음과 같아요)"
+          />
+        )}
         {retry.error instanceof Error ? <Notice tone="danger">{retry.error.message}</Notice> : null}
         <Button size="lg" className="w-full" disabled={retry.isPending || list.length === 0} onClick={() => retry.mutate()}>
-          <RotateCw size={18} /> {retry.isPending ? "보내는 중…" : `${list.length}명에게 다시 보내기`}
+          <RotateCw size={18} />{" "}
+          {retry.isPending ? "보내는 중…" : `${list.map((item) => item.name ?? "원생").join(", ")} 학부모에게 다시 보내기`}
         </Button>
       </div>
     </Sheet>
@@ -190,6 +223,9 @@ function NoticeBoard({ academy }: { academy: StudioAcademy }) {
         <Field label="내용" hint={`${content.length}/1000 · 형제·자매처럼 번호가 같은 학부모에게는 한 번만 가요.`}>
           <Textarea className="min-h-40" placeholder="학부모님께 전할 내용을 적어 주세요." maxLength={1000} value={content} onChange={(e) => setContent(e.target.value)} />
         </Field>
+        {title.trim() && content.trim() ? (
+          <KakaoPreview code="NOTICE" values={{ 학원명: academy.name, 제목: title.trim(), 내용: content.trim() }} caption="학부모가 받을 카카오톡" />
+        ) : null}
       </Card>
 
       {title || content ? (
@@ -243,6 +279,7 @@ function NoticeBoard({ academy }: { academy: StudioAcademy }) {
       </StickyActionBar>
 
       <FailuresSheet
+        academy={academy}
         key={failuresOf?.id ?? "none"}
         broadcast={failuresOf}
         onClose={() => setFailuresOf(null)}

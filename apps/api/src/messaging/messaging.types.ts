@@ -61,7 +61,7 @@ export function smsByteLength(text: string) {
 export function friendlySendError(raw: string | null | undefined): string {
   const text = (raw ?? '').toLowerCase();
   if (/수신\s*거부|reject|spam|block|차단/.test(text)) return '학부모가 문자를 받지 않도록 막아 두었어요(수신 거부)';
-  if (/결번|없는\s*번호|invalid|not\s*exist|unknown|형식|number/.test(text)) return '없는 번호이거나 번호가 잘못됐어요. 원생 화면에서 번호를 확인해 주세요';
+  if (/결번|없는\s*번호|invalid|not\s*exist|unknown|형식|number/.test(text)) return '없는 번호이거나 번호가 잘못됐어요. 번호를 확인해 주세요';
   if (/잔액|balance|insufficient|point|충전/.test(text)) return '문자 충전 잔액이 부족해요(운영자에게 알려 주세요)';
   if (/timeout|network|econn|fetch|http/.test(text)) return '일시적인 연결 오류예요. 잠시 후 다시 보내 주세요';
   return '보내지 못했어요. 번호를 확인하고 다시 보내 주세요';

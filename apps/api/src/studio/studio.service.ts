@@ -15,7 +15,8 @@ import {
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { MessagingService, DispatchItem } from '../messaging/messaging.service';
-import { invoiceMessage, noticeMessage, extraChargeMessage } from '../messaging/message-templates';
+import { ALIMTALK_TEMPLATES, invoiceMessage, noticeMessage, TemplateMessage } from '../messaging/message-templates';
+import { classChangeTemplate } from './class-change';
 import { friendlySendError, normalizePhone } from '../messaging/messaging.types';
 import { draftInvoices } from './billing-calc';
 import { depositorMatches } from './depositor-match';
@@ -77,6 +78,12 @@ export class StudioService {
   messagingStatus() {
     return this.messaging.status();
   }
+  /** 웹 미리보기가 서버와 같은 문구를 쓰도록 템플릿 본문을 내려준다 */
+  messagingTemplates() {
+    const status = this.messaging.status();
+    return { alimtalkEnabled: status.alimtalkEnabled, approved: status.templates, templates: ALIMTALK_TEMPLATES };
+  }
+
 
   async listAcademies(userId: string) {
     const academies = await this.prisma.academy.findMany({
@@ -247,6 +254,25 @@ export class StudioService {
     if (!student) throw new NotFoundException('원생을 찾을 수 없습니다.');
     if (student.academy.ownerId !== userId) throw new ForbiddenException('권한이 없습니다.');
     return student;
+  }
+
+  /**
+   * 발송 실패 화면에서 학부모 번호를 바로 고친다. 같은 번호를 쓰던 형제(퇴원생 제외)도 함께 바꾼다.
+   * 돌려주는 names로 화면에서 ‘형제 n명도 함께 바뀌었어요’를 알린다.
+   */
+  async fixParentPhone(userId: string, studentId: string, rawPhone: string) {
+    const student = await this.loadOwnedStudent(userId, studentId);
+    const phone = normalizePhone(rawPhone);
+    if (!phone) throw new BadRequestException('휴대폰 번호 형식이 올바르지 않습니다.');
+    const family = await this.prisma.rosterStudent.findMany({
+      where: {
+        academyId: student.academyId,
+        OR: [{ id: studentId }, { parentPhone: student.parentPhone, status: { not: RosterStudentStatus.LEFT } }],
+      },
+      select: { id: true, name: true },
+    });
+    await this.prisma.rosterStudent.updateMany({ where: { id: { in: family.map((item) => item.id) } }, data: { parentPhone: phone } });
+    return { parentPhone: phone, names: family.map((item) => item.name) };
   }
 
   async updateStudent(userId: string, studentId: string, dto: UpdateRosterStudentDto) {
@@ -521,7 +547,6 @@ export class StudioService {
     }
 
     const reminder = mode === 'reminder';
-    const templateId = this.messaging.templateId(reminder ? 'REMINDER' : 'INVOICE');
     const kind = reminder ? MessageKind.REMINDER : MessageKind.INVOICE;
 
     const skipped: Array<{ invoiceId: string; name: string; reason: string }> = [];
@@ -541,23 +566,12 @@ export class StudioService {
         skipped.push({ invoiceId: invoice.id, name: invoice.student.name, reason: '연락처가 올바르지 않습니다.' });
         continue;
       }
-      const content = invoice.title
-        ? extraChargeMessage(
-            {
-              academyName: invoice.academy.name,
-              studentName: invoice.student.name,
-              title: invoice.title,
-              amount: invoice.amount,
-              dueDate: invoice.dueDate,
-              payUrl: this.messaging.payUrl(invoice.payToken),
-            },
-            reminder,
-          )
-        : invoiceMessage(
+      const content = invoiceMessage(
         {
           academyName: invoice.academy.name,
           studentName: invoice.student.name,
           billingMonth: invoice.billingMonth,
+          title: invoice.title,
           amount: invoice.amount,
           dueDate: invoice.dueDate,
           payUrl: this.messaging.payUrl(invoice.payToken),
@@ -569,13 +583,7 @@ export class StudioService {
         kind,
         studentId: invoice.student.id,
         invoiceId: invoice.id,
-        message: {
-          to: phone,
-          text: content.smsText,
-          subject: content.subject,
-          // 추가 청구용 알림톡 템플릿은 아직 없어 문자로 보낸다
-          alimtalk: templateId && !invoice.title ? { templateId, variables: content.variables } : undefined,
-        },
+        message: { to: phone, ...this.messaging.compose(content) },
       });
       byAcademy.set(invoice.academyId, items);
     }
@@ -660,7 +668,7 @@ export class StudioService {
 
   // ─── 공지 ────────────────────────────────────────────
 
-  async sendBroadcast(userId: string, academyId: string, dto: SendBroadcastDto) {
+  async sendBroadcast(userId: string, academyId: string, dto: SendBroadcastDto, template?: TemplateMessage) {
     const academy = await this.assertAcademy(userId, academyId);
     await this.assertClassInAcademy(academyId, dto.classId);
 
@@ -685,20 +693,14 @@ export class StudioService {
       data: { academyId, classId: dto.classId ?? null, senderId: userId, title, content: contentText },
     });
 
-    const content = noticeMessage({ academyName: academy.name, title, content: contentText });
-    const templateId = this.messaging.templateId('NOTICE');
+    const content = template ?? noticeMessage({ academyName: academy.name, title, content: contentText });
     const outcomes = await this.messaging.dispatch(
       academyId,
       [...recipients].map(([phone, studentId]) => ({
         kind: MessageKind.ANNOUNCEMENT,
         studentId,
         broadcastId: broadcast.id,
-        message: {
-          to: phone,
-          text: content.smsText,
-          subject: content.subject,
-          alimtalk: templateId ? { templateId, variables: content.variables } : undefined,
-        },
+        message: { to: phone, ...this.messaging.compose(content) },
       })),
     );
 
@@ -770,8 +772,14 @@ export class StudioService {
       where: { id: broadcast.academyId },
       select: { name: true },
     });
-    const content = noticeMessage({ academyName: academy.name, title: broadcast.title, content: broadcast.content });
-    const templateId = this.messaging.templateId('NOTICE');
+    // 수업 변경 공지는 수업 변경 템플릿으로 다시 보낸다
+    const change = await this.prisma.classChange.findFirst({
+      where: { broadcastId: broadcast.id },
+      include: { class: { select: { name: true, schedules: { select: { dayOfWeek: true, startTime: true } } } } },
+    });
+    const content = change
+      ? classChangeTemplate(academy.name, change)
+      : noticeMessage({ academyName: academy.name, title: broadcast.title, content: broadcast.content });
     const recipients = new Map<string, string | null>();
     for (const failure of failures) {
       const phone = normalizePhone(failure.phone);
@@ -783,12 +791,7 @@ export class StudioService {
         kind: MessageKind.ANNOUNCEMENT,
         studentId: studentId ?? undefined,
         broadcastId: broadcast.id,
-        message: {
-          to: phone,
-          text: content.smsText,
-          subject: content.subject,
-          alimtalk: templateId ? { templateId, variables: content.variables } : undefined,
-        },
+        message: { to: phone, ...this.messaging.compose(content) },
       })),
     );
     const sent = outcomes.filter((outcome) => outcome.ok).length;

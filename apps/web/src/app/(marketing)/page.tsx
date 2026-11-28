@@ -59,14 +59,14 @@ const features = [
 const steps = [
   { title: "원생 등록", description: "이름과 학부모 연락처, 월 수강료를 등록합니다." },
   { title: "청구 안내 발송", description: "이달 청구서를 만들고 버튼 한 번으로 모든 학부모에게 보냅니다." },
-  { title: "학부모 입금", description: "학부모는 문자 링크에서 계좌를 복사해 입금하고 ‘입금했어요’를 누릅니다." },
+  { title: "학부모 입금", description: "학부모는 카카오톡 안내에서 계좌를 복사해 입금하고 ‘입금했어요’를 누릅니다." },
   { title: "입금 확인·독촉", description: "통장을 보고 입금 확인을 누릅니다. 남은 미납은 한 번에 독촉합니다." },
 ] as const;
 
 const faqs = [
   {
     q: "학부모님도 가입하거나 앱을 깔아야 하나요?",
-    a: "아니요. 학부모님은 문자로 받은 링크만 열면 됩니다. 로그인도 필요 없습니다.",
+    a: "아니요. 학부모님은 카카오톡으로 받은 안내의 버튼만 누르면 됩니다. 로그인도 필요 없습니다.",
   },
   {
     q: "카드 결제도 되나요?",
@@ -82,20 +82,24 @@ const faqs = [
   },
 ] as const;
 
-/** 학부모가 받는 문자와 결제 안내 화면 미리보기 */
+/** 학부모가 받는 카카오톡 알림톡과 결제 안내 화면 미리보기 */
 function ParentPreview() {
   return (
     <div className="relative mx-auto w-full max-w-[360px]">
       <div className="rounded-3xl bg-kakao-chat p-4 shadow-card">
         <p className="text-center text-xs text-slate-600">오늘 오전 10:02</p>
-        <div className="mt-3 rounded-2xl bg-white p-4 text-[13px] leading-6 text-text-primary shadow-sm">
-          <p className="font-semibold">[해오름 피아노] 12월 수강료 안내</p>
-          <p className="mt-1.5 text-text-secondary">
-            김하린 학생의 12월 수강료는 180,000원입니다. 납부기한은 12월 10일입니다.
-          </p>
-          <p className="mt-2 rounded-xl bg-slate-100 py-2 text-center text-xs font-semibold text-text-primary">
-            결제 안내 보기
-          </p>
+        <div className="mt-3 overflow-hidden rounded-2xl bg-white text-[13px] leading-6 text-text-primary shadow-sm">
+          <p className="bg-[#fee500] px-4 py-2 text-[13px] font-bold text-[#191919]">알림톡 도착</p>
+          <div className="p-4 pt-3">
+            <p className="font-semibold">[해오름 피아노] 납부 안내</p>
+            <p className="mt-1.5 text-text-secondary">
+              김하린 학생의 납부 안내예요.
+              <br />- 항목: 2026년 12월 수강료
+              <br />- 금액: 180,000원
+              <br />- 납부기한: 12월 10일
+            </p>
+            <p className="mt-2 rounded-xl bg-slate-100 py-2 text-center text-xs font-semibold text-text-primary">결제 안내 보기</p>
+          </div>
         </div>
       </div>
 
@@ -142,11 +146,11 @@ export default function TeacherIntroPage() {
                 <br />
                 입금 확인까지,
                 <br />
-                문자 한 통으로
+                카카오톡 한 번으로
               </h1>
               <p className="mt-5 max-w-xl text-sm leading-7 text-text-secondary sm:text-base sm:leading-8 lg:text-lg">
                 매달 학부모님께 원비 안내하고, 통장 보며 누가 냈는지 맞춰 보고, 미납 연락까지. 에듀픽이 대신 챙겨 드려요.
-                학부모님은 가입 없이 문자 링크로 확인합니다
+                학부모님은 가입 없이 카카오톡으로 확인합니다
               </p>
               <div className="mt-7 flex flex-col gap-3 sm:flex-row">
                 <CtaLink href="/signup">

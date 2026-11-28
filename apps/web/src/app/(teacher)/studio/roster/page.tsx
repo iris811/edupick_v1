@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmSheet, Notice, SegmentedTabs, Sheet } from "@/components/ui/Feedback";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { FilterChip } from "@/components/ui/FilterChip";
+import { ClassFilter } from "@/components/teacher/ClassFilter";
 import { EmptyState, Skeleton, StickyActionBar } from "@/components/ui/Layout";
 import { api } from "@/lib/api";
 import { currentMonth, formatPhone, monthLabel, type RosterStatus, type RosterStudent, type StudioAcademy, won } from "@/lib/studio";
@@ -292,6 +293,7 @@ function RosterBoard({ academy }: { academy: StudioAcademy }) {
 
   const [filter, setFilter] = useState<RosterStatus | "ALL">("ACTIVE");
   const [keyword, setKeyword] = useState("");
+  const [classFilter, setClassFilter] = useState("ALL");
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<RosterStudent | null>(null);
   const [result, setResult] = useState<CreateResult | null>(null);
@@ -308,8 +310,9 @@ function RosterBoard({ academy }: { academy: StudioAcademy }) {
     return acc;
   }, {});
   const query = keyword.trim();
-  const list = all
-    .filter((student) => filter === "ALL" || student.status === filter)
+  const byStatus = all.filter((student) => filter === "ALL" || student.status === filter);
+  const list = byStatus
+    .filter((student) => classFilter === "ALL" || (classFilter === "NONE" ? !student.classId : student.classId === classFilter))
     .filter((student) => !query || student.name.includes(query) || student.parentPhone.includes(query.replace(/[^\d]/g, "") || "␀") || (student.parentName ?? "").includes(query));
 
   return (
@@ -336,7 +339,20 @@ function RosterBoard({ academy }: { academy: StudioAcademy }) {
         </div>
       ) : null}
 
-      <div className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1">
+      {academy.classes.length > 0 ? (
+        <ClassFilter
+          className="mt-3"
+          value={classFilter}
+          onChange={setClassFilter}
+          title="원생 볼 반 고르기"
+          options={[
+            { value: "ALL", label: "전체", count: byStatus.length },
+            ...academy.classes.map((item) => ({ value: item.id, label: item.name, count: byStatus.filter((s) => s.classId === item.id).length })),
+            ...(byStatus.some((s) => !s.classId) ? [{ value: "NONE", label: "반 없음", count: byStatus.filter((s) => !s.classId).length }] : []),
+          ]}
+        />
+      ) : null}
+      <div className="mt-3 flex flex-wrap gap-2">
         {(["ACTIVE", "PAUSED", "LEFT", "ALL"] as const).map((key) => (
           <FilterChip key={key} selected={filter === key} onClick={() => setFilter(key)}>
             {key === "ALL" ? "전체" : statusLabel[key]}

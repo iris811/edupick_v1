@@ -16,6 +16,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import {
+  FixParentPhoneDto,
   ClassChangeDayQueryDto,
   CreateClassChangeDto,
   CreateChargeDto,
@@ -63,6 +64,12 @@ export class StudioController {
   @ApiOperation({ summary: '발송 채널 상태 (테스트 모드 / 알림톡 사용 여부)' })
   messagingStatus() {
     return this.studio.messagingStatus();
+  }
+
+  @Get('messaging/templates')
+  @ApiOperation({ summary: '알림톡 템플릿 문구(미리보기용)와 승인 여부' })
+  messagingTemplates() {
+    return this.studio.messagingTemplates();
   }
 
   @Get('academies')
@@ -116,6 +123,12 @@ export class StudioController {
     @Body() dto: BulkRosterDto,
   ) {
     return this.studio.createStudents(userId(req), academyId, dto.students);
+  }
+
+  @Post('students/:id/parent-phone')
+  @ApiOperation({ summary: '발송 실패 화면에서 학부모 번호 고치기(같은 번호 형제 포함)' })
+  fixParentPhone(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body() dto: FixParentPhoneDto) {
+    return this.studio.fixParentPhone(userId(req), id, dto.parentPhone);
   }
 
   @Patch('students/:id')

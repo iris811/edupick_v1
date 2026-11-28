@@ -119,7 +119,7 @@ export class AttendanceService {
           studentId: record.student.id,
           message: {
             to: phone,
-            text: absenceMessage({ academyName: academy.name, studentName: record.student.name, date: dto.date }).smsText,
+            ...this.messaging.compose(absenceMessage({ academyName: academy.name, studentName: record.student.name, date: dto.date })),
           },
         },
       ];

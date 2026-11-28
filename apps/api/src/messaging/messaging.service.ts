@@ -4,6 +4,7 @@ import { MessageKind, MessageStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { MESSAGE_PROVIDER, MessageProvider, OutgoingMessage } from './messaging.types';
 import { MockMessageProvider } from './providers/mock.provider';
+import { TEMPLATE_CODES, TemplateCode, TemplateMessage } from './message-templates';
 
 export interface DispatchItem {
   message: OutgoingMessage;
@@ -32,11 +33,8 @@ export class MessagingService {
   ) {}
 
   status() {
-    const templates = {
-      invoice: Boolean(this.templateId('INVOICE')),
-      reminder: Boolean(this.templateId('REMINDER')),
-      notice: Boolean(this.templateId('NOTICE')),
-    };
+    // 알림톡 템플릿별로 승인 ID가 들어 있는지(없으면 그 메시지는 문자로 나간다)
+    const templates = Object.fromEntries(TEMPLATE_CODES.map((code) => [code, Boolean(this.templateId(code))]));
     return {
       provider: this.provider.name,
       testMode: this.provider.name === 'mock',
@@ -45,9 +43,22 @@ export class MessagingService {
     };
   }
 
-  templateId(kind: 'INVOICE' | 'REMINDER' | 'NOTICE'): string | undefined {
+  templateId(code: TemplateCode): string | undefined {
     if (!this.provider.alimtalkEnabled) return undefined;
-    return this.config.get<string>(`ALIMTALK_TEMPLATE_${kind}`) || undefined;
+    return this.config.get<string>(`ALIMTALK_TEMPLATE_${code}`) || undefined;
+  }
+
+  /**
+   * 템플릿 메시지를 보낼 모양으로: 승인된 알림톡 템플릿이 있으면 알림톡, 없거나 실패하면 같은 내용의 문자.
+   * 학부모에게 가는 모든 메시지는 이 함수를 거친다.
+   */
+  compose(message: TemplateMessage): Omit<OutgoingMessage, 'to'> {
+    const templateId = this.templateId(message.code);
+    return {
+      text: message.smsText,
+      subject: message.subject,
+      alimtalk: templateId ? { templateId, variables: message.variables } : undefined,
+    };
   }
 
   payUrl(token: string) {

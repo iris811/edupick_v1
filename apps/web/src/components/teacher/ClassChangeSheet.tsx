@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudRain } from "lucide-react";
+import { KakaoPreview } from "@/components/teacher/KakaoPreview";
 import { Button } from "@/components/ui/Button";
 import { ConfirmSheet, Notice, SegmentedTabs, Sheet } from "@/components/ui/Feedback";
 import { Field, Input } from "@/components/ui/Field";
@@ -22,12 +23,6 @@ const MAKEUPS = ["보강 일정은 따로 알려 드릴게요.", "이번 휴강�
 
 type Result = { tone: "success" | "warning" | "danger"; text: string };
 
-// 받침에 따라 ‘으로/로’(서버 문구와 같은 규칙)
-function withRo(word: string) {
-  const code = word.trim().slice(-1).charCodeAt(0) - 0xac00;
-  const batchim = code >= 0 && code <= 11171 ? code % 28 : 0;
-  return `${word.trim()}${batchim !== 0 && batchim !== 8 ? "으로" : "로"}`;
-}
 const timeLabel = (time: string) => {
   const [h, m] = time.split(":").map(Number);
   return `${h < 12 ? "오전" : "오후"} ${h % 12 === 0 ? 12 : h % 12}시${m ? ` ${m}분` : ""}`;
@@ -81,10 +76,19 @@ export function ClassChangeSheet({
     const [, m, d] = date.split("-").map(Number);
     const dow = "일월화수목금토"[new Date(`${date}T12:00:00+09:00`).getUTCDay()];
     const prefix = date === today ? "오늘" : date === shiftDate(today, 1) ? "내일" : "";
-    const when = `${prefix ? `${prefix}(${m}/${d} ${dow})` : `${m}/${d}(${dow})`} ${timeLabel(first.startTime)}`;
-    if (type === "CANCEL") return `[${academy.name}] ${when} ${first.name} 수업은 ${withRo(finalReason)} 휴강해요. ${makeup}`;
-    if (type === "VENUE") return venue.trim() ? `[${academy.name}] ${when} ${first.name} 수업은 ${withRo(finalReason)} ${venue.trim()}에서 해요. 시간은 같아요.` : null;
-    return newStartTime ? `[${academy.name}] ${when} ${first.name} 수업 시간이 ${withRo(finalReason)} ${timeLabel(newStartTime)}(원래 ${timeLabel(first.startTime)})로 바뀌었어요.` : null;
+    const dateText = prefix ? `${prefix}(${m}/${d} ${dow})` : `${m}/${d}(${dow})`;
+    if (type === "VENUE" && !venue.trim()) return null;
+    if (type === "TIME" && !newStartTime) return null;
+    // 서버 classChangeParts와 같은 값
+    return {
+      학원명: academy.name,
+      날짜: dateText,
+      시간: timeLabel(first.startTime),
+      반이름: first.name,
+      변경내용: type === "CANCEL" ? "휴강" : type === "VENUE" ? `장소 변경 → ${venue.trim()}` : `시간 변경 → ${timeLabel(newStartTime)}`,
+      사유: finalReason,
+      안내: type === "CANCEL" ? makeup : type === "VENUE" ? "수업 시간은 같아요." : "수업 장소는 같아요.",
+    };
   }, [academy.name, chosenClasses, date, finalReason, makeup, newStartTime, today, type, venue]);
 
   const send = useMutation({
@@ -229,10 +233,11 @@ export function ClassChangeSheet({
           ) : null}
 
           {preview ? (
-            <div className="rounded-xl bg-surface-muted px-4 py-3 text-sm leading-6 text-text-secondary">
-              <p className="font-medium text-text-primary">보낼 문자{chosenClasses.length > 1 ? ` (반마다 반 이름·시간이 들어가요)` : ""}</p>
-              <p className="mt-1">{preview}</p>
-            </div>
+            <KakaoPreview
+              code="CLASS_CHANGE"
+              values={preview}
+              caption={`${chosenClasses[0].name} 학부모가 받을 카카오톡${chosenClasses.length > 1 ? " (반마다 반 이름·시간이 들어가요)" : ""}`}
+            />
           ) : null}
           {send.error instanceof Error ? <Notice tone="danger">{send.error.message}</Notice> : null}
           <Button size="lg" className="w-full" disabled={!ready || send.isPending} onClick={() => setConfirming(true)}>

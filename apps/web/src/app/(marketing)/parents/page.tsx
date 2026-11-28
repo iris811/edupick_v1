@@ -162,7 +162,7 @@ export default function ParentsIntroPage() {
 
               <p className="mt-5 max-w-xl text-sm leading-7 text-text-secondary sm:text-base sm:leading-8 lg:text-lg">
                 {trimSentenceEnding(
-                  "지금은 선생님이 보내 주는 문자 링크 하나로 원비 안내와 공지를 받아 보실 수 있어요. 가입이나 앱 설치는 필요 없어요."
+                  "지금은 선생님이 보내 주는 카카오톡 안내 하나로 원비 안내와 공지를 받아 보실 수 있어요. 가입이나 앱 설치는 필요 없어요."
                 )}
               </p>
               <p className="mt-3 max-w-xl text-xs leading-6 text-text-secondary sm:text-sm">
@@ -357,7 +357,7 @@ export default function ParentsIntroPage() {
             </h2>
             <p className="mt-4 text-sm leading-7 text-white/72 sm:text-base sm:leading-8">
               {trimSentenceEnding(
-                "선생님이 에듀픽을 쓰시면 원비 안내와 공지를 문자 링크로 편하게 받아 보실 수 있어요."
+                "선생님이 에듀픽을 쓰시면 원비 안내와 공지를 카카오톡으로 편하게 받아 보실 수 있어요."
               )}
             </p>
 

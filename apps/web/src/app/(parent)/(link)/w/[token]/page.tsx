@@ -65,7 +65,7 @@ export default function SeatOfferPage({ params }: { params: Promise<{ token: str
           <div>
             <p className="text-base font-semibold text-text-primary">{data.enrolled ? "등록이 확정됐어요" : "자리를 잡았어요"}</p>
             <p className="mt-0.5 text-sm leading-6 text-text-secondary">
-              {data.enrolled ? "학원에서 보낸 확정 문자를 확인해 주세요." : "학원에서 확인한 뒤 첫 수업 날짜와 함께 확정 문자를 보내 드려요."}
+              {data.enrolled ? "학원에서 보낸 확정 안내를 확인해 주세요." : "학원에서 확인한 뒤 첫 수업 날짜와 함께 확정 안내를 보내 드려요."}
             </p>
           </div>
         </Card>

@@ -149,7 +149,7 @@ export function InvoiceActionsSheet({
             </Button>
           )
         ) : null}
-        <Field label="결제 안내 링크" hint="문자 대신 카카오톡 등으로 직접 보낼 때 쓰세요.">
+        <Field label="결제 안내 링크" hint="학부모와의 카카오톡 대화방 등에 직접 붙여 넣을 때 쓰세요.">
           <div className="flex gap-2">
             <Input readOnly value={invoice.payUrl} onFocus={(e) => e.currentTarget.select()} className="text-sm" />
             <Button variant="outline" onClick={copy} aria-label="링크 복사">

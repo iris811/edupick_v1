@@ -1,4 +1,5 @@
 import { ClassChangeType, DayOfWeek } from '@prisma/client';
+import { classChangeMessage } from '../messaging/message-templates';
 
 const DOW: DayOfWeek[] = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const DOW_LABEL = ['일', '월', '화', '수', '목', '금', '토'];
@@ -78,4 +79,49 @@ export function classChangeNotice(input: ClassChangeInput, today: string) {
     body = `${when} ${input.className} 수업 시간이 ${withRo(reason)} ${timeLabel(input.newStartTime!)}${input.startTime ? `(원래 ${timeLabel(input.startTime)})` : ''}로 바뀌었어요.`;
   }
   return { title: `[${tag}] ${shortDate} ${input.className}`.slice(0, 40), content: body };
+}
+
+/** 알림톡 ‘수업 변경 안내’ 템플릿에 넣을 값 */
+export function classChangeParts(input: ClassChangeInput, today: string) {
+  const changeText =
+    input.type === ClassChangeType.CANCEL
+      ? '휴강'
+      : input.type === ClassChangeType.VENUE
+        ? `장소 변경 → ${input.venue!.trim()}`
+        : `시간 변경 → ${timeLabel(input.newStartTime!)}`;
+  const guide =
+    input.type === ClassChangeType.CANCEL
+      ? input.makeupNote?.trim() || '보강은 학원에서 따로 안내드려요.'
+      : input.type === ClassChangeType.VENUE
+        ? '수업 시간은 같아요.'
+        : '수업 장소는 같아요.';
+  return {
+    dateText: dateLabel(input.date, today),
+    timeText: input.startTime ? timeLabel(input.startTime) : '',
+    className: input.className,
+    changeText,
+    reason: input.reason.trim(),
+    guide,
+  };
+}
+
+/** 저장된 수업 변경으로 알림톡 메시지를 다시 만든다(실패 다시 보내기용) */
+export function classChangeTemplate(
+  academyName: string,
+  change: {
+    date: string;
+    type: ClassChangeType;
+    reason: string;
+    venue: string | null;
+    newStartTime: string | null;
+    makeupNote: string | null;
+    class: { name: string; schedules: Array<{ dayOfWeek: DayOfWeek; startTime: string }> };
+  },
+) {
+  const startTime = change.class.schedules.find((s) => s.dayOfWeek === dayOfWeekOf(change.date))?.startTime ?? null;
+  const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+  return classChangeMessage({
+    academyName,
+    ...classChangeParts({ ...change, className: change.class.name, startTime }, today),
+  });
 }

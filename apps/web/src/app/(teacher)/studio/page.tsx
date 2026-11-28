@@ -134,7 +134,7 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
     },
     {
       title: `${monthLabel(month)} 청구서 보내기`,
-      description: "버튼 한 번으로 학부모 모두에게 수강료 안내 문자가 가요.",
+      description: "버튼 한 번으로 학부모 모두에게 카카오톡 납부 안내가 가요.",
       done: (summary?.count ?? 0) > 0,
       action: { label: "청구서 보내러 가기", href: "/studio/billing" },
     },
@@ -188,7 +188,7 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
                   tone="warning"
                   icon={<UserPlus size={20} />}
                   title={`대기자 수락 ${acceptedCount}건`}
-                  description="원생으로 등록하고 확정 문자를 보내 주세요."
+                  description="원생으로 등록하고 확정 안내를 보내 주세요."
                 />
               ) : null}
               {seatsToOffer.length > 0 ? (

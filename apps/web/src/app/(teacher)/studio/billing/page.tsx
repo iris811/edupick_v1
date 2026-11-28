@@ -15,6 +15,9 @@ import {
 } from "lucide-react";
 import { failedSend, InvoiceActionsSheet, InvoiceRow, toAmount } from "@/components/teacher/InvoiceRow";
 import { ExtraChargesBoard } from "@/components/teacher/ExtraCharges";
+import { FailedSendSheet } from "@/components/teacher/FailedSendSheet";
+import { KakaoPreview } from "@/components/teacher/KakaoPreview";
+import { invoicePreviewValues } from "@/lib/messaging";
 import { AutoRemindSheet, describeAutoRemind } from "@/components/teacher/AutoRemindSheet";
 import { BankAccountSheet } from "@/components/teacher/BankAccountSheet";
 import { SiblingDiscountSheet } from "@/components/teacher/SiblingDiscountSheet";
@@ -44,7 +47,6 @@ type SendJob = { ids: string[]; mode: "send" | "remind" };
 type Pending =
   | { kind: "send"; ids: string[] }
   | { kind: "remind"; ids: string[] }
-  | { kind: "retry"; sendIds: string[]; remindIds: string[] }
   | { kind: "cancel"; invoice: Invoice }
   | { kind: "confirmMismatch"; invoice: Invoice }
   | null;
@@ -99,7 +101,7 @@ function BillSheet({
       open={open}
       onClose={onClose}
       title={`${monthLabel(month)} 청구서 보내기`}
-      description="금액을 확인하고 보내세요. 학부모는 문자 링크에서 계좌를 확인하고 ‘입금했어요’를 누를 수 있어요."
+      description="금액을 확인하고 보내세요. 학부모는 카카오톡으로 받은 안내에서 계좌를 확인하고 ‘입금했어요’를 누를 수 있어요."
     >
       <div className="space-y-4">
         {preview.isLoading ? <Skeleton className="h-32" /> : null}
@@ -162,9 +164,22 @@ function BillSheet({
             {preview.data.notStarted.length ? `수업 시작 전이라 빠져요: ${preview.data.notStarted.join(", ")}` : ""}
           </Notice>
         ) : null}
-        <Field label="납부기한" optional hint="안내 문자에 함께 적혀요. 자동 독촉은 납부기한이 있는 청구서에만 가요.">
+        <Field label="납부기한" optional hint="안내 메시지에 함께 적혀요. 자동 독촉은 납부기한이 있는 청구서에만 가요.">
           <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
         </Field>
+        {drafts[0] ? (
+          <KakaoPreview
+            code="INVOICE"
+            values={invoicePreviewValues({
+              academyName: academy.name,
+              studentName: drafts[0].name,
+              billingMonth: month,
+              amount: amountOf(drafts[0].studentId, drafts[0].amount),
+              dueDate: dueDate || null,
+            })}
+            caption={`예: ${drafts[0].name} 학부모가 받을 카카오톡`}
+          />
+        ) : null}
         <Button size="lg" className="w-full" disabled={busy || drafts.length === 0} onClick={() => onGenerate(true, overrideList)}>
           <Send size={18} /> {drafts.length}명에게 보내기
         </Button>
@@ -173,6 +188,34 @@ function BillSheet({
         </Button>
       </div>
     </Sheet>
+  );
+}
+
+/** 보내기 전 확인: 받는 원생 이름과, 그중 한 명이 받을 알림톡 */
+function ConfirmList({ academyName, invoices, reminder }: { academyName: string; invoices: Invoice[]; reminder: boolean }) {
+  const first = invoices[0];
+  return (
+    <span className="block space-y-3">
+      <span className="block">
+        받는 원생: {invoices.slice(0, 10).map((invoice) => invoice.student.name).join(", ")}
+        {invoices.length > 10 ? ` 외 ${invoices.length - 10}명` : ""}
+        {reminder ? " · 입금 알림을 보낸 학부모에게는 가지 않아요." : ""}
+      </span>
+      {first ? (
+        <KakaoPreview
+          code={reminder ? "REMINDER" : "INVOICE"}
+          values={invoicePreviewValues({
+            academyName,
+            studentName: first.student.name,
+            billingMonth: first.billingMonth,
+            title: first.title,
+            amount: first.amount,
+            dueDate: first.dueDate,
+          })}
+          caption={`예: ${first.student.name} 학부모가 받을 메시지`}
+        />
+      ) : null}
+    </span>
   );
 }
 
@@ -215,6 +258,8 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
   const [sheet, setSheet] = useState<"bank" | "auto" | "sibling" | "bill" | null>(null);
   const [moreFor, setMoreFor] = useState<Invoice | null>(null);
   const [pending, setPending] = useState<Pending>(null);
+  // 보내지 못한 건 확인·번호 고치기·다시 보내기 시트
+  const [failedSheet, setFailedSheet] = useState<Invoice[] | null>(null);
   const [result, setResult] = useState<{ tone: "success" | "danger" | "warning"; text: string } | null>(null);
   const queryKey = ["studio-invoices", academy.id, month];
 
@@ -268,6 +313,7 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
     onSuccess: ({ sent, label }) => {
       setResult({ tone: toneOf(sent), text: describeSend(label, sent) });
       setPending(null);
+      setFailedSheet(null);
       refresh();
     },
     onError,
@@ -317,12 +363,7 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
       label: `보내지 못한 ${failed.length}건 다시 보내기`,
       icon: <RotateCw size={18} />,
       danger: true,
-      onClick: () =>
-        setPending({
-          kind: "retry",
-          sendIds: failed.filter((invoice) => !invoice.sentAt).map((invoice) => invoice.id),
-          remindIds: failed.filter((invoice) => invoice.sentAt).map((invoice) => invoice.id),
-        }),
+      onClick: () => setFailedSheet(failed),
     };
   } else if (billable.length > 0) {
     primaryAction = { label: `${monthLabel(month)} 청구서 보내기 (${billable.length}명)`, icon: <Send size={18} />, onClick: () => setSheet("bill") };
@@ -345,7 +386,7 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
   };
 
   const onPrimaryRow = (invoice: Invoice) => {
-    if (failedSend(invoice)) return send.mutate(retryJobs([invoice]));
+    if (failedSend(invoice)) return setFailedSheet([invoice]);
     if (invoice.status === "REPORTED") {
       // 입금자명이 원생·학부모 이름과 다르면 한 번 더 확인
       if (invoice.depositorMismatch) return setPending({ kind: "confirmMismatch", invoice });
@@ -420,7 +461,15 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
 
       {failed.length > 0 ? (
         <Notice tone="danger" className="mt-3">
-          {failed.length}건을 보내지 못했어요. 번호가 틀렸다면 원생 화면에서 고친 뒤 다시 보내 주세요.
+          <b>보내지 못한 {failed.length}건</b> ·{" "}
+          {failed
+            .slice(0, 4)
+            .map((invoice) => `${invoice.student.name}(${invoice.lastSendError?.split(".")[0] ?? "실패"})`)
+            .join(", ")}
+          {failed.length > 4 ? ` 외 ${failed.length - 4}건` : ""}
+          <Button size="sm" variant="danger" className="mt-2 w-full" onClick={() => setFailedSheet(failed)}>
+            누구에게 실패했는지 보고 다시 보내기
+          </Button>
         </Notice>
       ) : null}
 
@@ -514,20 +563,16 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
       />
 
       <ConfirmSheet
-        open={pending?.kind === "send" || pending?.kind === "remind" || pending?.kind === "retry"}
+        open={pending?.kind === "send" || pending?.kind === "remind"}
         title={
           pending?.kind === "remind"
             ? `미납 ${pending.ids.length}명에게 독촉을 보낼까요?`
-            : pending?.kind === "retry"
-              ? `보내지 못한 ${pending.sendIds.length + pending.remindIds.length}건을 다시 보낼까요?`
-              : `${pending?.kind === "send" ? pending.ids.length : 0}명에게 청구 안내를 보낼까요?`
+            : `${pending?.kind === "send" ? pending.ids.length : 0}명에게 납부 안내를 보낼까요?`
         }
         description={
-          pending?.kind === "remind"
-            ? "입금 알림을 보낸 학부모에게는 가지 않아요."
-            : pending?.kind === "retry"
-              ? "번호를 고쳤다면 고친 번호로 보내요."
-              : undefined
+          pending?.kind === "send" || pending?.kind === "remind" ? (
+            <ConfirmList academyName={academy.name} invoices={invoices.filter((invoice) => pending.ids.includes(invoice.id))} reminder={pending.kind === "remind"} />
+          ) : undefined
         }
         confirmLabel="보내기"
         busy={busy}
@@ -535,8 +580,16 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
         onConfirm={() => {
           if (pending?.kind === "send") send.mutate([{ ids: pending.ids, mode: "send" }]);
           else if (pending?.kind === "remind") send.mutate([{ ids: pending.ids, mode: "remind" }]);
-          else if (pending?.kind === "retry") send.mutate([{ ids: pending.sendIds, mode: "send" }, { ids: pending.remindIds, mode: "remind" }]);
         }}
+      />
+      <FailedSendSheet
+        key={failedSheet ? failedSheet.map((invoice) => invoice.id).join() : "none"}
+        academyName={academy.name}
+        invoices={failedSheet ? invoices.filter((invoice) => failedSheet.some((item) => item.id === invoice.id)) : []}
+        open={failedSheet !== null}
+        busy={busy}
+        onClose={() => setFailedSheet(null)}
+        onRetry={(list) => send.mutate(retryJobs(list))}
       />
       <ConfirmSheet
         open={pending?.kind === "confirmMismatch"}

@@ -38,7 +38,8 @@ test("우천 휴강 공지와 출결 휴강 표시", async ({ page, request }) =
   await page.getByRole("link", { name: /휴강·장소 변경 알리기/ }).click();
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByText("16:00 U9 저학년")).toBeVisible();
-  await expect(sheet.getByText(/U9 저학년 수업은 우천으로 휴강해요/)).toBeVisible();
+  await expect(sheet.getByText("알림톡 도착")).toBeVisible();
+  await expect(sheet.getByText(/U9 저학년 수업이 변경되었어요[\s\S]*변경 내용: 휴강[\s\S]*사유: 우천/)).toBeVisible();
   await sheet.getByRole("button", { name: "1개 반 학부모에게 알리기" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "보내기" }).click();
   await expect(page.getByText("1개 반 휴강 공지를 2명에게 보냈어요")).toBeVisible();
@@ -48,4 +49,13 @@ test("우천 휴강 공지와 출결 휴강 표시", async ({ page, request }) =
   await expect(page.getByText(/휴강: U9 저학년/)).toBeVisible();
   await expect(page.getByText("휴강", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "김가온 출석" })).toHaveCount(0);
+
+  // 반이 많아도 가로 스크롤 없이: ‘반’ 버튼 → 목록에서 고르기(오늘 수업 있는 반 표시)
+  await page.getByRole("button", { name: /^반\s*전체/ }).click();
+  const picker = page.getByRole("dialog", { name: "출결 볼 반 고르기" });
+  await expect(picker.getByText("오늘 수업")).toBeVisible();
+  await picker.getByRole("button", { name: /U9 저학년/ }).click();
+  await expect(page.getByRole("button", { name: /^반\s*U9 저학년/ })).toBeVisible();
+  await page.getByRole("button", { name: "반 선택 풀기" }).click();
+  await expect(page.getByRole("button", { name: /^반\s*전체/ })).toBeVisible();
 });

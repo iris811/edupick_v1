@@ -94,16 +94,16 @@ export function StudioPageShell({ title, description, backHref, action, children
 
       {enabled && academy?.isDemo ? (
         <Notice tone="info" className="mt-3 py-2">
-          체험용 학원이에요 · 원생과 학부모는 예시이고, 문자는 실제로 나가지 않아요
+          체험용 학원이에요 · 원생과 학부모는 예시이고, 카카오톡·문자는 실제로 나가지 않아요
         </Notice>
       ) : enabled && status.data?.testMode ? (
         <Notice tone="warning" className="mt-3 py-2">
-          테스트 모드 · 실제 문자는 나가지 않아요
+          테스트 모드 · 실제 카카오톡·문자는 나가지 않아요
         </Notice>
       ) : null}
       {enabled && status.data && !status.data.testMode && !status.data.alimtalkEnabled ? (
         <Notice tone="info" className="mt-3 py-2">
-          카카오 채널 연결 전이라 문자로 보내요.
+          카카오 알림톡 검수 전이라 지금은 같은 내용을 문자로 보내요.
         </Notice>
       ) : null}
 

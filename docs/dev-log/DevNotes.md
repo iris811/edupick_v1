@@ -117,6 +117,10 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 - 공통 컴포넌트는 `components/ui/`에 있다(Button, Field, Feedback(Sheet·ConfirmSheet·Notice·SegmentedTabs), Layout(PageHeader·StickyActionBar·EmptyState), Badge, TabBar).
 - 로그인한 화면을 확인할 때는 Edge를 DevTools 프로토콜로 띄워 localStorage에 토큰을 넣고 390px로 캡처한다. 방법은 `docs/dev-log/2026-11-28.md`에 있다. Edge를 `--remote-debugging-port`로 띄우고 `Emulation.setDeviceMetricsOverride`로 화면 크기를 정한다.
 
+### 메시지(카카오톡 기본)와 제품 규칙
+- 학부모에게 가는 메시지는 `ALIMTALK_TEMPLATES`(message-templates.ts)의 빌더로 만들고, `messaging.compose()`로 보낸다. 새 종류를 만들 때는 `docs/design/ProductRules.md` R3 순서를 따른다.
+- 실패 화면은 `FailedSendSheet`·`FixPhoneField`를 쓰고, 반 고르기는 `ClassFilter`를 쓴다(R6~R9).
+
 ### 체험(데모) 계정
 - 학원 종류별 체험 계정 5개(`demo-<종류>@edupick.local`)는 `src/scripts/demo-seed.ts`로 만든다. 비밀번호와 실행 명령은 `docs/dev-log/test-accounts.local.md`(git 제외)에 있다.
 - 운영에서 실행하는 명령: `railway ssh --service api -- 'DEMO_SEED_PASSWORDS="…" node dist/scripts/demo-seed.js'`. 날짜는 실행한 날 기준이라, 영업 설명 전날 다시 돌리면 데이터가 새로워진다.

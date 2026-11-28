@@ -148,9 +148,16 @@ export class WaitlistService {
   async updateEntry(userId: string, entryId: string, dto: UpdateWaitlistDto) {
     const entry = await this.loadOwnedEntry(userId, entryId);
     if (entry.status === WaitlistStatus.ENROLLED) throw new BadRequestException('이미 원생으로 등록된 대기자예요.');
+    let parentPhone: string | undefined;
+    if (dto.parentPhone !== undefined) {
+      const normalized = normalizePhone(dto.parentPhone);
+      if (!normalized) throw new BadRequestException('휴대폰 번호 형식이 올바르지 않습니다.');
+      parentPhone = normalized;
+    }
     return this.prisma.waitlistEntry.update({
       where: { id: entryId },
       data: {
+        parentPhone,
         note: dto.note === undefined ? undefined : dto.note.trim() || null,
         status: dto.status,
         acceptedAt: dto.status === 'WAITING' ? null : undefined,
@@ -207,7 +214,7 @@ export class WaitlistService {
             deadline,
             url: this.messaging.waitlistUrl(recipientOf.get(entry.id)!.token),
           });
-          return { to: entry.parentPhone, text: m.smsText, subject: m.subject };
+          return { to: entry.parentPhone, ...this.messaging.compose(m) };
         })(),
       })),
     );
@@ -291,7 +298,7 @@ export class WaitlistService {
       startDate: dto.startDate ?? null,
     });
     const [outcome] = await this.messaging.dispatch(entry.academyId, [
-      { kind: MessageKind.WAITLIST, studentId: student.id, message: { to: entry.parentPhone, text: message.smsText } },
+      { kind: MessageKind.WAITLIST, studentId: student.id, message: { to: entry.parentPhone, ...this.messaging.compose(message) } },
     ]);
     return {
       studentId: student.id,

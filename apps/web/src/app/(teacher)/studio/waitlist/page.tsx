@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellRing, ChevronRight, ClipboardList, Plus, UserPlus, Users } from "lucide-react";
 import { StudioPageShell } from "@/components/teacher/StudioPageShell";
+import { FixPhoneField } from "@/components/teacher/FixPhoneField";
+import { KakaoPreview } from "@/components/teacher/KakaoPreview";
 import { StatusBadge } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { ConfirmSheet, Notice, SegmentedTabs, Sheet } from "@/components/ui/Feedback";
@@ -37,7 +39,7 @@ function lastOfferText(entry: WaitlistEntry) {
 }
 
 /** 수락한 대기자를 원생으로 등록 */
-function EnrollSheet({ entry, academyId, onClose, onDone }: { entry: AcceptedWaitlistEntry | null; academyId: string; onClose: () => void; onDone: (r: Result) => void }) {
+function EnrollSheet({ entry, academyId, academyName, onClose, onDone }: { entry: AcceptedWaitlistEntry | null; academyId: string; academyName: string; onClose: () => void; onDone: (r: Result) => void }) {
   const queryClient = useQueryClient();
   const [startDate, setStartDate] = useState(todayKst());
   const [fee, setFee] = useState("");
@@ -54,7 +56,7 @@ function EnrollSheet({ entry, academyId, onClose, onDone }: { entry: AcceptedWai
       void queryClient.invalidateQueries({ queryKey: ["studio-roster"] });
       void queryClient.invalidateQueries({ queryKey: ["studio-academies"] });
       const parts = [`${entry!.childName} 학생을 원생으로 등록했어요`];
-      parts.push(data.confirmSent ? "확정 문자를 보냈어요" : `확정 문자를 보내지 못했어요(${data.confirmError ?? "알 수 없는 이유"})`);
+      parts.push(data.confirmSent ? "확정 안내를 보냈어요" : `확정 안내를 보내지 못했어요(${data.confirmError ?? "알 수 없는 이유"})`);
       if (data.cancelledOthers) parts.push(`다른 타임 대기 ${data.cancelledOthers}건은 정리했어요`);
       onDone({ tone: data.confirmSent ? "success" : "warning", text: parts.join(" · ") });
     },
@@ -70,12 +72,19 @@ function EnrollSheet({ entry, academyId, onClose, onDone }: { entry: AcceptedWai
           <Field label="월 수강료" optional hint={`비우면 반 수강료 ${won(entry.class.monthlyFee)}`}>
             <Input inputMode="numeric" value={fee} onChange={(e) => setFee(e.target.value)} placeholder={String(entry.class.monthlyFee)} />
           </Field>
-          <p className="text-sm text-text-secondary">
-            학부모 {entry.parentName ?? ""} {formatPhone(entry.parentPhone)}에게 등록 확정 문자가 가요.
-          </p>
+          <KakaoPreview
+            code="ENROLL_CONFIRM"
+            values={{
+              학원명: academyName,
+              원생명: entry.childName,
+              타임: entry.slot,
+              첫수업: startDate ? `${Number(startDate.slice(5, 7))}월 ${Number(startDate.slice(8, 10))}일` : "학원에서 따로 안내드려요",
+            }}
+            caption={`${entry.parentName ?? "학부모"} ${formatPhone(entry.parentPhone)}에게 가는 카카오톡`}
+          />
           {enroll.error ? <Notice tone="danger">{errorText(enroll.error, "등록하지 못했어요.")}</Notice> : null}
           <Button size="lg" className="w-full" disabled={enroll.isPending} onClick={() => enroll.mutate()}>
-            {enroll.isPending ? "등록하는 중…" : "등록하고 확정 문자 보내기"}
+            {enroll.isPending ? "등록하는 중…" : "등록하고 확정 안내 보내기"}
           </Button>
         </div>
       ) : null}
@@ -182,12 +191,18 @@ function OfferForm({ academy, slot, waiting, onDone }: { academy: StudioAcademy;
           ]}
         />
       </Field>
-      <div className="rounded-xl bg-surface-muted px-4 py-3 text-sm leading-6 text-text-secondary">
-        <p className="font-medium text-text-primary">보낼 문자</p>
-        <p className="mt-1 whitespace-pre-line">
-          [{academy.name}] {slot.label}에 자리가 생겼어요.{"\n"}(아이 이름) 학생 등록을 원하시면 마감 시간까지 아래 링크에서 알려 주세요. 먼저 신청하신 분께 드려요.
-        </p>
-      </div>
+      {targets[0] ? (
+        <KakaoPreview
+          code="SEAT_OFFER"
+          values={{
+            학원명: academy.name,
+            원생명: targets[0].childName,
+            타임: slot.label,
+            마감: deadlineLabel(new Date(Date.now() + Number(hours) * 3600_000).toISOString()),
+          }}
+          caption={`예: ${targets[0].childName} 학부모가 받을 카카오톡`}
+        />
+      ) : null}
       <p className="text-sm text-text-secondary">
         먼저 ‘등록할게요’를 누른 {seats === "1" ? "한 분" : `${seats}분`}께 자리가 가요. 거절하거나 늦은 분은 순번이 그대로예요.
       </p>
@@ -203,6 +218,7 @@ function SlotSheet({ academy, slot, onClose, onResult }: { academy: StudioAcadem
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<"detail" | "add" | "offer">("detail");
   const [removing, setRemoving] = useState<WaitlistEntry | null>(null);
+  const [fixedNote, setFixedNote] = useState<string | null>(null);
   const entries = useQuery({
     queryKey: ["studio-waitlist", slot?.classId],
     queryFn: () => api.get<WaitlistEntry[]>(`/studio/classes/${slot!.classId}/waitlist`),
@@ -264,6 +280,11 @@ function SlotSheet({ academy, slot, onClose, onResult }: { academy: StudioAcadem
             ) : slot.openSeats > 0 ? (
               <Notice tone="info">빈자리가 {slot.openSeats}자리 있어요. 대기자를 추가하면 바로 알릴 수 있어요.</Notice>
             ) : null}
+            {fixedNote ? (
+              <Notice tone="success" onClose={() => setFixedNote(null)}>
+                {fixedNote}
+              </Notice>
+            ) : null}
             {accepted.length > 0 ? (
               <Notice tone="success">수락 {accepted.length}명 · 화면 위 ‘수락한 대기자’에서 원생으로 등록해 주세요.</Notice>
             ) : null}
@@ -283,11 +304,25 @@ function SlotSheet({ academy, slot, onClose, onResult }: { academy: StudioAcadem
                           <span className="truncate text-[15px] font-semibold text-text-primary">{entry.childName}</span>
                           {last ? <StatusBadge tone={last.tone}>{last.text}</StatusBadge> : null}
                         </span>
-                        <span className="block truncate text-sm text-text-secondary">
-                          {entry.parentName ? `${entry.parentName} · ` : ""}
-                          {formatPhone(entry.parentPhone)}
-                          {entry.note ? ` · ${entry.note}` : ""}
-                        </span>
+                        {entry.lastOffer?.sendError ? (
+                          <span className="block text-sm text-text-secondary">
+                            <FixPhoneField
+                              name={`${entry.childName} 학부모`}
+                              phone={entry.parentPhone}
+                              save={(phone) => api.patch(`/studio/waitlist/${entry.id}`, { parentPhone: phone })}
+                              onSaved={(message) => {
+                                setFixedNote(`${message}. 다음 빈자리 안내부터 새 번호로 가요.`);
+                                invalidate();
+                              }}
+                            />
+                          </span>
+                        ) : (
+                          <span className="block truncate text-sm text-text-secondary">
+                            {entry.parentName ? `${entry.parentName} · ` : ""}
+                            {formatPhone(entry.parentPhone)}
+                            {entry.note ? ` · ${entry.note}` : ""}
+                          </span>
+                        )}
                       </span>
                       <Button variant="ghost" size="sm" aria-label={`${entry.childName} 대기에서 빼기`} onClick={() => setRemoving(entry)}>
                         빼기
@@ -414,6 +449,7 @@ function WaitlistBoard({ academy }: { academy: StudioAcademy }) {
         key={enrolling?.id ?? "none"}
         entry={enrolling}
         academyId={academy.id}
+        academyName={academy.name}
         onClose={() => setEnrolling(null)}
         onDone={(r) => {
           setEnrolling(null);

@@ -2,7 +2,8 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { ClassChangeType, ClassStatus, RosterStudentStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateClassChangeDto } from './dto/studio.dto';
-import { classChangeNotice, dayOfWeekOf } from './class-change';
+import { classChangeMessage } from '../messaging/message-templates';
+import { classChangeNotice, classChangeParts, dayOfWeekOf } from './class-change';
 import { slotLabel } from './seats';
 import { StudioService } from './studio.service';
 
@@ -22,9 +23,10 @@ export class ClassChangesService {
   ) {}
 
   private async assertAcademy(userId: string, academyId: string) {
-    const academy = await this.prisma.academy.findUnique({ where: { id: academyId }, select: { ownerId: true } });
+    const academy = await this.prisma.academy.findUnique({ where: { id: academyId }, select: { ownerId: true, name: true } });
     if (!academy) throw new NotFoundException('학원을 찾을 수 없습니다.');
     if (academy.ownerId !== userId) throw new ForbiddenException('이 학원에 대한 권한이 없습니다.');
+    return academy;
   }
 
   /** 그날 수업이 있는 반(시간표 요일 기준)과 이미 등록한 변경, 최근 쓴 장소 */
@@ -74,7 +76,7 @@ export class ClassChangesService {
   }
 
   async create(userId: string, academyId: string, dto: CreateClassChangeDto) {
-    await this.assertAcademy(userId, academyId);
+    const academy = await this.assertAcademy(userId, academyId);
     const type = dto.type as ClassChangeType;
     if (type === ClassChangeType.VENUE && !dto.venue?.trim()) throw new BadRequestException('바뀐 장소를 적어 주세요.');
     if (type === ClassChangeType.TIME && !dto.newStartTime) throw new BadRequestException('바뀐 시간을 골라 주세요.');
@@ -110,11 +112,22 @@ export class ClassChangesService {
       let failed = 0;
       let error: string | undefined;
       try {
-        const result = await this.studio.sendBroadcast(userId, academyId, {
-          title: notice.title,
-          content: notice.content,
-          classId: klass.id,
-        });
+        const input = {
+          className: klass.name,
+          date: dto.date,
+          startTime,
+          type,
+          reason: dto.reason,
+          venue: dto.venue,
+          newStartTime: dto.newStartTime,
+          makeupNote: type === ClassChangeType.CANCEL ? dto.makeupNote : null,
+        };
+        const result = await this.studio.sendBroadcast(
+          userId,
+          academyId,
+          { title: notice.title, content: notice.content, classId: klass.id },
+          classChangeMessage({ academyName: academy.name, ...classChangeParts(input, today) }),
+        );
         broadcastId = result.broadcastId;
         sent = result.sent;
         failed = result.failed;
