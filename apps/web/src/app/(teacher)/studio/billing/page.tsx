@@ -36,7 +36,9 @@ import {
   type InvoicePreview,
   monthLabel,
   type SendResult,
+  shiftDate,
   shiftMonth,
+  todayKst,
   type StudioAcademy,
   won,
 } from "@/lib/studio";
@@ -100,7 +102,7 @@ function BillSheet({
     <Sheet
       open={open}
       onClose={onClose}
-      title={`${monthLabel(month)} 청구서 보내기`}
+      title={`${monthLabel(month)} 납부 안내 보내기`}
       description="금액을 확인하고 보내세요. 학부모는 카카오톡으로 받은 안내에서 계좌를 확인하고 ‘입금했어요’를 누를 수 있어요."
     >
       <div className="space-y-4">
@@ -160,8 +162,8 @@ function BillSheet({
         ) : null}
         {preview.data && (preview.data.skippedNoFee.length > 0 || preview.data.notStarted.length > 0) ? (
           <Notice tone="warning">
-            {preview.data.skippedNoFee.length ? `수강료가 없어 빠져요: ${preview.data.skippedNoFee.join(", ")}. ` : ""}
-            {preview.data.notStarted.length ? `수업 시작 전이라 빠져요: ${preview.data.notStarted.join(", ")}` : ""}
+            {preview.data.skippedNoFee.length ? `수강료가 없어 이번에 빠져요: ${preview.data.skippedNoFee.join(", ")}. ` : ""}
+            {preview.data.notStarted.length ? `다음 달부터 수업이라 이번 달에는 청구하지 않아요: ${preview.data.notStarted.join(", ")}` : ""}
           </Notice>
         ) : null}
         <Field label="납부기한" optional hint="안내 메시지에 함께 적혀요. 자동 독촉은 납부기한이 있는 청구서에만 가요.">
@@ -219,6 +221,94 @@ function ConfirmList({ academyName, invoices, reminder }: { academyName: string;
   );
 }
 
+/** 납부기한 기본값: 그 달 10일. 이미 지났으면(이번 달 늦게 보낼 때) 오늘부터 7일 뒤 */
+function defaultDueDate(month: string) {
+  const tenth = `${month}-10`;
+  const today = todayKst();
+  if (tenth >= today) return tenth;
+  return shiftDate(today, 7);
+}
+
+const shortDay = (value: string) => {
+  const kst = new Date(new Date(value).getTime() + 9 * 3600_000);
+  return `${kst.getUTCMonth() + 1}월 ${kst.getUTCDate()}일`;
+};
+
+/**
+ * 이번 달 청구서가 없는 원생을 할 일에 따라 나눠 보여 준다.
+ * - 지금 보낼 원생: 이번 달 납부 안내를 보내기(청구서 보내기 시트)
+ * - 다음 달부터 수업: 이번 달은 청구하지 않음(할 일 없음, 다음 달 청구서에 자동 포함)
+ * - 수강료 없음: 원생 화면에서 수강료를 넣어야 청구할 수 있음
+ */
+function NotBilledSection({
+  month,
+  billable,
+  later,
+  noFee,
+  busy,
+  onBill,
+}: {
+  month: string;
+  billable: InvoiceBoard["notBilled"];
+  later: InvoiceBoard["notBilled"];
+  noFee: InvoiceBoard["notBilled"];
+  busy: boolean;
+  onBill: () => void;
+}) {
+  const nextMonth = shiftMonth(month, 1);
+  return (
+    <Section title="이번 달 청구서가 없는 원생">
+      <div className="space-y-2">
+        {billable.length > 0 ? (
+          <Card padding="sm" className="border border-primary/30">
+            <p className="text-[15px] font-semibold text-text-primary">
+              {monthLabel(month)} 납부 안내를 아직 안 보낸 원생 {billable.length}명
+            </p>
+            <ul className="mt-1.5 space-y-0.5 text-sm text-text-secondary">
+              {billable.slice(0, 6).map((student) => (
+                <li key={student.id}>
+                  {student.name} · 월 {won(student.fee)}
+                  {student.startDate && student.startDate.slice(0, 7) === month ? ` · ${shortDay(student.startDate)} 시작(일할 계산)` : ""}
+                </li>
+              ))}
+              {billable.length > 6 ? <li>외 {billable.length - 6}명</li> : null}
+            </ul>
+            <p className="mt-2 text-xs leading-5 text-text-tertiary">새로 등록했거나 이번 달 청구서를 만들 때 빠진 원생이에요. 보내기 전에 금액을 확인하고 바꿀 수 있어요.</p>
+            <Button variant="secondary" className="mt-3 w-full" disabled={busy} onClick={onBill}>
+              금액 확인하고 보내기
+            </Button>
+          </Card>
+        ) : null}
+        {noFee.length > 0 ? (
+          <Card padding="sm">
+            <p className="text-[15px] font-semibold text-text-primary">수강료가 없어 청구할 수 없는 원생 {noFee.length}명</p>
+            <p className="mt-1 text-sm text-text-secondary">{noFee.map((student) => student.name).join(", ")}</p>
+            <ButtonLink href="/studio/roster" variant="secondary" size="sm" className="mt-3 w-full">
+              원생 화면에서 수강료 넣기
+            </ButtonLink>
+          </Card>
+        ) : null}
+        {later.length > 0 ? (
+          <Card padding="sm" className="bg-surface-muted shadow-none">
+            <p className="text-[15px] font-semibold text-text-secondary">{monthLabel(nextMonth)}부터 수업 시작 {later.length}명 · 할 일 없음</p>
+            <ul className="mt-1 space-y-0.5 text-sm text-text-secondary">
+              {later.map((student) => (
+                <li key={student.id}>
+                  {student.name}
+                  {student.startDate ? ` · ${shortDay(student.startDate)} 시작` : ""}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1.5 text-xs leading-5 text-text-tertiary">
+              {monthLabel(month)}에는 청구하지 않아요. {monthLabel(nextMonth)} 청구서를 보낼 때 자동으로 함께 들어가요.
+            </p>
+          </Card>
+        ) : null}
+      </div>
+    </Section>
+  );
+}
+
 function SettingRow({
   icon,
   label,
@@ -254,8 +344,9 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
   const [month, setMonth] = useState(currentMonth());
   const [tab, setTab] = useState<Tab | null>(null);
   // 납부기한 기본값은 매달 10일. 자동 독촉은 기한이 있는 청구서에만 간다
-  const [dueDate, setDueDate] = useState(`${currentMonth()}-10`);
+  const [dueDate, setDueDate] = useState(defaultDueDate(currentMonth()));
   const [sheet, setSheet] = useState<"bank" | "auto" | "sibling" | "bill" | null>(null);
+  const [autoOpened, setAutoOpened] = useState(false);
   const [moreFor, setMoreFor] = useState<Invoice | null>(null);
   const [pending, setPending] = useState<Pending>(null);
   // 보내지 못한 건 확인·번호 고치기·다시 보내기 시트
@@ -288,7 +379,7 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
         { month, dueDate: dueDate || undefined, send, overrides }
       ),
     onSuccess: (data) => {
-      const parts = data.send ? [describeSend("청구 안내를", data.send)] : [`청구서 ${data.created}건을 만들었어요`];
+      const parts = data.send ? [describeSend("납부 안내를", data.send)] : [`청구서 ${data.created}건을 만들었어요`];
       if (data.skippedNoFee.length) parts.push(`수강료가 없어 빠짐: ${data.skippedNoFee.join(", ")}`);
       setResult({ tone: data.send ? toneOf(data.send) : "success", text: parts.join(" · ") });
       setSheet(null);
@@ -308,7 +399,7 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
         merged.skipped.push(...res.skipped);
       }
       const onlyRemind = jobs.every((job) => job.mode === "remind" || job.ids.length === 0);
-      return { sent: merged, label: onlyRemind ? "독촉을" : "청구 안내를" };
+      return { sent: merged, label: onlyRemind ? "독촉을" : "납부 안내를" };
     },
     onSuccess: ({ sent, label }) => {
       setResult({ tone: toneOf(sent), text: describeSend(label, sent) });
@@ -344,6 +435,15 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
   const notBilled = data?.notBilled ?? [];
   // 수강료가 있고 이번 달 안에 수업을 시작한 원생만 청구한다
   const billable = notBilled.filter((student) => student.fee != null && !student.startsLater);
+  const startsLater = notBilled.filter((student) => student.startsLater);
+  const noFee = notBilled.filter((student) => student.fee == null && !student.startsLater);
+
+  // 홈 ‘납부 안내 안 보낸 원생’에서 들어오면(?bill=1) 바로 청구서 보내기 시트를 연다
+  useEffect(() => {
+    if (autoOpened || !board.data) return;
+    setAutoOpened(true);
+    if (new URLSearchParams(window.location.search).get("bill") === "1" && billable.length > 0 && hasBank) setSheet("bill");
+  }, [autoOpened, board.data, billable.length, hasBank]);
 
   const activeTab: Tab = tab ?? (reported.length > 0 ? "REPORTED" : unpaid.length > 0 ? "UNPAID" : "ALL");
   const visible = activeTab === "ALL" ? invoices : invoices.filter((invoice) => invoice.status === activeTab);
@@ -366,7 +466,7 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
       onClick: () => setFailedSheet(failed),
     };
   } else if (billable.length > 0) {
-    primaryAction = { label: `${monthLabel(month)} 청구서 보내기 (${billable.length}명)`, icon: <Send size={18} />, onClick: () => setSheet("bill") };
+    primaryAction = { label: `${monthLabel(month)} 납부 안내 보내기 (${billable.length}명)`, icon: <Send size={18} />, onClick: () => setSheet("bill") };
   } else if (unsent.length > 0) {
     primaryAction = { label: `안 보낸 청구 ${unsent.length}건 보내기`, icon: <Send size={18} />, onClick: () => setPending({ kind: "send", ids: unsent.map((i) => i.id) }) };
   } else if (remindable.length > 0) {
@@ -380,7 +480,7 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
   const changeMonth = (diff: number) => {
     const next = shiftMonth(month, diff);
     setMonth(next);
-    setDueDate(`${next}-10`);
+    setDueDate(defaultDueDate(next));
     setTab(null);
     setResult(null);
   };
@@ -474,20 +574,7 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
       ) : null}
 
       {notBilled.length > 0 && hasBank ? (
-        <Section title={`아직 청구하지 않은 원생 ${notBilled.length}명`}>
-          <Card padding="sm">
-            <p className="text-sm leading-6 text-text-secondary">
-              {notBilled.slice(0, 8).map((student) => student.name).join(", ")}
-              {notBilled.length > 8 ? ` 외 ${notBilled.length - 8}명` : ""}
-            </p>
-            {notBilled.some((student) => student.fee == null) ? (
-              <p className="mt-2 text-xs text-warning">수강료가 없는 원생은 빠져요. 원생 화면에서 수강료를 넣어 주세요.</p>
-            ) : null}
-            {notBilled.some((student) => student.startsLater) ? (
-              <p className="mt-1 text-xs text-text-tertiary">수업 시작일이 다음 달 이후인 원생은 이번 달에 청구하지 않아요.</p>
-            ) : null}
-          </Card>
-        </Section>
+        <NotBilledSection month={month} billable={billable} later={startsLater} noFee={noFee} busy={busy} onBill={() => setSheet("bill")} />
       ) : null}
 
       {invoices.length > 0 ? (

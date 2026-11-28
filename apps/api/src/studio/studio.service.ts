@@ -18,7 +18,7 @@ import { MessagingService, DispatchItem } from '../messaging/messaging.service';
 import { ALIMTALK_TEMPLATES, invoiceMessage, noticeMessage, TemplateMessage } from '../messaging/message-templates';
 import { classChangeTemplate } from './class-change';
 import { friendlySendError, normalizePhone } from '../messaging/messaging.types';
-import { draftInvoices } from './billing-calc';
+import { draftInvoices, nextMonthStartKst } from './billing-calc';
 import { depositorMatches } from './depositor-match';
 import { isDueForAutoReminder } from './auto-remind';
 import {
@@ -337,14 +337,14 @@ export class StudioService {
     ]);
 
     const billed = new Set(invoices.map((invoice) => invoice.studentId));
-    const monthEnd = new Date(`${month}-01T00:00:00+09:00`);
-    monthEnd.setUTCMonth(monthEnd.getUTCMonth() + 1);
+    const monthEnd = nextMonthStartKst(month);
     const notBilled = activeStudents
       .filter((student) => !billed.has(student.id))
       .map((student) => ({
         id: student.id,
         name: student.name,
         fee: student.monthlyFee ?? student.class?.monthlyFee ?? null,
+        startDate: student.startDate,
         // 수업 시작일이 다음 달 이후면 이번 달은 청구하지 않는다
         startsLater: Boolean(student.startDate && student.startDate >= monthEnd),
       }));

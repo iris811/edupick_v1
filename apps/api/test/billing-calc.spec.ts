@@ -1,5 +1,5 @@
 import { DiscountType } from '@prisma/client';
-import { daysInMonth, draftInvoices, prorate, siblingDiscountAmount } from '../src/studio/billing-calc';
+import { daysInMonth, draftInvoices, nextMonthStartKst, prorate, siblingDiscountAmount } from '../src/studio/billing-calc';
 import { depositorMatches } from '../src/studio/depositor-match';
 
 const kst = (iso: string) => new Date(`${iso}T00:00:00+09:00`);
@@ -110,5 +110,14 @@ describe('입금자명 확인', () => {
   it('전혀 다른 이름이면 false', () => {
     expect(depositorMatches('박민수', ['김하린', '김지은'])).toBe(false);
     expect(depositorMatches('(주)테스트', ['김하린', null])).toBe(false);
+  });
+});
+
+describe('nextMonthStartKst', () => {
+  it('다음 달 1일 0시(한국 시간), 연말 넘김', () => {
+    expect(nextMonthStartKst('2026-11').toISOString()).toBe('2026-11-30T15:00:00.000Z');
+    expect(nextMonthStartKst('2026-12').toISOString()).toBe('2026-12-31T15:00:00.000Z');
+    // 12월 1일 시작 원생은 11월 기준 ‘다음 달부터’다
+    expect(new Date('2026-12-01T00:00:00+09:00') >= nextMonthStartKst('2026-11')).toBe(true);
   });
 });

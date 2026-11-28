@@ -126,7 +126,8 @@ export interface InvoiceBoard {
     outstandingAmount: number;
   };
   invoices: Invoice[];
-  notBilled: Array<{ id: string; name: string; fee: number | null; startsLater: boolean }>;
+  /** 이번 달 청구서가 없는 재원생. startsLater면 다음 달부터 수업이라 이번 달은 청구하지 않는다 */
+  notBilled: Array<{ id: string; name: string; fee: number | null; startDate: string | null; startsLater: boolean }>;
 }
 
 export interface SendResult {

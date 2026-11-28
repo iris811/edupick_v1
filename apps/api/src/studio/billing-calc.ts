@@ -131,3 +131,10 @@ export function draftInvoices(
 
   return { drafts, skippedNoFee, notStarted };
 }
+
+/** 'YYYY-MM'의 다음 달 1일 0시(한국 시간). UTC 날짜로 달을 더하면 하루가 밀리므로 문자열로 계산한다 */
+export function nextMonthStartKst(month: string) {
+  const [year, m] = month.split('-').map(Number);
+  const next = m === 12 ? `${year + 1}-01` : `${year}-${String(m + 1).padStart(2, '0')}`;
+  return new Date(`${next}-01T00:00:00+09:00`);
+}

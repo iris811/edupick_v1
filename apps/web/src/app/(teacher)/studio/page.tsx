@@ -113,7 +113,9 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
 
   const summary = board.data?.summary;
   // 수강료가 있어 바로 청구할 수 있는 원생만 센다
-  const notBilled = board.data?.notBilled.filter((student) => student.fee != null).length ?? 0;
+  // 지금 보내야 하는 원생만(다음 달부터 시작하는 원생은 할 일이 아니다)
+  const notBilled = board.data?.notBilled.filter((student) => student.fee != null && !student.startsLater).length ?? 0;
+  const noFee = board.data?.notBilled.filter((student) => student.fee == null && !student.startsLater).length ?? 0;
   const steps: SetupStep[] = [
     {
       title: "학원 등록",
@@ -221,11 +223,20 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
               ) : null}
               {notBilled > 0 ? (
                 <TodoRow
-                  href="/studio/billing"
+                  href="/studio/billing?bill=1"
                   tone="info"
                   icon={<ReceiptText size={20} />}
-                  title={`청구 안 한 원생 ${notBilled}명`}
-                  description="새로 등록한 원생에게도 이달 안내를 보내세요."
+                  title={`${monthLabel(month)} 납부 안내 안 보낸 원생 ${notBilled}명`}
+                  description="금액을 확인하고 학부모에게 카카오톡으로 보내요."
+                />
+              ) : null}
+              {noFee > 0 ? (
+                <TodoRow
+                  href="/studio/roster"
+                  tone="warning"
+                  icon={<ReceiptText size={20} />}
+                  title={`수강료가 없는 원생 ${noFee}명`}
+                  description="수강료를 넣어야 청구할 수 있어요."
                 />
               ) : null}
               {summary.unpaidCount > 0 ? (
@@ -237,7 +248,7 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
                   description={academy.autoRemindEnabled ? "자동 독촉이 켜져 있어요. 직접 보낼 수도 있어요." : "한 번에 독촉을 보내거나 자동 독촉을 켤 수 있어요."}
                 />
               ) : null}
-              {summary.reportedCount === 0 && notBilled === 0 && summary.unpaidCount === 0 && summary.failedCount === 0 && acceptedCount === 0 && seatsToOffer.length === 0 && newApplications === 0 && (board.data?.extras.failedCount ?? 0) + (board.data?.extras.reportedCount ?? 0) === 0 ? (
+              {summary.reportedCount === 0 && notBilled === 0 && noFee === 0 && summary.unpaidCount === 0 && summary.failedCount === 0 && acceptedCount === 0 && seatsToOffer.length === 0 && newApplications === 0 && (board.data?.extras.failedCount ?? 0) + (board.data?.extras.reportedCount ?? 0) === 0 ? (
                 <p className="rounded-2xl bg-surface px-4 py-6 text-center text-sm text-text-secondary shadow-card">
                   밀린 일이 없어요. 이번 달 수강료를 모두 받았어요.
                 </p>

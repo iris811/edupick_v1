@@ -74,9 +74,9 @@ test.describe("강사 핵심 흐름", () => {
       // 5. 수납: 이달 청구서 보내기
       await page.getByRole("link", { name: "수납", exact: true }).click();
       await expect(page).toHaveURL(/\/studio\/billing$/);
-      await page.getByRole("button", { name: /청구서 보내기 \(2명\)/ }).click();
+      await page.getByRole("button", { name: /납부 안내 보내기 \(2명\)/ }).click();
       await page.getByRole("dialog").getByRole("button", { name: "2명에게 보내기" }).click();
-      await expect(page.getByText("2명에게 청구 안내를 보냈어요")).toBeVisible();
+      await expect(page.getByText("2명에게 납부 안내를 보냈어요")).toBeVisible();
 
       // 6. 학부모 결제 안내 링크 가져오기(더보기 시트)
       await page.getByRole("button", { name: "김하린 더보기" }).click();

@@ -54,7 +54,7 @@ test("청구 금액 조정과 발송 실패 다시 보내기", async ({ page, re
     // 미리보기: 형제 할인이 보이고, 한 명은 이번 달만 금액을 바꾼다
     await page.getByRole("link", { name: "수납", exact: true }).click();
     await expect(page.getByText("둘째부터 20,000원")).toBeVisible();
-    await page.getByRole("button", { name: /청구서 보내기 \(3명\)/ }).click();
+    await page.getByRole("button", { name: /납부 안내 보내기 \(3명\)/ }).click();
     const sheet = page.getByRole("dialog");
     await expect(sheet.getByText(/형제 할인 -20,000원/)).toBeVisible();
     await sheet.getByRole("button", { name: "김하린 금액 바꾸기" }).click();
@@ -64,7 +64,7 @@ test("청구 금액 조정과 발송 실패 다시 보내기", async ({ page, re
     await sheet.getByRole("button", { name: "3명에게 보내기" }).click();
 
     // 한 명은 보내지 못함 → 목록에 ‘발송 실패’
-    await expect(page.getByText(/2명에게 청구 안내를 보냈어요 · 1건은 보내지 못했어요/)).toBeVisible();
+    await expect(page.getByText(/2명에게 납부 안내를 보냈어요 · 1건은 보내지 못했어요/)).toBeVisible();
     await expect(page.getByText("발송 실패", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /보내지 못한 1건 다시 보내기/ })).toBeVisible();
     await expect(page.getByText("150,000원")).toBeVisible();
@@ -81,7 +81,7 @@ test("청구 금액 조정과 발송 실패 다시 보내기", async ({ page, re
     await failedSheet.getByRole("button", { name: "저장" }).click();
     await expect(failedSheet.getByText(/번호오류 학부모 번호를 010-0000-0502\(으\)로 고쳤어요/)).toBeVisible();
     await failedSheet.getByRole("button", { name: "1건 다시 보내기" }).click();
-    await expect(page.getByText(/1명에게 청구 안내를 보냈어요/)).toBeVisible();
+    await expect(page.getByText(/1명에게 납부 안내를 보냈어요/)).toBeVisible();
     await expect(page.getByText("발송 실패", { exact: true })).toHaveCount(0);
 
     // 학부모가 원생·학부모 이름과 다른 입금자명으로 알리면 ‘이름 다름’ → 입금 확인 전에 한 번 더 묻는다
