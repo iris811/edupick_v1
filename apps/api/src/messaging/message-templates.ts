@@ -16,6 +16,7 @@ export type TemplateCode =
   | 'CLASS_CHANGE'
   | 'ABSENCE'
   | 'SEAT_OFFER'
+  | 'SEAT_OFFER_TURN'
   | 'ENROLL_CONFIRM';
 
 export interface AlimtalkTemplate {
@@ -83,6 +84,20 @@ export const ALIMTALK_TEMPLATES: Record<TemplateCode, AlimtalkTemplate> = {
       '',
       '- 응답 마감: #{마감}',
       '- 먼저 신청하신 분께 자리를 드려요.',
+      '',
+      '등록을 원하시면 아래 버튼에서 알려 주세요.',
+    ].join('\n'),
+    button: { name: '등록 여부 알리기', urlPath: '/w/#{토큰}' },
+  },
+  SEAT_OFFER_TURN: {
+    name: '에듀픽_빈자리순번안내',
+    body: [
+      '[#{학원명}] 빈자리 안내',
+      '',
+      '#{원생명} 학생이 대기 중인 #{타임}에 자리가 생겨, 대기 순번에 따라 먼저 안내드려요.',
+      '',
+      '- 응답 마감: #{마감}',
+      '- 마감까지 알려 주지 않으시면 다음 순번으로 넘어가요.',
       '',
       '등록을 원하시면 아래 버튼에서 알려 주세요.',
     ].join('\n'),
@@ -223,10 +238,19 @@ export function absenceMessage(input: AbsenceTemplateInput) {
   return build('ABSENCE', { 학원명: input.academyName, 원생명: input.studentName, 날짜: `${m}월 ${d}일` });
 }
 
-/** 빈자리 안내(대기자에게). 먼저 수락한 분께 배정한다는 점을 분명히 쓴다 */
-export function seatOfferMessage(input: { academyName: string; childName: string; slot: string; deadline: string; url: string }) {
+/**
+ * 빈자리 안내(대기자에게). 동시 안내는 ‘먼저 신청하신 분께’, 순번대로는 ‘마감까지 답이 없으면 다음 순번’을 분명히 쓴다
+ */
+export function seatOfferMessage(input: {
+  academyName: string;
+  childName: string;
+  slot: string;
+  deadline: string;
+  url: string;
+  sequential?: boolean;
+}) {
   return build(
-    'SEAT_OFFER',
+    input.sequential ? 'SEAT_OFFER_TURN' : 'SEAT_OFFER',
     { 학원명: input.academyName, 원생명: input.childName, 타임: input.slot, 마감: input.deadline, 토큰: tokenOf(input.url) },
     input.url,
   );

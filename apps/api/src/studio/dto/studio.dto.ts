@@ -274,8 +274,10 @@ export class CreateSeatOfferDto {
   @IsOptional() @IsArray() @ArrayMaxSize(100) @IsUUID('all', { each: true }) entryIds?: string[];
   @ApiPropertyOptional({ description: '안내할 자리 수. 비우면 남은 자리 전부' })
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) seats?: number;
-  @ApiProperty({ enum: [2, 6, 24], description: '응답 마감까지 시간' })
-  @Type(() => Number) @IsIn([2, 6, 24]) expiresInHours!: number;
+  @ApiProperty({ enum: [1, 2, 6, 24], description: '동시: 응답 마감까지 시간, 순번대로: 한 사람당 응답 시간' })
+  @Type(() => Number) @IsIn([1, 2, 6, 24]) expiresInHours!: number;
+  @ApiPropertyOptional({ enum: ['SIMULTANEOUS', 'SEQUENTIAL'], description: '동시에(선착순) / 순번대로 한 명씩' })
+  @IsOptional() @IsIn(['SIMULTANEOUS', 'SEQUENTIAL']) mode?: 'SIMULTANEOUS' | 'SEQUENTIAL';
 }
 
 export class SeatOfferResponseDto {
@@ -322,4 +324,8 @@ export class CreateClassChangeDto {
 /** 발송 실패 화면에서 학부모 번호 바로 고치기(같은 번호를 쓰던 형제도 함께) */
 export class FixParentPhoneDto {
   @ApiProperty({ example: '010-1234-5678' }) @IsString() @MaxLength(20) parentPhone!: string;
+}
+
+export class MoveWaitlistDto {
+  @ApiProperty({ enum: ['up', 'down'] }) @IsIn(['up', 'down']) direction!: 'up' | 'down';
 }

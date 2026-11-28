@@ -45,6 +45,8 @@ export default defineConfig({
             JWT_REFRESH_SECRET: process.env.JWT_REFRESH_SECRET ?? "e2e-jwt-refresh-secret",
             MESSAGING_PROVIDER: "mock",
             WEB_BASE_URL: WEB_URL,
+            // 화면 테스트는 시간대와 상관없이 돌아야 해서 순번대로 안내의 밤 시간 규칙을 끈다
+            WAITLIST_QUIET_HOURS: "off",
           },
         },
         {

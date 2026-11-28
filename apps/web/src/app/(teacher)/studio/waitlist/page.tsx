@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BellRing, ChevronRight, ClipboardList, Plus, UserPlus, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, BellRing, Check, ChevronRight, ClipboardList, Copy, Plus, UserPlus, Users } from "lucide-react";
 import { StudioPageShell } from "@/components/teacher/StudioPageShell";
 import { FixPhoneField } from "@/components/teacher/FixPhoneField";
 import { KakaoPreview } from "@/components/teacher/KakaoPreview";
+import { SlotTimetable } from "@/components/teacher/SlotTimetable";
 import { StatusBadge } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { ConfirmSheet, Notice, SegmentedTabs, Sheet } from "@/components/ui/Feedback";
@@ -16,6 +17,8 @@ import {
   type AcceptedWaitlistEntry,
   deadlineLabel,
   formatPhone,
+  type SeatOfferMode,
+  type SeatOfferProgressState,
   type SeatSlot,
   type StudioAcademy,
   todayKst,
@@ -34,8 +37,48 @@ function lastOfferText(entry: WaitlistEntry) {
   if (last.response === "ACCEPT") return { tone: "success" as const, text: "수락" };
   if (last.response === "DECLINE") return { tone: "neutral" as const, text: "지난 안내 거절" };
   if (last.response === "LATE") return { tone: "neutral" as const, text: "마감 뒤 신청" };
-  if (last.offer.status === "OPEN") return { tone: "info" as const, text: "응답 기다리는 중" };
+  if (last.offer.status === "OPEN") {
+    if (last.offer.mode === "SEQUENTIAL") {
+      if (!last.sentAt) return { tone: "neutral" as const, text: "차례 기다림" };
+      if (last.expiresAt && new Date(last.expiresAt) <= new Date()) return { tone: "neutral" as const, text: "응답 없음 · 다음 순번으로" };
+      return { tone: "info" as const, text: `지금 차례 · ${last.expiresAt ? deadlineLabel(last.expiresAt) : ""}까지` };
+    }
+    return { tone: "info" as const, text: "응답 기다리는 중" };
+  }
   return { tone: "neutral" as const, text: "지난 안내 무응답" };
+}
+
+const PROGRESS_LABEL: Record<SeatOfferProgressState, string> = {
+  ACCEPT: "수락",
+  DECLINE: "거절",
+  LATE: "마감 뒤 신청",
+  FAILED: "안내 실패",
+  QUEUED: "차례 기다림",
+  NO_RESPONSE: "응답 없음",
+  WAITING_REPLY: "응답 기다리는 중",
+};
+
+/** 지금 차례인 사람에게 보낸 링크 복사(카카오톡 대화방 등에 직접 붙여 넣기) */
+function CopyLinkButton({ token, name }: { token: string; name: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      aria-label={`${name} 안내 링크 복사`}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(`${window.location.origin}/w/${token}`);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        } catch {
+          // 복사가 막힌 브라우저는 그대로 둔다
+        }
+      }}
+      className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-primary hover:bg-primary-soft"
+    >
+      {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? "복사했어요" : "링크 복사"}
+    </button>
+  );
 }
 
 /** 수락한 대기자를 원생으로 등록 */
@@ -134,23 +177,57 @@ function AddEntryForm({ academyId, classId, onDone }: { academyId: string; class
   );
 }
 
+const HOUR_OPTIONS: Record<SeatOfferMode, Array<{ value: string; label: string }>> = {
+  SIMULTANEOUS: [
+    { value: "2", label: "2시간" },
+    { value: "6", label: "6시간" },
+    { value: "24", label: "하루" },
+  ],
+  SEQUENTIAL: [
+    { value: "1", label: "1시간" },
+    { value: "2", label: "2시간" },
+    { value: "6", label: "6시간" },
+  ],
+};
+
 function OfferForm({ academy, slot, waiting, onDone }: { academy: StudioAcademy; slot: SeatSlot; waiting: WaitlistEntry[]; onDone: (r: Result) => void }) {
   const queryClient = useQueryClient();
+  // 기본값은 이 학원이 마지막으로 쓴 방식·시간
+  const [mode, setMode] = useState<SeatOfferMode>(academy.seatOfferMode ?? "SIMULTANEOUS");
+  const fitHours = (m: SeatOfferMode, value: string) => (HOUR_OPTIONS[m].some((option) => option.value === value) ? value : m === "SEQUENTIAL" ? "2" : "6");
+  const [hours, setHours] = useState(fitHours(academy.seatOfferMode ?? "SIMULTANEOUS", String(academy.seatOfferHours ?? 6)));
   const [seats, setSeats] = useState(String(slot.openSeats));
-  const [hours, setHours] = useState<"2" | "6" | "24">("6");
   const [limit, setLimit] = useState("ALL");
   const targets = limit === "ALL" ? waiting : waiting.slice(0, Number(limit));
+  const sequential = mode === "SEQUENTIAL";
   const offer = useMutation({
     mutationFn: () =>
-      api.post<{ sent: number; failed: Array<{ name: string; reason: string }>; expiresAt: string }>(`/studio/classes/${slot.classId}/seat-offers`, {
+      api.post<{
+        mode: SeatOfferMode;
+        sent: number;
+        failed: Array<{ name: string; reason: string }>;
+        expiresAt: string | null;
+        current?: string | null;
+        queued?: number;
+        scheduledAt?: string | null;
+      }>(`/studio/classes/${slot.classId}/seat-offers`, {
         seats: Number(seats),
+        mode,
         expiresInHours: Number(hours),
         entryIds: limit === "ALL" ? undefined : targets.map((entry) => entry.id),
       }),
     onSuccess: (data) => {
       void queryClient.invalidateQueries({ queryKey: ["studio-slots", academy.id] });
       void queryClient.invalidateQueries({ queryKey: ["studio-waitlist", slot.classId] });
-      const parts = [`대기자 ${data.sent}명에게 빈자리를 알렸어요 · ${deadlineLabel(data.expiresAt)} 마감`];
+      void queryClient.invalidateQueries({ queryKey: ["studio-academies"] });
+      const parts =
+        data.mode === "SEQUENTIAL"
+          ? data.current
+            ? [`1번 ${data.current} 학부모에게 먼저 알렸어요 · ${data.expiresAt ? deadlineLabel(data.expiresAt) : ""}까지 답이 없으면 다음 순번으로 넘어가요`]
+            : data.scheduledAt
+              ? [`밤 시간이라 ${deadlineLabel(data.scheduledAt)}에 1번부터 보낼게요`]
+              : ["안내할 대기자에게 보내지 못했어요"]
+          : [`대기자 ${data.sent}명에게 빈자리를 알렸어요 · ${data.expiresAt ? deadlineLabel(data.expiresAt) : ""} 마감`];
       if (data.failed.length) parts.push(`보내지 못함: ${data.failed.map((item) => `${item.name}(${item.reason})`).join(", ")}`);
       onDone({ tone: data.failed.length ? "warning" : "success", text: parts.join(" · ") });
     },
@@ -159,6 +236,25 @@ function OfferForm({ academy, slot, waiting, onDone }: { academy: StudioAcademy;
   const limitOptions = ["ALL", ...[1, 2, 3, 5, 10].filter((n) => n < waiting.length).map(String)];
   return (
     <div className="space-y-4">
+      <Field label="안내 방식">
+        <SegmentedTabs<SeatOfferMode>
+          ariaLabel="안내 방식"
+          value={mode}
+          onChange={(value) => {
+            setMode(value);
+            setHours(fitHours(value, hours));
+          }}
+          items={[
+            { value: "SIMULTANEOUS", label: "동시에 · 선착순" },
+            { value: "SEQUENTIAL", label: "순번대로 한 명씩" },
+          ]}
+        />
+      </Field>
+      <p className="-mt-2 text-sm leading-6 text-text-secondary">
+        {sequential
+          ? "1번에게 먼저 보내고, 거절하거나 응답 시간이 지나면 다음 순번에게 자동으로 보내요. 밤 10시~아침 8시에는 쉬고 아침에 이어서 보내요."
+          : "대기자 모두에게 한 번에 보내고, 먼저 ‘등록할게요’를 누른 분께 자리를 드려요."}
+      </p>
       {slot.openSeats > 1 ? (
         <Field label="안내할 자리">
           <SegmentedTabs<string>
@@ -179,21 +275,18 @@ function OfferForm({ academy, slot, waiting, onDone }: { academy: StudioAcademy;
           />
         </Field>
       ) : null}
-      <Field label="응답 마감">
-        <SegmentedTabs<"2" | "6" | "24">
-          ariaLabel="응답 마감"
-          value={hours}
-          onChange={setHours}
-          items={[
-            { value: "2", label: "2시간" },
-            { value: "6", label: "6시간" },
-            { value: "24", label: "하루" },
-          ]}
-        />
+      <Field label={sequential ? "한 사람당 응답 시간" : "응답 마감"}>
+        <SegmentedTabs<string> ariaLabel={sequential ? "한 사람당 응답 시간" : "응답 마감"} value={hours} onChange={setHours} items={HOUR_OPTIONS[mode]} />
       </Field>
+      {sequential && targets.length > 0 ? (
+        <p className="text-sm text-text-secondary">
+          보내는 순서: {targets.slice(0, 5).map((entry, index) => `${index + 1}번 ${entry.childName}`).join(" → ")}
+          {targets.length > 5 ? ` → … ${targets.length}번` : ""}
+        </p>
+      ) : null}
       {targets[0] ? (
         <KakaoPreview
-          code="SEAT_OFFER"
+          code={sequential ? "SEAT_OFFER_TURN" : "SEAT_OFFER"}
           values={{
             학원명: academy.name,
             원생명: targets[0].childName,
@@ -204,11 +297,13 @@ function OfferForm({ academy, slot, waiting, onDone }: { academy: StudioAcademy;
         />
       ) : null}
       <p className="text-sm text-text-secondary">
-        먼저 ‘등록할게요’를 누른 {seats === "1" ? "한 분" : `${seats}분`}께 자리가 가요. 거절하거나 늦은 분은 순번이 그대로예요.
+        {sequential
+          ? `자리가 ${seats === "1" ? "1자리" : `${seats}자리`} 찰 때까지 순서대로 안내해요. 거절하거나 응답이 없던 분도 대기 순번은 그대로예요.`
+          : `먼저 ‘등록할게요’를 누른 ${seats === "1" ? "한 분" : `${seats}분`}께 자리가 가요. 거절하거나 늦은 분은 순번이 그대로예요.`}
       </p>
       {offer.error ? <Notice tone="danger">{errorText(offer.error, "보내지 못했어요.")}</Notice> : null}
       <Button size="lg" className="w-full" disabled={offer.isPending || targets.length === 0} onClick={() => offer.mutate()}>
-        {offer.isPending ? "보내는 중…" : `대기자 ${targets.length}명에게 알리기`}
+        {offer.isPending ? "보내는 중…" : sequential ? `1번 ${targets[0]?.childName ?? ""}부터 순서대로 알리기` : `대기자 ${targets.length}명에게 알리기`}
       </Button>
     </div>
   );
@@ -239,6 +334,10 @@ function SlotSheet({ academy, slot, onClose, onResult }: { academy: StudioAcadem
     mutationFn: (offerId: string) => api.post(`/studio/seat-offers/${offerId}/close`, {}),
     onSuccess: invalidate,
   });
+  const move = useMutation({
+    mutationFn: ({ id, direction }: { id: string; direction: "up" | "down" }) => api.post(`/studio/waitlist/${id}/move`, { direction }),
+    onSuccess: invalidate,
+  });
 
   const waiting = (entries.data ?? []).filter((entry) => entry.status === "WAITING");
   const accepted = (entries.data ?? []).filter((entry) => entry.status === "ACCEPTED");
@@ -267,7 +366,26 @@ function SlotSheet({ academy, slot, onClose, onResult }: { academy: StudioAcadem
           <div className="space-y-4">
             {slot.offer ? (
               <Notice tone="info">
-                <b>빈자리 {slot.offer.seats}자리 안내 중</b> · {slot.offer.recipients}명에게 보냄 · {deadlineLabel(slot.offer.expiresAt)} 마감
+                {slot.offer.mode === "SEQUENTIAL" ? (
+                  <>
+                    <b>빈자리 {slot.offer.seats}자리 순번대로 안내 중</b>
+                    {slot.offer.current
+                      ? ` · 지금 ${slot.offer.current.childName} 차례${slot.offer.current.expiresAt ? ` (${deadlineLabel(slot.offer.current.expiresAt)}까지)` : ""}`
+                      : " · 밤 시간이라 아침 8시에 다음 순번으로 보내요"}
+                    <ol className="mt-2 space-y-0.5 text-xs">
+                      {slot.offer.progress.map((item, index) => (
+                        <li key={`${item.childName}-${index}`} className={cn(item.state === "WAITING_REPLY" && "font-semibold text-text-primary")}>
+                          {index + 1}번 {item.childName} · {PROGRESS_LABEL[item.state]}
+                        </li>
+                      ))}
+                    </ol>
+                  </>
+                ) : (
+                  <>
+                    <b>빈자리 {slot.offer.seats}자리 안내 중</b> · {slot.offer.recipients}명에게 보냄
+                    {slot.offer.expiresAt ? ` · ${deadlineLabel(slot.offer.expiresAt)} 마감` : ""}
+                  </>
+                )}
                 {slot.offer.remaining < slot.offer.seats ? ` · ${slot.offer.seats - slot.offer.remaining}명 수락` : ""}
                 <Button variant="secondary" size="sm" className="mt-2 w-full" disabled={close.isPending} onClick={() => close.mutate(slot.offer!.id)}>
                   안내 마감하기
@@ -294,8 +412,13 @@ function SlotSheet({ academy, slot, onClose, onResult }: { academy: StudioAcadem
               <p className="rounded-xl bg-surface-muted px-4 py-5 text-center text-sm text-text-secondary">대기자가 없어요.</p>
             ) : (
               <ol className="divide-y divide-line rounded-xl border border-line">
-                {waiting.map((entry) => {
+                {waiting.map((entry, index) => {
                   const last = lastOfferText(entry);
+                  const myTurn =
+                    entry.lastOffer?.offer.status === "OPEN" &&
+                    entry.lastOffer.sentAt &&
+                    !entry.lastOffer.response &&
+                    (!entry.lastOffer.expiresAt || new Date(entry.lastOffer.expiresAt) > new Date());
                   return (
                     <li key={entry.id} className="flex items-center gap-3 px-3 py-3">
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-bold text-primary">{entry.position}</span>
@@ -323,6 +446,27 @@ function SlotSheet({ academy, slot, onClose, onResult }: { academy: StudioAcadem
                             {entry.note ? ` · ${entry.note}` : ""}
                           </span>
                         )}
+                        {myTurn && entry.lastOffer ? <CopyLinkButton token={entry.lastOffer.token} name={entry.childName} /> : null}
+                      </span>
+                      <span className="flex shrink-0 flex-col">
+                        <button
+                          type="button"
+                          aria-label={`${entry.childName} 순서 위로`}
+                          disabled={index === 0 || move.isPending}
+                          onClick={() => move.mutate({ id: entry.id, direction: "up" })}
+                          className="flex h-8 w-9 items-center justify-center rounded-lg text-text-secondary hover:bg-surface-muted disabled:opacity-30"
+                        >
+                          <ArrowUp size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`${entry.childName} 순서 아래로`}
+                          disabled={index === waiting.length - 1 || move.isPending}
+                          onClick={() => move.mutate({ id: entry.id, direction: "down" })}
+                          className="flex h-8 w-9 items-center justify-center rounded-lg text-text-secondary hover:bg-surface-muted disabled:opacity-30"
+                        >
+                          <ArrowDown size={16} />
+                        </button>
                       </span>
                       <Button variant="ghost" size="sm" aria-label={`${entry.childName} 대기에서 빼기`} onClick={() => setRemoving(entry)}>
                         빼기
@@ -352,8 +496,30 @@ function SlotSheet({ academy, slot, onClose, onResult }: { academy: StudioAcadem
   );
 }
 
+type View = "LIST" | "TABLE";
+
 function WaitlistBoard({ academy }: { academy: StudioAcademy }) {
   const [selected, setSelected] = useState<string | null>(null);
+  const [view, setView] = useState<View>("TABLE");
+  // 원생 화면에서 ‘빈자리 알리기’로 들어오면 그 타임을 바로 연다
+  useEffect(() => {
+    const classId = new URLSearchParams(window.location.search).get("class");
+    if (classId) setSelected(classId);
+    try {
+      const saved = window.localStorage.getItem("waitlist-view");
+      if (saved === "LIST" || saved === "TABLE") setView(saved);
+    } catch {
+      // 저장소를 못 쓰면 기본값
+    }
+  }, []);
+  const changeView = (next: View) => {
+    setView(next);
+    try {
+      window.localStorage.setItem("waitlist-view", next);
+    } catch {
+      // 무시
+    }
+  };
   const [enrolling, setEnrolling] = useState<AcceptedWaitlistEntry | null>(null);
   const [result, setResult] = useState<Result>(null);
   const slots = useQuery({
@@ -412,6 +578,17 @@ function WaitlistBoard({ academy }: { academy: StudioAcademy }) {
       ) : null}
 
       <Section title="타임별 정원과 대기">
+        <SegmentedTabs<View>
+          ariaLabel="보기 방식"
+          value={view}
+          onChange={changeView}
+          items={[
+            { value: "TABLE", label: "타임표" },
+            { value: "LIST", label: "목록" },
+          ]}
+        />
+        <div className="mt-3">
+        {view === "TABLE" ? <SlotTimetable slots={list} onSelect={setSelected} /> : (
         <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-surface shadow-card">
           {list.map((item) => {
             const full = item.activeCount + item.acceptedPending >= item.capacity;
@@ -425,7 +602,11 @@ function WaitlistBoard({ academy }: { academy: StudioAcademy }) {
                         {item.activeCount}/{item.capacity}명
                       </span>
                       {item.offer ? (
-                        <StatusBadge tone="info">안내 중 · {deadlineLabel(item.offer.expiresAt)} 마감</StatusBadge>
+                        <StatusBadge tone="info">
+                          {item.offer.mode === "SEQUENTIAL"
+                            ? `순번 안내 중${item.offer.current ? ` · ${item.offer.current.childName} 차례` : ""}`
+                            : `안내 중${item.offer.expiresAt ? ` · ${deadlineLabel(item.offer.expiresAt)} 마감` : ""}`}
+                        </StatusBadge>
                       ) : item.openSeats > 0 ? (
                         <StatusBadge tone="success">빈자리 {item.openSeats}</StatusBadge>
                       ) : null}
@@ -439,6 +620,8 @@ function WaitlistBoard({ academy }: { academy: StudioAcademy }) {
             );
           })}
         </ul>
+        )}
+        </div>
         <p className="mt-2 flex items-center gap-1.5 px-1 text-xs text-text-tertiary">
           <Users size={14} /> 정원은 반 관리에서 바꿀 수 있어요. 원생이 휴원·퇴원하면 빈자리로 보여요.
         </p>
@@ -462,7 +645,7 @@ function WaitlistBoard({ academy }: { academy: StudioAcademy }) {
 
 export default function StudioWaitlistPage() {
   return (
-    <StudioPageShell title="타임·대기자" description="빈자리가 생기면 대기자에게 한 번에 알리고, 먼저 수락한 분께 드려요." backHref="/studio">
+    <StudioPageShell title="타임·대기자" description="빈자리가 생기면 대기자에게 한 번에(선착순) 또는 순번대로 한 명씩 알려요." backHref="/studio">
       {(academy) => <WaitlistBoard key={academy.id} academy={academy} />}
     </StudioPageShell>
   );

@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule';
 import {
   MessageKind,
   RosterStudentStatus,
+  SeatOfferMode,
   SeatOfferResponse,
   SeatOfferStatus,
   WaitlistStatus,
@@ -12,14 +13,20 @@ import { PrismaService } from '../prisma/prisma.service';
 import { MessagingService } from '../messaging/messaging.service';
 import { enrollConfirmMessage, seatOfferMessage } from '../messaging/message-templates';
 import { friendlySendError, normalizePhone } from '../messaging/messaging.types';
-import { AddWaitlistDto, CreateSeatOfferDto, EnrollWaitlistDto, UpdateWaitlistDto } from './dto/studio.dto';
+import { AddWaitlistDto, CreateSeatOfferDto, EnrollWaitlistDto, MoveWaitlistDto, UpdateWaitlistDto } from './dto/studio.dto';
+import { addActiveHours, isQuietHour, nextActiveTime } from './seat-queue';
 import { deadlineLabel, openSeats, slotLabel } from './seats';
 
 const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 const scheduleSelect = { select: { dayOfWeek: true, startTime: true }, orderBy: { startTime: 'asc' } } as const;
+/** 순번대로 안내는 아무리 길어도 이 기간 뒤에는 닫는다 */
+const SEQUENTIAL_MAX_DAYS = 7;
 
 /**
- * 대기자 관리: 타임(반)별 정원·대기 순번, 빈자리 동시 안내와 선착순 수락, 원생 등록.
+ * 대기자 관리: 타임(반)별 정원·대기 순번, 빈자리 안내, 원생 등록.
+ * - 동시 안내: 대기자 모두에게 한 번에 보내고 먼저 수락한 분부터 배정한다.
+ * - 순번대로: 앞 순번 한 명에게 보내고, 거절하거나 응답 시간이 지나면 다음 순번에게 자동으로 넘긴다(밤 10시~아침 8시는 쉼).
  * 수락은 SeatOffer.remaining을 조건부로 줄여서(남은 자리가 있을 때만) 동시에 눌러도 정원을 넘지 않는다.
  */
 @Injectable()
@@ -61,11 +68,23 @@ export class WaitlistService {
   /** 타임별 정원·재원생·대기·빈자리·안내 상태 */
   async slots(userId: string, academyId: string) {
     await this.assertAcademy(userId, academyId);
+    // 화면을 열 때도 순번대로 안내를 최신으로(크론 5분을 기다리지 않게)
+    const sequential = await this.prisma.seatOffer.findMany({
+      where: { academyId, status: SeatOfferStatus.OPEN, mode: SeatOfferMode.SEQUENTIAL },
+      select: { id: true },
+    });
+    for (const offer of sequential) await this.advanceSequential(offer.id);
     await this.expireOffers();
     const [classes, active, waiting, accepted, offers] = await Promise.all([
       this.prisma.class.findMany({
         where: { academyId, status: { not: 'CLOSED' } },
-        select: { id: true, name: true, maxStudents: true, monthlyFee: true, schedules: scheduleSelect },
+        select: {
+          id: true,
+          name: true,
+          maxStudents: true,
+          monthlyFee: true,
+          schedules: { select: { dayOfWeek: true, startTime: true, endTime: true }, orderBy: { startTime: 'asc' } },
+        },
         orderBy: { createdAt: 'asc' },
       }),
       this.prisma.rosterStudent.groupBy({ by: ['classId'], where: { academyId, status: RosterStudentStatus.ACTIVE, classId: { not: null } }, _count: { _all: true } }),
@@ -73,7 +92,19 @@ export class WaitlistService {
       this.prisma.waitlistEntry.groupBy({ by: ['classId'], where: { academyId, status: WaitlistStatus.ACCEPTED }, _count: { _all: true } }),
       this.prisma.seatOffer.findMany({
         where: { academyId, status: SeatOfferStatus.OPEN },
-        select: { id: true, classId: true, seats: true, remaining: true, expiresAt: true, _count: { select: { recipients: true } } },
+        select: {
+          id: true,
+          classId: true,
+          seats: true,
+          remaining: true,
+          expiresAt: true,
+          mode: true,
+          stepHours: true,
+          recipients: {
+            orderBy: { queueOrder: 'asc' },
+            select: { sentAt: true, expiresAt: true, response: true, sendError: true, entry: { select: { childName: true } } },
+          },
+        },
       }),
     ]);
     const count = (rows: Array<{ classId: string | null; _count: { _all: number } }>, id: string) =>
@@ -93,9 +124,8 @@ export class WaitlistService {
         waitingCount: count(waiting, klass.id),
         acceptedPending,
         openSeats: openSeats({ capacity: klass.maxStudents, activeCount, acceptedPending, offering: offer?.remaining ?? 0 }),
-        offer: offer
-          ? { id: offer.id, seats: offer.seats, remaining: offer.remaining, expiresAt: offer.expiresAt, recipients: offer._count.recipients }
-          : null,
+        schedules: klass.schedules,
+        offer: offer ? this.offerSummary(offer) : null,
       };
     });
   }
@@ -105,12 +135,20 @@ export class WaitlistService {
     await this.loadOwnedClass(userId, classId);
     const entries = await this.prisma.waitlistEntry.findMany({
       where: { classId, status: { in: [WaitlistStatus.WAITING, WaitlistStatus.ACCEPTED] } },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ sortAt: 'asc' }, { createdAt: 'asc' }],
       include: {
         recipients: {
           orderBy: { offer: { createdAt: 'desc' } },
           take: 1,
-          select: { token: true, response: true, respondedAt: true, sentAt: true, sendError: true, offer: { select: { status: true, createdAt: true } } },
+          select: {
+            token: true,
+            response: true,
+            respondedAt: true,
+            sentAt: true,
+            sendError: true,
+            expiresAt: true,
+            offer: { select: { status: true, createdAt: true, mode: true } },
+          },
         },
       },
     });
@@ -165,7 +203,69 @@ export class WaitlistService {
     });
   }
 
-  /** 빈자리 안내: 대기자에게 동시에 문자를 보내고, 링크에서 먼저 수락한 사람부터 배정한다 */
+  /** 순번대로 안내 진행 상황(강사 화면용) */
+  private offerSummary(offer: {
+    id: string;
+    seats: number;
+    remaining: number;
+    expiresAt: Date;
+    mode: SeatOfferMode;
+    stepHours: number | null;
+    recipients: Array<{ sentAt: Date | null; expiresAt: Date | null; response: SeatOfferResponse | null; sendError: string | null; entry: { childName: string } }>;
+  }) {
+    const now = new Date();
+    const progress = offer.recipients.map((recipient) => ({
+      childName: recipient.entry.childName,
+      expiresAt: recipient.expiresAt,
+      state: recipient.response
+        ? recipient.response
+        : recipient.sendError
+          ? 'FAILED'
+          : !recipient.sentAt
+            ? 'QUEUED'
+            : offer.mode === SeatOfferMode.SEQUENTIAL && recipient.expiresAt && recipient.expiresAt <= now
+              ? 'NO_RESPONSE'
+              : 'WAITING_REPLY',
+    }));
+    const current = progress.find((item) => item.state === 'WAITING_REPLY') ?? null;
+    return {
+      id: offer.id,
+      seats: offer.seats,
+      remaining: offer.remaining,
+      mode: offer.mode,
+      stepHours: offer.stepHours,
+      // 동시: 응답 마감, 순번대로: 지금 차례인 사람의 마감
+      expiresAt: offer.mode === SeatOfferMode.SEQUENTIAL ? (current?.expiresAt ?? null) : offer.expiresAt,
+      recipients: offer.recipients.length,
+      current,
+      progress,
+    };
+  }
+
+  /** 대기 순서 바꾸기: 바로 앞(위로)·뒤(아래로) 대기자와 순번을 바꾼다 */
+  async moveEntry(userId: string, entryId: string, dto: MoveWaitlistDto) {
+    const entry = await this.loadOwnedEntry(userId, entryId);
+    if (entry.status !== WaitlistStatus.WAITING) throw new BadRequestException('대기 중인 아이만 순서를 바꿀 수 있어요.');
+    const list = await this.prisma.waitlistEntry.findMany({
+      where: { classId: entry.classId, status: WaitlistStatus.WAITING },
+      orderBy: [{ sortAt: 'asc' }, { createdAt: 'asc' }],
+      select: { id: true, sortAt: true },
+    });
+    const index = list.findIndex((item) => item.id === entryId);
+    const other = list[dto.direction === 'up' ? index - 1 : index + 1];
+    if (!other) return { moved: false };
+    const mine = list[index];
+    // 같은 시각이면 1ms 차이를 둬서 순서가 확실히 바뀌게 한다
+    const sameTime = mine.sortAt.getTime() === other.sortAt.getTime();
+    const mineNext = sameTime ? new Date(other.sortAt.getTime() + (dto.direction === 'up' ? -1 : 1)) : other.sortAt;
+    await this.prisma.$transaction([
+      this.prisma.waitlistEntry.update({ where: { id: mine.id }, data: { sortAt: mineNext } }),
+      this.prisma.waitlistEntry.update({ where: { id: other.id }, data: { sortAt: mine.sortAt } }),
+    ]);
+    return { moved: true };
+  }
+
+  /** 빈자리 안내: 동시(선착순) 또는 순번대로 한 명씩 */
   async createOffer(userId: string, classId: string, dto: CreateSeatOfferDto) {
     const klass = await this.loadOwnedClass(userId, classId);
     await this.expireOffers();
@@ -180,9 +280,46 @@ export class WaitlistService {
 
     const entries = await this.prisma.waitlistEntry.findMany({
       where: { classId, status: WaitlistStatus.WAITING, ...(dto.entryIds?.length ? { id: { in: dto.entryIds } } : {}) },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ sortAt: 'asc' }, { createdAt: 'asc' }],
     });
     if (entries.length === 0) throw new BadRequestException('안내할 대기자가 없어요.');
+
+    const mode = dto.mode === 'SEQUENTIAL' ? SeatOfferMode.SEQUENTIAL : SeatOfferMode.SIMULTANEOUS;
+    // 다음 안내의 기본값으로 기억
+    await this.prisma.academy.update({
+      where: { id: klass.academyId },
+      data: { seatOfferMode: mode, seatOfferHours: dto.expiresInHours },
+    });
+
+    if (mode === SeatOfferMode.SEQUENTIAL) {
+      const offer = await this.prisma.seatOffer.create({
+        data: {
+          academyId: klass.academyId,
+          classId,
+          seats,
+          remaining: seats,
+          mode,
+          stepHours: dto.expiresInHours,
+          expiresAt: new Date(Date.now() + SEQUENTIAL_MAX_DAYS * DAY),
+          recipients: {
+            create: entries.map((entry, index) => ({ entryId: entry.id, token: randomBytes(18).toString('base64url'), queueOrder: index })),
+          },
+        },
+      });
+      const advanced = await this.advanceSequential(offer.id);
+      return {
+        offerId: offer.id,
+        seats,
+        mode,
+        queued: entries.length,
+        current: advanced.sentTo,
+        expiresAt: advanced.expiresAt,
+        // 밤이라 아직 안 보냈으면 아침에 보낼 시각
+        scheduledAt: advanced.sentTo ? null : nextActiveTime(new Date()),
+        sent: advanced.sentTo ? 1 : 0,
+        failed: advanced.failed,
+      };
+    }
 
     const expiresAt = new Date(Date.now() + dto.expiresInHours * HOUR);
     const offer = await this.prisma.seatOffer.create({
@@ -231,7 +368,64 @@ export class WaitlistService {
         });
       }),
     );
-    return { offerId: offer.id, seats, expiresAt, sent: outcomes.length - failed.length, failed };
+    return { offerId: offer.id, seats, mode, expiresAt, sent: outcomes.length - failed.length, failed };
+  }
+
+  /**
+   * 순번대로 안내를 한 단계 진행한다: 지금 차례가 없고(거절·응답 시간 끝·실패) 자리가 남았으면 다음 순번에게 보낸다.
+   * 밤 10시~아침 8시에는 보내지 않는다(아침에 크론이 이어 간다). 동시에 불려도 한 사람에게 두 번 가지 않게 차례를 먼저 잡는다.
+   */
+  async advanceSequential(offerId: string) {
+    const failed: Array<{ name: string; reason: string }> = [];
+    for (let guard = 0; guard < 200; guard++) {
+      const now = new Date();
+      const offer = await this.prisma.seatOffer.findUnique({
+        where: { id: offerId },
+        include: {
+          academy: { select: { name: true } },
+          class: { select: { name: true, schedules: scheduleSelect } },
+          recipients: { orderBy: { queueOrder: 'asc' }, include: { entry: true } },
+        },
+      });
+      if (!offer || offer.status !== SeatOfferStatus.OPEN || offer.mode !== SeatOfferMode.SEQUENTIAL) return { sentTo: null, expiresAt: null, failed };
+      if (offer.remaining <= 0) {
+        await this.prisma.seatOffer.updateMany({ where: { id: offerId, status: SeatOfferStatus.OPEN }, data: { status: SeatOfferStatus.FILLED, closedAt: now } });
+        return { sentTo: null, expiresAt: null, failed };
+      }
+      const active = offer.recipients.find((r) => r.sentAt && !r.respondedAt && r.expiresAt && r.expiresAt > now);
+      if (active) return { sentTo: null, expiresAt: active.expiresAt, failed };
+      if (isQuietHour(now)) return { sentTo: null, expiresAt: null, failed };
+      const next = offer.recipients.find((r) => !r.sentAt && !r.sendError && r.entry.status === WaitlistStatus.WAITING);
+      if (!next) {
+        // 안내할 사람이 더 없다: 남은 자리는 다시 빈자리로
+        await this.prisma.seatOffer.updateMany({ where: { id: offerId, status: SeatOfferStatus.OPEN }, data: { status: SeatOfferStatus.EXPIRED, closedAt: now } });
+        return { sentTo: null, expiresAt: null, failed };
+      }
+      const expiresAt = addActiveHours(now, offer.stepHours ?? 2);
+      // 차례를 먼저 잡는다(크론과 거절 처리가 겹쳐도 한 번만 보냄)
+      const claimed = await this.prisma.seatOfferRecipient.updateMany({
+        where: { id: next.id, sentAt: null, sendError: null },
+        data: { sentAt: now, expiresAt },
+      });
+      if (claimed.count === 0) continue;
+      const message = seatOfferMessage({
+        academyName: offer.academy.name,
+        childName: next.entry.childName,
+        slot: slotLabel(offer.class.name, offer.class.schedules),
+        deadline: deadlineLabel(expiresAt),
+        url: this.messaging.waitlistUrl(next.token),
+        sequential: true,
+      });
+      const [outcome] = await this.messaging.dispatch(offer.academyId, [
+        { kind: MessageKind.WAITLIST, message: { to: next.entry.parentPhone, ...this.messaging.compose(message) } },
+      ]);
+      if (outcome.ok) return { sentTo: next.entry.childName, expiresAt, failed };
+      // 보내지 못했으면 실패로 남기고 다음 순번으로
+      const reason = friendlySendError(outcome.error);
+      failed.push({ name: next.entry.childName, reason });
+      await this.prisma.seatOfferRecipient.update({ where: { id: next.id }, data: { sentAt: null, expiresAt: null, sendError: reason } });
+    }
+    return { sentTo: null, expiresAt: null, failed };
   }
 
   async closeOffer(userId: string, offerId: string) {
@@ -329,12 +523,18 @@ export class WaitlistService {
 
   private publicView(recipient: Awaited<ReturnType<WaitlistService['loadRecipient']>>) {
     const { offer, entry } = recipient;
-    const expired = offer.status === SeatOfferStatus.OPEN && offer.expiresAt <= new Date();
+    const now = new Date();
+    const sequential = offer.mode === SeatOfferMode.SEQUENTIAL;
+    // 순번대로: 내 응답 시간이 지났으면 이 안내는 나에게 끝난 것
+    const turnOver = sequential && Boolean(recipient.expiresAt && recipient.expiresAt <= now);
+    const expired = offer.status === SeatOfferStatus.OPEN && (offer.expiresAt <= now || turnOver);
     return {
       academy: offer.academy,
       childName: entry.childName,
       slot: slotLabel(offer.class.name, offer.class.schedules),
-      expiresAt: offer.expiresAt,
+      mode: offer.mode,
+      expiresAt: sequential ? recipient.expiresAt : offer.expiresAt,
+      turnOver,
       offerStatus: expired ? SeatOfferStatus.EXPIRED : offer.status,
       response: recipient.response,
       respondedAt: recipient.respondedAt,
@@ -355,8 +555,14 @@ export class WaitlistService {
     if (recipient.entry.status !== WaitlistStatus.WAITING) return this.publicView(recipient);
 
     const now = new Date();
+    const sequential = recipient.offer.mode === SeatOfferMode.SEQUENTIAL;
+    if (sequential && (!recipient.sentAt || !recipient.expiresAt || recipient.expiresAt <= now)) {
+      // 내 차례가 아니거나 응답 시간이 지났다: 순번은 그대로
+      return this.publicView(recipient);
+    }
     if (!accept) {
       await this.prisma.seatOfferRecipient.update({ where: { id: recipient.id }, data: { response: SeatOfferResponse.DECLINE, respondedAt: now } });
+      if (sequential) await this.advanceSequential(recipient.offerId);
       return this.publicView(await this.loadRecipient(token));
     }
 
@@ -377,11 +583,29 @@ export class WaitlistService {
         data: { status: SeatOfferStatus.FILLED, closedAt: now },
       });
     });
+    // 순번대로이고 자리가 더 남았으면 다음 순번으로
+    if (sequential) await this.advanceSequential(recipient.offerId);
     return this.publicView(await this.loadRecipient(token));
   }
 
-  /** 마감 시간이 지난 안내를 닫는다(10분마다, 그리고 조회할 때) */
-  @Cron('*/10 * * * *')
+  /** 5분마다: 순번대로 안내를 다음 순번으로 넘기고(응답 시간 끝·아침 8시 재개), 마감이 지난 안내를 닫는다 */
+  @Cron('*/5 * * * *')
+  async tick() {
+    const sequential = await this.prisma.seatOffer.findMany({
+      where: { status: SeatOfferStatus.OPEN, mode: SeatOfferMode.SEQUENTIAL },
+      select: { id: true },
+    });
+    for (const offer of sequential) {
+      try {
+        await this.advanceSequential(offer.id);
+      } catch (error) {
+        this.logger.error(`순번대로 안내 진행 실패 ${offer.id}`, error as Error);
+      }
+    }
+    await this.expireOffers();
+  }
+
+  /** 마감 시간이 지난 안내를 닫는다(크론과 조회할 때) */
   async expireOffers() {
     const result = await this.prisma.seatOffer.updateMany({
       where: { status: SeatOfferStatus.OPEN, expiresAt: { lte: new Date() } },

@@ -83,6 +83,7 @@ describe('message templates', () => {
       }),
       absenceMessage({ academyName: 'A', studentName: '김하린', date: '2026-12-01' }),
       seatOfferMessage({ academyName: 'A', childName: '김하린', slot: '초급(화 14:00)', deadline: '오늘 오후 6시', url: 'https://e.kr/w/tok' }),
+      seatOfferMessage({ academyName: 'A', childName: '김하린', slot: '초급(화 14:00)', deadline: '오늘 오후 6시', url: 'https://e.kr/w/tok', sequential: true }),
       enrollConfirmMessage({ academyName: 'A', childName: '김하린', slot: '초급(화 14:00)', startDate: '2026-12-03' }),
     ];
     for (const msg of messages) {

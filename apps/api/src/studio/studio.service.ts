@@ -102,6 +102,8 @@ export class StudioService {
         siblingDiscountType: true,
         siblingDiscountValue: true,
         isDemo: true,
+        seatOfferMode: true,
+        seatOfferHours: true,
         classes: {
           where: { status: { not: 'CLOSED' } },
           select: { id: true, name: true, monthlyFee: true },

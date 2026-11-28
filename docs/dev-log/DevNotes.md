@@ -137,6 +137,16 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 - 청구서는 (원생, 월, `chargeKey`)마다 하나다. 월 수강료는 `chargeKey = 'TUITION'`(상수 `TUITION`)이고, 추가 청구는 `Charge.id`다. **월 수강료를 다루는 쿼리에는 반드시 `chargeKey: TUITION`을 넣는다.** 넣지 않으면 추가 청구가 섞인다.
 - 추가 청구 문자는 `title`이 있는 청구서에서 `extraChargeMessage`로 만든다. 알림톡은 쓰지 않는다(항목형 템플릿 승인 전).
 
+### 대기자 B단계(순번대로 안내·타임표)
+- 순번대로 안내(`SeatOffer.mode = SEQUENTIAL`)의 흐름
+  - 대기자 전원을 `queueOrder` 순서로 수신자에 미리 만든다. 보낼 때는 한 명씩 `sentAt`·`expiresAt`을 채운다.
+  - `advanceSequential`이 다음 순번으로 넘긴다. 부르는 곳은 세 군데다: 거절이나 수락 직후, 5분마다 도는 크론(`tick`), 강사가 타임 화면을 열 때(`slots`).
+  - 보내기 전에 수신자를 조건부 갱신으로 먼저 잡는다. 그래서 동시에 불려도 한 사람에게 두 번 가지 않는다.
+- 밤 10시~아침 8시에는 보내지 않는다. 응답 시간도 이 시간을 빼고 센다(`src/studio/seat-queue.ts`).
+  - **`WAITLIST_QUIET_HOURS=off`는 화면 테스트(E2E)용이다. 운영에는 넣지 않는다.**
+- 대기 순번은 `WaitlistEntry.sortAt` 순서다. 처음에는 등록 시각이고, ‘위로·아래로’를 누르면 바로 옆 사람과 값을 바꾼다. 마이그레이션에서 기존 대기자는 `createdAt` 값으로 채웠다.
+- `Academy.seatOfferMode`와 `seatOfferHours`는 마지막으로 쓴 안내 방식이다. 다음 안내의 기본값이 된다.
+
 ### 대기자(빈자리 안내)
 - ‘타임’은 반(`Class`)이고 정원은 `maxStudents`다. 빈자리 계산은 `src/studio/seats.ts`(`openSeats`)에 있다.
 - 선착순은 `SeatOffer.remaining`을 `updateMany(... remaining > 0)`로 줄여서 지킨다. 트랜잭션 밖에서 남은 자리를 읽고 판단하지 않는다.

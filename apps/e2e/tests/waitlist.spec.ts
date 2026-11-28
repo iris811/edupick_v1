@@ -110,6 +110,7 @@ test("빈자리 안내, 학부모 수락, 원생 등록", async ({
     // 홈: 빈자리 할 일 → 타임·대기자 화면
     await page.getByRole("link", { name: /초급\(화 14:00\) 빈자리 1/ }).click();
     await expect(page).toHaveURL(/\/studio\/waitlist$/);
+    await page.getByRole("tab", { name: "목록" }).click();
     await expect(page.getByText("1/2명")).toBeVisible();
     await page.getByRole("button", { name: /초급\(화 14:00\)/ }).click();
 

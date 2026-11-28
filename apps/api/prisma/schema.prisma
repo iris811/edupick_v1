@@ -171,6 +171,9 @@ model Academy {
   siblingDiscountValue   Int           @default(0)
   /// 영업 설명용 체험(데모) 학원. 문자·알림은 실제로 나가지 않는다(발송 기록만 남김)
   isDemo                 Boolean       @default(false)
+  /// 빈자리 안내 기본값(마지막으로 쓴 방식과 응답 시간)
+  seatOfferMode          SeatOfferMode @default(SIMULTANEOUS)
+  seatOfferHours         Int           @default(6)
   createdAt              DateTime      @default(now())
   updatedAt              DateTime      @updatedAt
 
@@ -487,6 +490,12 @@ enum ClassChangeType {
   TIME
 }
 
+/// 빈자리 안내 방식: 동시에 보내고 먼저 수락한 분(선착순) / 순번대로 한 명씩
+enum SeatOfferMode {
+  SIMULTANEOUS
+  SEQUENTIAL
+}
+
 enum SeatOfferStatus {
   OPEN
   FILLED
@@ -690,6 +699,8 @@ model WaitlistEntry {
   enrolledAt  DateTime?
   /// 등록되면 만든 원생
   studentId   String?        @db.Uuid
+  /// 순번 기준(처음에는 등록 시각, 강사가 순서를 바꾸면 앞뒤 사람과 바꾼다)
+  sortAt      DateTime       @default(now())
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
@@ -697,7 +708,7 @@ model WaitlistEntry {
   class      Class                @relation(fields: [classId], references: [id], onDelete: Cascade)
   recipients SeatOfferRecipient[]
 
-  @@index([classId, status, createdAt])
+  @@index([classId, status, sortAt])
   @@index([academyId, status])
 }
 
@@ -709,6 +720,10 @@ model SeatOffer {
   seats     Int
   remaining Int
   status    SeatOfferStatus @default(OPEN)
+  mode      SeatOfferMode   @default(SIMULTANEOUS)
+  /// 순번대로: 한 사람당 응답 시간
+  stepHours Int?
+  /// 동시: 응답 마감. 순번대로: 안내 전체를 닫는 최종 시각
   expiresAt DateTime
   createdAt DateTime        @default(now())
   closedAt  DateTime?
@@ -727,6 +742,10 @@ model SeatOfferRecipient {
   offerId     String             @db.Uuid
   entryId     String             @db.Uuid
   token       String             @unique
+  /// 순번대로 안내할 때의 차례(0부터)
+  queueOrder  Int                @default(0)
+  /// 이 사람의 응답 마감(순번대로). 동시 안내면 비움
+  expiresAt   DateTime?
   sentAt      DateTime?
   sendError   String?
   respondedAt DateTime?

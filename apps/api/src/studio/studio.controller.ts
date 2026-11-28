@@ -16,6 +16,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import {
+  MoveWaitlistDto,
   FixParentPhoneDto,
   ClassChangeDayQueryDto,
   CreateClassChangeDto,
@@ -319,6 +320,12 @@ export class StudioController {
   @ApiOperation({ summary: '대기자 메모 수정, 대기에서 빼기, 다시 대기로' })
   updateWaitlist(@Req() req: Request, @Param('entryId', ParseUUIDPipe) entryId: string, @Body() dto: UpdateWaitlistDto) {
     return this.waitlist.updateEntry(userId(req), entryId, dto);
+  }
+
+  @Post('waitlist/:entryId/move')
+  @ApiOperation({ summary: '대기 순서 바꾸기(위로·아래로)' })
+  moveWaitlist(@Req() req: Request, @Param('entryId', ParseUUIDPipe) entryId: string, @Body() dto: MoveWaitlistDto) {
+    return this.waitlist.moveEntry(userId(req), entryId, dto);
   }
 
   @Post('waitlist/:entryId/enroll')

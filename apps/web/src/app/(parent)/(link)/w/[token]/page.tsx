@@ -15,7 +15,10 @@ interface PublicSeatOffer {
   academy: { name: string; phone: string | null };
   childName: string;
   slot: string;
-  expiresAt: string;
+  expiresAt: string | null;
+  mode: "SIMULTANEOUS" | "SEQUENTIAL";
+  /** 순번대로: 내 응답 시간이 지나 다음 순번으로 넘어감 */
+  turnOver: boolean;
   offerStatus: "OPEN" | "FILLED" | "EXPIRED" | "CLOSED";
   response: "ACCEPT" | "DECLINE" | "LATE" | null;
   respondedAt: string | null;
@@ -82,6 +85,12 @@ export default function SeatOfferPage({ params }: { params: Promise<{ token: str
           <b>아쉽게도 자리가 찼어요.</b> 먼저 신청하신 분이 있었어요. 대기 순번은 그대로예요.
         </Notice>
       );
+    } else if (data.turnOver) {
+      result = (
+        <Notice tone="warning" className="mt-3">
+          <b>응답 시간이 지나 다음 순번으로 넘어갔어요.</b> 대기 순번은 그대로예요. 다음에 자리가 생기면 다시 알려 드려요.
+        </Notice>
+      );
     } else if (data.offerStatus === "EXPIRED" || data.offerStatus === "CLOSED") {
       result = (
         <Notice tone="warning" className="mt-3">
@@ -118,7 +127,7 @@ export default function SeatOfferPage({ params }: { params: Promise<{ token: str
           <Card className="mt-5">
             <p className="text-sm text-text-secondary">{data.childName} 학생 대기 중인 타임</p>
             <p className="mt-1 text-xl font-bold text-text-primary">{data.slot}</p>
-            {data.offerStatus === "OPEN" && !data.response ? (
+            {data.offerStatus === "OPEN" && !data.response && data.expiresAt ? (
               <p className="mt-3 flex items-center gap-1.5 text-sm text-text-secondary">
                 <Clock size={16} className="shrink-0" /> {deadlineLabel(data.expiresAt)}까지 알려 주세요
               </p>
@@ -127,7 +136,15 @@ export default function SeatOfferPage({ params }: { params: Promise<{ token: str
 
           {canAnswer ? (
             <p className="mt-3 text-sm leading-6 text-text-secondary">
-              대기하신 분들께 같은 안내를 드렸어요. <b className="text-text-primary">먼저 ‘등록할게요’를 누르신 분께</b> 자리를 드려요.
+              {data.mode === "SEQUENTIAL" ? (
+                <>
+                  대기 순번에 따라 <b className="text-text-primary">{data.childName} 학생께 먼저</b> 안내드려요. 시간 안에 알려 주지 않으시면 다음 순번으로 넘어가요.
+                </>
+              ) : (
+                <>
+                  대기하신 분들께 같은 안내를 드렸어요. <b className="text-text-primary">먼저 ‘등록할게요’를 누르신 분께</b> 자리를 드려요.
+                </>
+              )}
             </p>
           ) : null}
 

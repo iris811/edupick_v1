@@ -7,6 +7,9 @@ import { api } from "@/lib/api";
 export interface StudioAcademy {
   /** 영업 설명용 체험 학원(문자가 실제로 나가지 않음) */
   isDemo?: boolean;
+  /** 빈자리 안내 기본값(마지막으로 쓴 방식·응답 시간) */
+  seatOfferMode?: SeatOfferMode;
+  seatOfferHours?: number;
   id: string;
   name: string;
   phone: string | null;
@@ -303,7 +306,26 @@ export interface SeatSlot {
   /** 수락했지만 아직 원생 등록 전 */
   acceptedPending: number;
   openSeats: number;
-  offer: { id: string; seats: number; remaining: number; expiresAt: string; recipients: number } | null;
+  /** 타임표용 시간표 */
+  schedules: Array<{ dayOfWeek: DayOfWeek; startTime: string; endTime: string }>;
+  offer: SeatOfferSummary | null;
+}
+
+export type DayOfWeek = "MON" | "TUE" | "WED" | "THU" | "FRI" | "SAT" | "SUN";
+export type SeatOfferMode = "SIMULTANEOUS" | "SEQUENTIAL";
+export type SeatOfferProgressState = "ACCEPT" | "DECLINE" | "LATE" | "FAILED" | "QUEUED" | "NO_RESPONSE" | "WAITING_REPLY";
+
+export interface SeatOfferSummary {
+  id: string;
+  seats: number;
+  remaining: number;
+  mode: SeatOfferMode;
+  stepHours: number | null;
+  /** 동시: 응답 마감, 순번대로: 지금 차례인 사람의 마감 */
+  expiresAt: string | null;
+  recipients: number;
+  current: { childName: string; expiresAt: string | null } | null;
+  progress: Array<{ childName: string; expiresAt: string | null; state: SeatOfferProgressState }>;
 }
 
 export type WaitlistStatus = "WAITING" | "ACCEPTED" | "ENROLLED" | "CANCELLED";
@@ -327,7 +349,9 @@ export interface WaitlistEntry {
     respondedAt: string | null;
     sentAt: string | null;
     sendError: string | null;
-    offer: { status: "OPEN" | "FILLED" | "EXPIRED" | "CLOSED"; createdAt: string };
+    /** 순번대로: 이 사람의 응답 마감 */
+    expiresAt: string | null;
+    offer: { status: "OPEN" | "FILLED" | "EXPIRED" | "CLOSED"; createdAt: string; mode: SeatOfferMode };
   } | null;
 }
 

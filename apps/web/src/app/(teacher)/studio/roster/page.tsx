@@ -5,14 +5,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Phone, Search, UserPlus, UsersRound } from "lucide-react";
 import { StudioPageShell } from "@/components/teacher/StudioPageShell";
 import { StatusBadge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, ButtonLink } from "@/components/ui/Button";
 import { ConfirmSheet, Notice, SegmentedTabs, Sheet } from "@/components/ui/Feedback";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { FilterChip } from "@/components/ui/FilterChip";
 import { ClassFilter } from "@/components/teacher/ClassFilter";
 import { EmptyState, Skeleton, StickyActionBar } from "@/components/ui/Layout";
 import { api } from "@/lib/api";
-import { currentMonth, formatPhone, monthLabel, type RosterStatus, type RosterStudent, type StudioAcademy, won } from "@/lib/studio";
+import { currentMonth, formatPhone, monthLabel, type RosterStatus, type RosterStudent, type SeatSlot, type StudioAcademy, won } from "@/lib/studio";
 
 interface CreateResult {
   created: number;
@@ -165,7 +165,21 @@ function AddStudentsSheet({ academy, open, onClose, onCreated }: { academy: Stud
 }
 
 /** 원생 정보 수정 시트: 정보, 상태, 삭제 */
-function EditStudentSheet({ academy, student, onClose, onChanged }: { academy: StudioAcademy; student: RosterStudent; onClose: () => void; onChanged: () => void }) {
+type SeatHint = { classId: string; label: string; openSeats: number; waitingCount: number };
+
+function EditStudentSheet({
+  academy,
+  student,
+  onClose,
+  onChanged,
+  onSeatOpened,
+}: {
+  academy: StudioAcademy;
+  student: RosterStudent;
+  onClose: () => void;
+  onChanged: () => void;
+  onSeatOpened: (hint: SeatHint) => void;
+}) {
   const [form, setForm] = useState({
     name: student.name,
     parentPhone: formatPhone(student.parentPhone),
@@ -196,9 +210,21 @@ function EditStudentSheet({ academy, student, onClose, onChanged }: { academy: S
         status: form.status,
         startDate: form.startDate || null,
       }),
-    onSuccess: () => {
+    onSuccess: async () => {
       onChanged();
       onClose();
+      // 재원생이 휴원·퇴원하면 그 타임에 빈자리가 생긴다 → 대기자가 있으면 바로 알릴지 제안
+      if (student.status === "ACTIVE" && form.status !== "ACTIVE" && student.classId) {
+        try {
+          const slots = await api.get<SeatSlot[]>(`/studio/academies/${academy.id}/slots`);
+          const slot = slots.find((item) => item.classId === student.classId);
+          if (slot && slot.openSeats > 0 && slot.waitingCount > 0 && !slot.offer) {
+            onSeatOpened({ classId: slot.classId, label: slot.label, openSeats: slot.openSeats, waitingCount: slot.waitingCount });
+          }
+        } catch {
+          // 제안은 못 보여 줘도 저장은 끝났다
+        }
+      }
     },
   });
   const remove = useMutation({
@@ -294,6 +320,7 @@ function RosterBoard({ academy }: { academy: StudioAcademy }) {
   const [filter, setFilter] = useState<RosterStatus | "ALL">("ACTIVE");
   const [keyword, setKeyword] = useState("");
   const [classFilter, setClassFilter] = useState("ALL");
+  const [seatHint, setSeatHint] = useState<SeatHint | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<RosterStudent | null>(null);
   const [result, setResult] = useState<CreateResult | null>(null);
@@ -317,6 +344,14 @@ function RosterBoard({ academy }: { academy: StudioAcademy }) {
 
   return (
     <>
+      {seatHint ? (
+        <Notice tone="info" className="mt-4" onClose={() => setSeatHint(null)}>
+          <b>{seatHint.label}에 빈자리 {seatHint.openSeats}</b> · 대기 {seatHint.waitingCount}명이 있어요.
+          <ButtonLink href={`/studio/waitlist?class=${seatHint.classId}`} size="sm" className="mt-2 w-full">
+            대기자에게 빈자리 알리기
+          </ButtonLink>
+        </Notice>
+      ) : null}
       {result ? (
         <Notice tone={result.failed.length ? "warning" : "success"} className="mt-4" onClose={() => setResult(null)}>
           {result.created}명을 등록했어요.
@@ -431,7 +466,14 @@ function RosterBoard({ academy }: { academy: StudioAcademy }) {
         }}
       />
       {editing ? (
-        <EditStudentSheet key={editing.id} academy={academy} student={editing} onClose={() => setEditing(null)} onChanged={refresh} />
+        <EditStudentSheet
+          key={editing.id}
+          academy={academy}
+          student={editing}
+          onClose={() => setEditing(null)}
+          onChanged={refresh}
+          onSeatOpened={setSeatHint}
+        />
       ) : null}
     </>
   );

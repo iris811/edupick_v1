@@ -9,7 +9,7 @@ import { api } from "@/lib/api";
  * 웹 미리보기는 /studio/messaging/templates로 받아 같은 규칙으로 변수를 채운다.
  */
 
-export type TemplateCode = "INVOICE" | "REMINDER" | "NOTICE" | "CLASS_CHANGE" | "ABSENCE" | "SEAT_OFFER" | "ENROLL_CONFIRM";
+export type TemplateCode = "INVOICE" | "REMINDER" | "NOTICE" | "CLASS_CHANGE" | "ABSENCE" | "SEAT_OFFER" | "SEAT_OFFER_TURN" | "ENROLL_CONFIRM";
 
 export interface MessagingTemplates {
   alimtalkEnabled: boolean;
