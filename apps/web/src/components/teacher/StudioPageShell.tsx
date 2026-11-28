@@ -72,7 +72,8 @@ export function StudioPageShell({ title, description, backHref, action, children
         description={description}
         backHref={backHref}
         action={
-          academies.length > 1 && academy ? (
+          <div className="flex items-center gap-1">
+          {academies.length > 1 && academy ? (
             <select
               value={academy.id}
               onChange={(event) => select(event.target.value)}
@@ -85,9 +86,9 @@ export function StudioPageShell({ title, description, backHref, action, children
                 </option>
               ))}
             </select>
-          ) : (
-            action
-          )
+          ) : null}
+          {action}
+          </div>
         }
       />
 

@@ -127,6 +127,14 @@ export const api = {
     return parseResponse<T>(res, "POST", url);
   },
 
+  async put<T>(url: string, body?: unknown): Promise<T> {
+    const res = await fetchWithAuth(url, {
+      method: "PUT",
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return parseResponse<T>(res, "PUT", url);
+  },
+
   async patch<T>(url: string, body?: unknown): Promise<T> {
     const res = await fetchWithAuth(url, {
       method: "PATCH",

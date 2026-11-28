@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BellRing, Check, ChevronRight, Megaphone, ReceiptText, WalletCards } from "lucide-react";
+import { AlertTriangle, BellRing, CalendarCheck, Check, ChevronRight, Megaphone, ReceiptText, UserRound, WalletCards } from "lucide-react";
 import { BankAccountSheet } from "@/components/teacher/BankAccountSheet";
 import { StudioPageShell } from "@/components/teacher/StudioPageShell";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -144,6 +144,15 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
 
           <Section title="오늘 할 일">
             <div className="space-y-2">
+              {summary.failedCount > 0 ? (
+                <TodoRow
+                  href="/studio/billing"
+                  tone="danger"
+                  icon={<AlertTriangle size={20} />}
+                  title={`발송 실패 ${summary.failedCount}건`}
+                  description="번호를 확인하고 다시 보내 주세요."
+                />
+              ) : null}
               {summary.reportedCount > 0 ? (
                 <TodoRow
                   href="/studio/billing"
@@ -171,7 +180,7 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
                   description={academy.autoRemindEnabled ? "자동 독촉이 켜져 있어요. 직접 보낼 수도 있어요." : "한 번에 독촉을 보내거나 자동 독촉을 켤 수 있어요."}
                 />
               ) : null}
-              {summary.reportedCount === 0 && notBilled === 0 && summary.unpaidCount === 0 ? (
+              {summary.reportedCount === 0 && notBilled === 0 && summary.unpaidCount === 0 && summary.failedCount === 0 ? (
                 <p className="rounded-2xl bg-surface px-4 py-6 text-center text-sm text-text-secondary shadow-card">
                   밀린 일이 없어요. 이번 달 수강료를 모두 받았어요.
                 </p>
@@ -182,7 +191,10 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
       ) : null}
 
       <Section title="바로 가기">
-        <TodoRow href="/studio/notice" tone="info" icon={<Megaphone size={20} />} title="공지 보내기" description="휴강, 준비물, 행사 안내를 학부모 휴대폰으로" />
+        <div className="space-y-2">
+          <TodoRow href="/studio/attendance" tone="info" icon={<CalendarCheck size={20} />} title="오늘 출결 체크하기" description="결석한 원생은 학부모에게 바로 알릴 수 있어요" />
+          <TodoRow href="/studio/notice" tone="info" icon={<Megaphone size={20} />} title="공지 보내기" description="휴강, 준비물, 행사 안내를 학부모 휴대폰으로" />
+        </div>
       </Section>
 
       <BankAccountSheet key={`${academy.id}-${bankOpen}`} academy={academy} open={bankOpen} onClose={() => setBankOpen(false)} />
@@ -192,7 +204,19 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
 
 export default function StudioPage() {
   return (
-    <StudioPageShell title="홈" description="오늘 처리할 일부터 보여 드려요.">
+    <StudioPageShell
+      title="홈"
+      description="오늘 처리할 일부터 보여 드려요."
+      action={
+        <Link
+          href="/studio/account"
+          aria-label="계정"
+          className="inline-flex h-11 w-11 items-center justify-center rounded-full text-text-secondary hover:bg-black/5 hover:text-text-primary"
+        >
+          <UserRound size={22} />
+        </Link>
+      }
+    >
       {(academy) => <StudioHome key={academy.id} academy={academy} />}
     </StudioPageShell>
   );

@@ -161,7 +161,7 @@ export default function TeacherAccountPage() {
 
   return (
     <div className="min-h-screen px-4 pb-8">
-      <PageHeader title="계정" />
+      <PageHeader title="계정" backHref="/studio" backLabel="홈으로" />
       {body}
     </div>
   );

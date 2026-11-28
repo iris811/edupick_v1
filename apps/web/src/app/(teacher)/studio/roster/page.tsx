@@ -11,7 +11,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { FilterChip } from "@/components/ui/FilterChip";
 import { EmptyState, Skeleton, StickyActionBar } from "@/components/ui/Layout";
 import { api } from "@/lib/api";
-import { formatPhone, type RosterStatus, type RosterStudent, type StudioAcademy, won } from "@/lib/studio";
+import { currentMonth, formatPhone, monthLabel, type RosterStatus, type RosterStudent, type StudioAcademy, won } from "@/lib/studio";
 
 interface CreateResult {
   created: number;
@@ -24,7 +24,10 @@ interface StudentInput {
   parentName?: string;
   monthlyFee?: number;
   classId?: string;
+  startDate?: string;
 }
+
+const START_DATE_HINT = "이번 달 중간에 시작했다면 넣어 주세요. 첫 달 수강료를 남은 날만큼 계산해요.";
 
 const statusLabel: Record<RosterStatus, string> = { ACTIVE: "재원", PAUSED: "휴원", LEFT: "퇴원" };
 
@@ -67,7 +70,7 @@ function ClassSelect({ academy, value, onChange, emptyLabel }: { academy: Studio
 /** 원생 추가 시트: 한 명씩 / 엑셀 붙여넣기 */
 function AddStudentsSheet({ academy, open, onClose, onCreated }: { academy: StudioAcademy; open: boolean; onClose: () => void; onCreated: (result: CreateResult) => void }) {
   const [mode, setMode] = useState<"single" | "bulk">("single");
-  const [form, setForm] = useState({ name: "", parentPhone: "", parentName: "", monthlyFee: "", classId: "" });
+  const [form, setForm] = useState({ name: "", parentPhone: "", parentName: "", monthlyFee: "", classId: "", startDate: "" });
   const [pasted, setPasted] = useState("");
   const [bulkClassId, setBulkClassId] = useState("");
   const rows = useMemo(() => parsePasted(pasted, bulkClassId || undefined), [pasted, bulkClassId]);
@@ -78,7 +81,7 @@ function AddStudentsSheet({ academy, open, onClose, onCreated }: { academy: Stud
     onSuccess: (data) => {
       onCreated(data);
       if (data.failed.length === 0) {
-        setForm({ name: "", parentPhone: "", parentName: "", monthlyFee: "", classId: form.classId });
+        setForm({ name: "", parentPhone: "", parentName: "", monthlyFee: "", classId: form.classId, startDate: "" });
         setPasted("");
         onClose();
       }
@@ -112,6 +115,9 @@ function AddStudentsSheet({ academy, open, onClose, onCreated }: { academy: Stud
             <Field label="월 수강료" optional={Boolean(form.classId)} hint={form.classId ? "비우면 반 수강료로 청구해요." : "청구서에 이 금액이 들어가요."}>
               <Input inputMode="numeric" placeholder="예: 180000" value={form.monthlyFee} onChange={(e) => setForm({ ...form, monthlyFee: e.target.value })} />
             </Field>
+            <Field label="수업 시작일" optional hint={START_DATE_HINT}>
+              <Input type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
+            </Field>
             <Button
               size="lg"
               className="w-full"
@@ -124,6 +130,7 @@ function AddStudentsSheet({ academy, open, onClose, onCreated }: { academy: Stud
                     parentName: form.parentName.trim() || undefined,
                     monthlyFee: toFee(form.monthlyFee),
                     classId: form.classId || undefined,
+                    startDate: form.startDate || undefined,
                   },
                 ])
               }
@@ -166,8 +173,15 @@ function EditStudentSheet({ academy, student, onClose, onChanged }: { academy: S
     monthlyFee: student.monthlyFee ? String(student.monthlyFee) : "",
     memo: student.memo ?? "",
     status: student.status,
+    startDate: student.startDate ? student.startDate.slice(0, 10) : "",
   });
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const month = currentMonth();
+  const attendance = useQuery({
+    queryKey: ["studio-student-attendance", student.id, month],
+    queryFn: () =>
+      api.get<{ present: number; late: number; absent: number; absentDates: string[] }>(`/studio/students/${student.id}/attendance`, { month }),
+  });
 
   const save = useMutation({
     mutationFn: () =>
@@ -179,6 +193,7 @@ function EditStudentSheet({ academy, student, onClose, onChanged }: { academy: S
         monthlyFee: toFee(form.monthlyFee) ?? null,
         memo: form.memo,
         status: form.status,
+        startDate: form.startDate || null,
       }),
     onSuccess: () => {
       onChanged();
@@ -197,6 +212,17 @@ function EditStudentSheet({ academy, student, onClose, onChanged }: { academy: S
     <>
       <Sheet open onClose={onClose} title={`${student.name} 정보`}>
         <div className="space-y-4">
+          {attendance.data ? (
+            <div className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-text-secondary">
+              {monthLabel(month)} 출결 · 출석 <b className="text-success">{attendance.data.present}</b> · 지각{" "}
+              <b className="text-warning">{attendance.data.late}</b> · 결석 <b className="text-danger">{attendance.data.absent}</b>
+              {attendance.data.absentDates.length ? (
+                <span className="mt-0.5 block text-xs text-text-tertiary">
+                  결석한 날: {attendance.data.absentDates.map((date) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`).join(", ")}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
           <Field label="상태">
             <SegmentedTabs<RosterStatus>
               ariaLabel="원생 상태"
@@ -221,6 +247,9 @@ function EditStudentSheet({ academy, student, onClose, onChanged }: { academy: S
           <ClassSelect academy={academy} value={form.classId} onChange={(classId) => setForm({ ...form, classId })} emptyLabel="반 없음" />
           <Field label="월 수강료" optional={Boolean(form.classId)} hint={form.classId ? "비우면 반 수강료로 청구해요." : undefined}>
             <Input inputMode="numeric" value={form.monthlyFee} onChange={(e) => setForm({ ...form, monthlyFee: e.target.value })} />
+          </Field>
+          <Field label="수업 시작일" optional hint={START_DATE_HINT}>
+            <Input type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
           </Field>
           <Field label="메모" optional>
             <Textarea className="min-h-20" value={form.memo} onChange={(e) => setForm({ ...form, memo: e.target.value })} />

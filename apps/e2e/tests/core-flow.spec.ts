@@ -57,6 +57,7 @@ test.describe("강사 핵심 흐름", () => {
       const addSheet = page.getByRole("dialog", { name: "원생 추가" });
       await addSheet.getByLabel("원생 이름").fill("김하린");
       await addSheet.getByLabel("학부모 휴대폰").fill("010-0000-0101");
+      await addSheet.getByLabel("학부모 이름").fill("김지은");
       await addSheet.getByLabel("월 수강료").fill("180000");
       await addSheet.getByRole("button", { name: "등록하기" }).click();
       await expect(page.getByText("1명을 등록했어요.")).toBeVisible();
@@ -71,7 +72,7 @@ test.describe("강사 핵심 흐름", () => {
       await expect(page.getByText("김하린")).toBeVisible();
 
       // 5. 수납: 이달 청구서 보내기
-      await page.getByRole("link", { name: "수납" }).click();
+      await page.getByRole("link", { name: "수납", exact: true }).click();
       await expect(page).toHaveURL(/\/studio\/billing$/);
       await page.getByRole("button", { name: /청구서 보내기 \(2명\)/ }).click();
       await page.getByRole("dialog").getByRole("button", { name: "2명에게 보내기" }).click();
@@ -103,7 +104,7 @@ test.describe("강사 핵심 흐름", () => {
       await expect(page.getByRole("tab", { name: /완납\s*1/ })).toBeVisible();
 
       // 9. 홈: 설정이 끝나 ‘아직 받을 돈’과 할 일이 보인다
-      await page.getByRole("link", { name: "홈" }).click();
+      await page.getByRole("link", { name: "홈", exact: true }).click();
       await expect(page.getByText(/아직 받을 돈/)).toBeVisible();
       await expect(page.getByText("150,000원")).toBeVisible();
     } finally {

@@ -97,7 +97,7 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 | 영역 | 폴더 | 주소 | 상태 |
 |---|---|---|---|
 | 소개 | `app/(marketing)/` | `/` (강사 중심), `/parents` (학부모 안내) | 공개 |
-| 강사용 | `app/(teacher)/studio/` | `/studio`, `/studio/{roster,billing,notice,account,academies,classes}` | 공개(로그인 필요) |
+| 강사용 | `app/(teacher)/studio/` | `/studio`, `/studio/{attendance,billing,roster,notice,account,academies,classes}` | 공개(로그인 필요). 하단 탭: 홈·출결·수납·원생·공지, 계정은 홈 오른쪽 위 |
 | 학부모 링크 | `app/(parent)/(link)/` | `/pay/[token]` | 항상 공개, 로그인 없음 |
 | 학부모 앱 | `app/(parent)/(app)/` | `/home`, `/discover`, `/calendar`, `/mypage` | **닫힘** → `/parents`로 이동 |
 | 로그인·가입 | `app/(auth)/` | `/login`, `/signup`, `/forgot-password`, `/kakao/callback`, `/onboarding` | 가입 기본 역할은 강사. 약관 동의·휴대폰 필수 |
@@ -118,6 +118,7 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 - 로그인한 화면을 확인할 때는 Edge를 DevTools 프로토콜로 띄워 localStorage에 토큰을 넣고 390px로 캡처한다. 방법은 `docs/dev-log/2026-11-28.md`에 있다. Edge를 `--remote-debugging-port`로 띄우고 `Emulation.setDeviceMetricsOverride`로 화면 크기를 정한다.
 
 ### 테스트와 CI
+- **테스트 모드(mock)에서 9999로 끝나는 번호는 발송이 일부러 실패한다.** 실패 → 다시 보내기 흐름을 확인할 때 쓴다. 실제 원생 번호가 9999로 끝나도 테스트 모드에서는 실패로 보인다(실제 발송으로 바꾸면 해당 없음).
 - CI(`.github/workflows/ci.yml`)는 push마다 타입 검사, 단위 테스트, 빌드, 화면 테스트를 돌린다. 실패하면 배포하지 않는다.
 - 화면 테스트는 `apps/e2e`(Playwright)에 있다. 화면 문구나 라벨을 바꾸면 테스트도 같이 고친다. 사용자가 보는 글자로 요소를 찾기 때문이다.
 - 로컬에서는 API·웹을 빌드한 뒤 `pnpm --filter @edupick/e2e test`를 실행한다. 이미 떠 있는 서버가 있으면 그 서버를 쓴다. 이때 API의 `WEB_BASE_URL`이 웹 주소(3100)와 같아야 결제 링크 테스트가 통과한다.

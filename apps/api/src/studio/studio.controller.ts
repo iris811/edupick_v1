@@ -6,6 +6,7 @@ import {
   Param,
   ParseUUIDPipe,
   Patch,
+  Put,
   Post,
   Query,
   Req,
@@ -15,9 +16,13 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import {
+  AttendanceQueryDto,
   AutoRemindSettingsDto,
   BankAccountDto,
   BulkRosterDto,
+  NotifyAbsenceDto,
+  SaveAttendanceDto,
+  SiblingDiscountDto,
   GenerateInvoicesDto,
   InvoiceIdsDto,
   MonthQueryDto,
@@ -27,6 +32,7 @@ import {
   UpdateRosterStudentDto,
 } from './dto/studio.dto';
 import { StudioService } from './studio.service';
+import { AttendanceService } from './attendance.service';
 
 const userId = (req: Request) => (req as any).user.id as string;
 
@@ -35,7 +41,10 @@ const userId = (req: Request) => (req as any).user.id as string;
 @UseGuards(JwtAuthGuard)
 @Controller('studio')
 export class StudioController {
-  constructor(private readonly studio: StudioService) {}
+  constructor(
+    private readonly studio: StudioService,
+    private readonly attendance: AttendanceService,
+  ) {}
 
   @Get('messaging/status')
   @ApiOperation({ summary: '발송 채널 상태 (테스트 모드 / 알림톡 사용 여부)' })
@@ -123,6 +132,26 @@ export class StudioController {
     return this.studio.listInvoices(userId(req), academyId, query.month);
   }
 
+  @Get('academies/:academyId/invoices/preview')
+  @ApiOperation({ summary: '이번 달 청구서 미리보기(일할 계산·형제 할인 반영 금액)' })
+  previewInvoices(
+    @Req() req: Request,
+    @Param('academyId', ParseUUIDPipe) academyId: string,
+    @Query() query: MonthQueryDto,
+  ) {
+    return this.studio.previewInvoices(userId(req), academyId, query.month);
+  }
+
+  @Patch('academies/:academyId/sibling-discount')
+  @ApiOperation({ summary: '형제 할인 설정(금액 또는 비율, 끄기)' })
+  updateSiblingDiscount(
+    @Req() req: Request,
+    @Param('academyId', ParseUUIDPipe) academyId: string,
+    @Body() dto: SiblingDiscountDto,
+  ) {
+    return this.studio.updateSiblingDiscount(userId(req), academyId, dto);
+  }
+
   @Post('academies/:academyId/invoices/generate')
   @ApiOperation({ summary: '재원생 전체 월 청구서 생성 (선택: 즉시 발송)' })
   generateInvoices(
@@ -176,5 +205,61 @@ export class StudioController {
   @ApiOperation({ summary: '최근 발송 기록 100건' })
   listMessages(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string) {
     return this.studio.listMessages(userId(req), academyId);
+  }
+
+  // ─── 공지 실패 다시 보내기 ───
+
+  @Get('broadcasts/:broadcastId/failures')
+  @ApiOperation({ summary: '공지 발송 실패한 수신자와 이유' })
+  broadcastFailures(@Req() req: Request, @Param('broadcastId', ParseUUIDPipe) broadcastId: string) {
+    return this.studio.listBroadcastFailures(userId(req), broadcastId);
+  }
+
+  @Post('broadcasts/:broadcastId/retry')
+  @ApiOperation({ summary: '공지 발송 실패한 수신자에게만 다시 보내기' })
+  retryBroadcast(@Req() req: Request, @Param('broadcastId', ParseUUIDPipe) broadcastId: string) {
+    return this.studio.retryBroadcast(userId(req), broadcastId);
+  }
+
+  // ─── 출결 ───
+
+  @Get('academies/:academyId/attendance')
+  @ApiOperation({ summary: '날짜별 출결' })
+  attendanceDay(
+    @Req() req: Request,
+    @Param('academyId', ParseUUIDPipe) academyId: string,
+    @Query() query: AttendanceQueryDto,
+  ) {
+    return this.attendance.getDay(userId(req), academyId, query.date);
+  }
+
+  @Put('academies/:academyId/attendance')
+  @ApiOperation({ summary: '출결 저장(여러 명, status null이면 지움)' })
+  saveAttendance(
+    @Req() req: Request,
+    @Param('academyId', ParseUUIDPipe) academyId: string,
+    @Body() dto: SaveAttendanceDto,
+  ) {
+    return this.attendance.save(userId(req), academyId, dto);
+  }
+
+  @Post('academies/:academyId/attendance/notify-absence')
+  @ApiOperation({ summary: '결석 학부모에게 알림 보내기' })
+  notifyAbsence(
+    @Req() req: Request,
+    @Param('academyId', ParseUUIDPipe) academyId: string,
+    @Body() dto: NotifyAbsenceDto,
+  ) {
+    return this.attendance.notifyAbsence(userId(req), academyId, dto);
+  }
+
+  @Get('students/:studentId/attendance')
+  @ApiOperation({ summary: '원생 한 명의 한 달 출결 요약' })
+  studentAttendance(
+    @Req() req: Request,
+    @Param('studentId', ParseUUIDPipe) studentId: string,
+    @Query() query: MonthQueryDto,
+  ) {
+    return this.attendance.studentMonth(userId(req), studentId, query.month);
   }
 }

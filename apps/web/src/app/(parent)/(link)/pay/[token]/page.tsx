@@ -22,6 +22,9 @@ interface PublicInvoice {
   studentName: string;
   billingMonth: string;
   amount: number;
+  baseAmount: number | null;
+  discountAmount: number;
+  adjustmentNote: string | null;
   dueDate: string | null;
   status: "UNPAID" | "REPORTED" | "PAID";
   reportedAt: string | null;
@@ -107,6 +110,13 @@ export default function PayPage({ params }: { params: Promise<{ token: string }>
           <Card className="mt-5">
             <p className="text-sm text-text-secondary">{data.studentName} 학생</p>
             <p className="mt-1 text-3xl font-bold tabular-nums text-text-primary">{data.amount.toLocaleString("ko-KR")}원</p>
+            {data.baseAmount && data.baseAmount !== data.amount ? (
+              <p className="mt-1 text-sm text-text-secondary">
+                정가 {data.baseAmount.toLocaleString("ko-KR")}원{data.adjustmentNote ? ` · ${data.adjustmentNote}` : ""}
+              </p>
+            ) : data.adjustmentNote ? (
+              <p className="mt-1 text-sm text-text-secondary">{data.adjustmentNote}</p>
+            ) : null}
             {data.dueDate && data.status !== "PAID" ? (
               <p className="mt-2 text-sm text-text-secondary">{dateLabel(data.dueDate)}까지 보내 주세요</p>
             ) : null}

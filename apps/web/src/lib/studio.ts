@@ -16,6 +16,8 @@ export interface StudioAcademy {
   autoRemindEnabled: boolean;
   autoRemindDaysAfterDue: number;
   autoRemindRepeat: boolean;
+  siblingDiscountType: "AMOUNT" | "PERCENT" | null;
+  siblingDiscountValue: number;
   classes: Array<{ id: string; name: string; monthlyFee: number }>;
 }
 
@@ -38,6 +40,7 @@ export interface RosterStudent {
   effectiveFee: number | null;
   memo: string | null;
   status: RosterStatus;
+  startDate: string | null;
   class: { id: string; name: string; monthlyFee: number } | null;
 }
 
@@ -47,6 +50,12 @@ export interface Invoice {
   id: string;
   billingMonth: string;
   amount: number;
+  baseAmount: number | null;
+  discountAmount: number;
+  adjustmentNote: string | null;
+  lastSendFailedAt: string | null;
+  lastSendError: string | null;
+  depositorMismatch: boolean;
   dueDate: string | null;
   status: InvoiceStatus;
   payUrl: string;
@@ -76,12 +85,13 @@ export interface InvoiceBoard {
     paidCount: number;
     reportedCount: number;
     unpaidCount: number;
+    failedCount: number;
     totalAmount: number;
     paidAmount: number;
     outstandingAmount: number;
   };
   invoices: Invoice[];
-  notBilled: Array<{ id: string; name: string; fee: number | null }>;
+  notBilled: Array<{ id: string; name: string; fee: number | null; startsLater: boolean }>;
 }
 
 export interface SendResult {
@@ -170,4 +180,60 @@ export function shortDate(value: string | null) {
   return new Intl.DateTimeFormat("ko-KR", { month: "numeric", day: "numeric", timeZone: "Asia/Seoul" }).format(
     new Date(value),
   );
+}
+
+export interface InvoiceDraft {
+  studentId: string;
+  name: string;
+  baseAmount: number;
+  discountAmount: number;
+  amount: number;
+  notes: string[];
+  overridden: boolean;
+}
+
+export interface InvoicePreview {
+  month: string;
+  drafts: InvoiceDraft[];
+  total: number;
+  skippedNoFee: string[];
+  notStarted: string[];
+}
+
+export type AttendanceStatus = "PRESENT" | "LATE" | "ABSENT";
+
+export interface AttendanceDay {
+  date: string;
+  rows: Array<{
+    student: { id: string; name: string; parentName: string | null; classId: string | null; class: { id: string; name: string } | null };
+    status: AttendanceStatus | null;
+    notifiedAt: string | null;
+  }>;
+  summary: { total: number; present: number; late: number; absent: number; unchecked: number };
+}
+
+/** 한국 시간 기준 오늘(YYYY-MM-DD) */
+export function todayKst() {
+  return new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+export function shiftDate(date: string, days: number) {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** ‘11월 28일 (금)’ */
+export function dateLabel(date: string) {
+  const d = new Date(`${date}T00:00:00Z`);
+  const days = ["일", "월", "화", "수", "목", "금", "토"];
+  return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 (${days[d.getUTCDay()]})`;
+}
+
+/** 형제 할인 설명 */
+export function describeSiblingDiscount(academy: Pick<StudioAcademy, "siblingDiscountType" | "siblingDiscountValue">) {
+  if (!academy.siblingDiscountType || academy.siblingDiscountValue <= 0) return "없음";
+  return academy.siblingDiscountType === "PERCENT"
+    ? `둘째부터 ${academy.siblingDiscountValue}%`
+    : `둘째부터 ${academy.siblingDiscountValue.toLocaleString("ko-KR")}원`;
 }

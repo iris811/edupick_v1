@@ -1,0 +1,229 @@
+"use client";
+
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BellRing, CalendarCheck, CheckCheck, ChevronLeft, ChevronRight } from "lucide-react";
+import { StudioPageShell } from "@/components/teacher/StudioPageShell";
+import { Button, ButtonLink, IconButton } from "@/components/ui/Button";
+import { ConfirmSheet, Notice } from "@/components/ui/Feedback";
+import { FilterChip } from "@/components/ui/FilterChip";
+import { EmptyState, Skeleton, StickyActionBar } from "@/components/ui/Layout";
+import { api } from "@/lib/api";
+import {
+  type AttendanceDay,
+  type AttendanceStatus,
+  dateLabel,
+  shiftDate,
+  type StudioAcademy,
+  todayKst,
+} from "@/lib/studio";
+import { cn } from "@/lib/utils";
+
+const OPTIONS: Array<{ value: AttendanceStatus; label: string; on: string }> = [
+  { value: "PRESENT", label: "출석", on: "bg-success text-white" },
+  { value: "LATE", label: "지각", on: "bg-warning text-white" },
+  { value: "ABSENT", label: "결석", on: "bg-danger text-white" },
+];
+
+function AttendanceBoard({ academy }: { academy: StudioAcademy }) {
+  const queryClient = useQueryClient();
+  const [date, setDate] = useState(todayKst());
+  const [classId, setClassId] = useState<string>("ALL");
+  const [confirmNotify, setConfirmNotify] = useState(false);
+  const [result, setResult] = useState<{ tone: "success" | "warning" | "danger"; text: string } | null>(null);
+  const queryKey = ["studio-attendance", academy.id, date];
+
+  const day = useQuery({
+    queryKey,
+    queryFn: () => api.get<AttendanceDay>(`/studio/academies/${academy.id}/attendance`, { date }),
+  });
+
+  const save = useMutation({
+    mutationFn: (records: Array<{ studentId: string; status: AttendanceStatus | null }>) =>
+      api.put<AttendanceDay>(`/studio/academies/${academy.id}/attendance`, { date, records }),
+    onSuccess: (data) => queryClient.setQueryData(queryKey, data),
+    onError: (error) => setResult({ tone: "danger", text: error instanceof Error ? error.message : "저장하지 못했어요." }),
+  });
+
+  const notify = useMutation({
+    mutationFn: (studentIds: string[]) =>
+      api.post<{ sent: number; failed: Array<{ name: string; reason: string }>; skipped: Array<{ name: string }> }>(
+        `/studio/academies/${academy.id}/attendance/notify-absence`,
+        { date, studentIds }
+      ),
+    onSuccess: (data) => {
+      const parts = [`결석 알림을 ${data.sent}명에게 보냈어요`];
+      if (data.failed.length) parts.push(`보내지 못함: ${data.failed.map((item) => `${item.name}(${item.reason})`).join(", ")}`);
+      setResult({ tone: data.failed.length ? "warning" : "success", text: parts.join(" · ") });
+      setConfirmNotify(false);
+      void queryClient.invalidateQueries({ queryKey });
+    },
+    onError: (error) => {
+      setConfirmNotify(false);
+      setResult({ tone: "danger", text: error instanceof Error ? error.message : "보내지 못했어요." });
+    },
+  });
+
+  const rows = (day.data?.rows ?? []).filter((row) => classId === "ALL" || (classId === "NONE" ? !row.student.classId : row.student.classId === classId));
+  const unchecked = rows.filter((row) => !row.status);
+  const absentToNotify = rows.filter((row) => row.status === "ABSENT" && !row.notifiedAt);
+  const summary = day.data?.summary;
+  const isToday = date === todayKst();
+
+  const setStatus = (studentId: string, current: AttendanceStatus | null, next: AttendanceStatus) =>
+    save.mutate([{ studentId, status: current === next ? null : next }]);
+
+  return (
+    <>
+      <div className="mt-4 flex items-center justify-between">
+        <IconButton aria-label="이전 날" onClick={() => { setDate(shiftDate(date, -1)); setResult(null); }}>
+          <ChevronLeft size={20} />
+        </IconButton>
+        <div className="text-center">
+          <p className="text-base font-bold text-text-primary">{dateLabel(date)}</p>
+          {!isToday ? (
+            <button type="button" className="min-h-8 text-xs font-medium text-primary" onClick={() => setDate(todayKst())}>
+              오늘로
+            </button>
+          ) : (
+            <p className="text-xs text-text-tertiary">오늘</p>
+          )}
+        </div>
+        <IconButton aria-label="다음 날" onClick={() => { setDate(shiftDate(date, 1)); setResult(null); }}>
+          <ChevronRight size={20} />
+        </IconButton>
+      </div>
+
+      {summary ? (
+        <div className="mt-2 grid grid-cols-4 gap-2 text-center">
+          {[
+            ["출석", summary.present, "text-success"],
+            ["지각", summary.late, "text-warning"],
+            ["결석", summary.absent, "text-danger"],
+            ["미체크", summary.unchecked, "text-text-tertiary"],
+          ].map(([label, value, color]) => (
+            <div key={label as string} className="rounded-xl bg-surface py-2 shadow-card">
+              <p className={cn("text-lg font-bold tabular-nums", color as string)}>{value as number}</p>
+              <p className="text-xs text-text-secondary">{label as string}</p>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {academy.classes.length > 0 ? (
+        <div className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1">
+          <FilterChip selected={classId === "ALL"} onClick={() => setClassId("ALL")}>전체</FilterChip>
+          {academy.classes.map((item) => (
+            <FilterChip key={item.id} selected={classId === item.id} onClick={() => setClassId(item.id)}>
+              {item.name}
+            </FilterChip>
+          ))}
+          <FilterChip selected={classId === "NONE"} onClick={() => setClassId("NONE")}>반 없음</FilterChip>
+        </div>
+      ) : null}
+
+      {result ? (
+        <Notice tone={result.tone} className="mt-3" onClose={() => setResult(null)}>
+          {result.text}
+        </Notice>
+      ) : null}
+
+      <div className="mt-3">
+        {day.isLoading ? <Skeleton className="h-48" /> : null}
+        {!day.isLoading && (day.data?.rows.length ?? 0) === 0 ? (
+          <EmptyState
+            icon={<CalendarCheck size={22} />}
+            title="출결을 체크할 원생이 없어요"
+            description="원생을 등록하면 날짜별로 출석·지각·결석을 체크할 수 있어요."
+            action={<ButtonLink href="/studio/roster">원생 등록하기</ButtonLink>}
+          />
+        ) : null}
+        {rows.length > 0 ? (
+          <>
+            {unchecked.length > 0 ? (
+              <div className="mb-2 flex justify-end">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={save.isPending}
+                  onClick={() => save.mutate(unchecked.map((row) => ({ studentId: row.student.id, status: "PRESENT" as const })))}
+                >
+                  <CheckCheck size={16} /> 미체크 {unchecked.length}명 모두 출석
+                </Button>
+              </div>
+            ) : null}
+            <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-surface shadow-card">
+              {rows.map((row) => (
+                <li key={row.student.id} className="flex items-center gap-2 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[15px] font-semibold text-text-primary">{row.student.name}</p>
+                    <p className="truncate text-xs text-text-tertiary">
+                      {row.student.class?.name ?? "반 없음"}
+                      {row.status === "ABSENT" ? (row.notifiedAt ? " · 결석 알림 보냄" : " · 알림 안 보냄") : ""}
+                    </p>
+                  </div>
+                  <div role="group" aria-label={`${row.student.name} 출결`} className="flex shrink-0 gap-1 rounded-xl bg-background p-1">
+                    {OPTIONS.map((option) => {
+                      const selected = row.status === option.value;
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          aria-pressed={selected}
+                          aria-label={`${row.student.name} ${option.label}`}
+                          disabled={save.isPending}
+                          onClick={() => setStatus(row.student.id, row.status, option.value)}
+                          className={cn(
+                            "h-10 min-w-12 rounded-lg px-2 text-sm font-semibold",
+                            selected ? option.on : "text-text-secondary hover:bg-surface"
+                          )}
+                        >
+                          {option.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 px-1 text-xs text-text-tertiary">한 번 더 누르면 체크가 풀려요. 저장은 누를 때마다 바로 돼요.</p>
+          </>
+        ) : null}
+      </div>
+
+      {absentToNotify.length > 0 ? (
+        <>
+          <div className="h-24" aria-hidden="true" />
+          <StickyActionBar>
+            <Button size="lg" className="w-full" disabled={notify.isPending} onClick={() => setConfirmNotify(true)}>
+              <BellRing size={18} /> 결석 {absentToNotify.length}명 학부모에게 알리기
+            </Button>
+          </StickyActionBar>
+        </>
+      ) : null}
+
+      <ConfirmSheet
+        open={confirmNotify}
+        title={`결석 ${absentToNotify.length}명의 학부모에게 알릴까요?`}
+        description={
+          <>
+            {absentToNotify.map((row) => row.student.name).join(", ")} 학생의 학부모에게 “{dateLabel(date).split(" (")[0]} 수업에 출석하지 않았어요”라는 문자를 보내요.
+          </>
+        }
+        confirmLabel="보내기"
+        busy={notify.isPending}
+        onClose={() => setConfirmNotify(false)}
+        onConfirm={() => notify.mutate(absentToNotify.map((row) => row.student.id))}
+      />
+    </>
+  );
+}
+
+export default function StudioAttendancePage() {
+  return (
+    <StudioPageShell title="출결" description="출석·지각·결석을 체크하고, 결석은 학부모에게 알려요.">
+      {(academy) => <AttendanceBoard key={academy.id} academy={academy} />}
+    </StudioPageShell>
+  );
+}
+

@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { InvoicePaidMethod, InvoiceStatus, RosterStudentStatus } from '@prisma/client';
+import { AttendanceStatus, DiscountType, InvoicePaidMethod, InvoiceStatus, RosterStudentStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -57,6 +57,11 @@ export class RosterStudentInputDto {
   @IsString()
   @MaxLength(200)
   memo?: string;
+
+  @ApiPropertyOptional({ example: '2026-12-15', description: '수업 시작일. 청구하는 달 중간이면 첫 달을 일할 계산한다' })
+  @IsOptional()
+  @IsDateString()
+  startDate?: string;
 }
 
 export class BulkRosterDto {
@@ -77,6 +82,8 @@ export class UpdateRosterStudentDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) monthlyFee?: number | null;
   @IsOptional() @IsString() @MaxLength(200) memo?: string;
   @IsOptional() @IsEnum(RosterStudentStatus) status?: RosterStudentStatus;
+  /** 수업 시작일(YYYY-MM-DD). null이면 지운다 */
+  @IsOptional() @IsDateString() startDate?: string | null;
 }
 
 export class MonthQueryDto {
@@ -95,6 +102,59 @@ export class GenerateInvoicesDto extends MonthQueryDto {
   @IsOptional()
   @IsBoolean()
   send?: boolean;
+
+  @ApiPropertyOptional({ description: '이번 달만 다른 금액 [{ studentId, amount }]', type: 'array' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(300)
+  @ValidateNested({ each: true })
+  @Type(() => AmountOverrideDto)
+  overrides?: AmountOverrideDto[];
+}
+
+export class AmountOverrideDto {
+  @IsUUID() studentId!: string;
+  @Type(() => Number) @IsInt() @Min(0) amount!: number;
+}
+
+export class SiblingDiscountDto {
+  @ApiPropertyOptional({ enum: DiscountType, nullable: true, description: 'null이면 형제 할인 끔' })
+  @IsOptional()
+  @IsEnum(DiscountType)
+  type?: DiscountType | null;
+
+  @ApiProperty({ description: '금액(원) 또는 비율(%)' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  value!: number;
+}
+
+export class AttendanceQueryDto {
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'date는 YYYY-MM-DD 형식이어야 합니다.' })
+  date!: string;
+}
+
+export class AttendanceRecordDto {
+  @IsUUID() studentId!: string;
+  /** null이면 기록을 지운다(미체크) */
+  @IsOptional() @IsEnum(AttendanceStatus) status?: AttendanceStatus | null;
+}
+
+export class SaveAttendanceDto extends AttendanceQueryDto {
+  @IsArray()
+  @ArrayMaxSize(300)
+  @ValidateNested({ each: true })
+  @Type(() => AttendanceRecordDto)
+  records!: AttendanceRecordDto[];
+}
+
+export class NotifyAbsenceDto extends AttendanceQueryDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(300)
+  @IsUUID('all', { each: true })
+  studentIds!: string[];
 }
 
 export class InvoiceIdsDto {
@@ -123,6 +183,12 @@ export class UpdateInvoiceDto {
   @IsInt()
   @Min(0)
   amount?: number;
+
+  @ApiPropertyOptional({ description: '금액을 바꾼 이유(학부모 안내 페이지에 보임)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  note?: string;
 }
 
 export class BankAccountDto {

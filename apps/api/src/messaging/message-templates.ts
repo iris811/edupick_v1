@@ -104,3 +104,18 @@ export function noticeMessage(input: NoticeTemplateInput) {
     },
   };
 }
+
+export interface AbsenceTemplateInput {
+  academyName: string;
+  studentName: string;
+  /** 'YYYY-MM-DD' */
+  date: string;
+}
+
+/** 결석 알림. 알림톡 템플릿은 아직 없어 문자(SMS)로 보낸다 */
+export function absenceMessage(input: AbsenceTemplateInput) {
+  const [, m, d] = input.date.split('-').map(Number);
+  return {
+    smsText: `[${input.academyName}] ${input.studentName} 학생이 ${m}월 ${d}일 수업에 출석하지 않았어요. 사정이 있으면 학원으로 연락 부탁드려요.`,
+  };
+}

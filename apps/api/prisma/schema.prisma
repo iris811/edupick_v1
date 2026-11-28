@@ -166,6 +166,9 @@ model Academy {
   autoRemindDaysAfterDue Int           @default(3)
   /// true면 첫 독촉 뒤 7일마다 다시 보낸다(청구서당 최대 3번)
   autoRemindRepeat       Boolean       @default(true)
+  /// 형제 할인: 같은 학부모 번호의 두 번째 원생부터 적용(첫째는 정가)
+  siblingDiscountType    DiscountType?
+  siblingDiscountValue   Int           @default(0)
   createdAt              DateTime      @default(now())
   updatedAt              DateTime      @updatedAt
 
@@ -175,6 +178,7 @@ model Academy {
   invoices       Invoice[]
   broadcasts     Broadcast[]
   messageLogs    MessageLog[]
+  attendances    Attendance[]
   reviews        Review[]
   shuttleRoutes  ShuttleRoute[]
   fundings       Funding[]
@@ -455,6 +459,19 @@ enum MessageKind {
   INVOICE
   REMINDER
   ANNOUNCEMENT
+  ATTENDANCE
+}
+
+/// 형제 할인 방식
+enum DiscountType {
+  AMOUNT
+  PERCENT
+}
+
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  ABSENT
 }
 
 enum MessageChannel {
@@ -480,13 +497,16 @@ model RosterStudent {
   monthlyFee  Int?
   memo        String?
   status      RosterStudentStatus @default(ACTIVE)
+  /// 수업 시작일. 청구하는 달 중간이면 첫 달 수강료를 일할 계산한다(비우면 정가)
+  startDate   DateTime?
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
 
-  academy  Academy      @relation(fields: [academyId], references: [id], onDelete: Cascade)
-  class    Class?       @relation(fields: [classId], references: [id], onDelete: SetNull)
-  invoices Invoice[]
-  messages MessageLog[]
+  academy     Academy      @relation(fields: [academyId], references: [id], onDelete: Cascade)
+  class       Class?       @relation(fields: [classId], references: [id], onDelete: SetNull)
+  invoices    Invoice[]
+  messages    MessageLog[]
+  attendances Attendance[]
 
   @@index([academyId, status])
   @@index([classId])
@@ -499,6 +519,15 @@ model Invoice {
   studentId        String             @db.Uuid
   billingMonth     String
   amount           Int
+  /// 조정 전 금액(반·원생 수강료). amount와 다르면 조정된 것
+  baseAmount       Int?
+  /// 형제 할인 금액
+  discountAmount   Int                @default(0)
+  /// 학부모에게도 보이는 조정 설명(예: ‘12월 15일 시작 · 17/31일’, ‘형제 할인’)
+  adjustmentNote   String?
+  /// 마지막 발송이 실패했으면 시각과 이유(성공하면 지운다)
+  lastSendFailedAt DateTime?
+  lastSendError    String?
   dueDate          DateTime?
   status           InvoiceStatus      @default(UNPAID)
   payToken         String             @unique
@@ -578,4 +607,23 @@ model PasswordReset {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+}
+
+/// 날짜별 출결. 날짜는 한국 시간 기준 'YYYY-MM-DD'
+model Attendance {
+  id         String           @id @default(uuid()) @db.Uuid
+  academyId  String           @db.Uuid
+  studentId  String           @db.Uuid
+  date       String
+  status     AttendanceStatus
+  /// 결석 알림을 보낸 시각
+  notifiedAt DateTime?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  academy Academy       @relation(fields: [academyId], references: [id], onDelete: Cascade)
+  student RosterStudent @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, date])
+  @@index([academyId, date])
 }

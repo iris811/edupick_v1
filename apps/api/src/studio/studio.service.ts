@@ -16,11 +16,14 @@ import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { MessagingService, DispatchItem } from '../messaging/messaging.service';
 import { invoiceMessage, noticeMessage } from '../messaging/message-templates';
-import { normalizePhone } from '../messaging/messaging.types';
+import { friendlySendError, normalizePhone } from '../messaging/messaging.types';
+import { draftInvoices } from './billing-calc';
+import { depositorMatches } from './depositor-match';
 import { isDueForAutoReminder } from './auto-remind';
 import {
   AutoRemindSettingsDto,
   BankAccountDto,
+  SiblingDiscountDto,
   GenerateInvoicesDto,
   RosterStudentInputDto,
   SendBroadcastDto,
@@ -86,6 +89,8 @@ export class StudioService {
         autoRemindEnabled: true,
         autoRemindDaysAfterDue: true,
         autoRemindRepeat: true,
+        siblingDiscountType: true,
+        siblingDiscountValue: true,
         classes: {
           where: { status: { not: 'CLOSED' } },
           select: { id: true, name: true, monthlyFee: true },
@@ -151,6 +156,17 @@ export class StudioService {
     });
   }
 
+  async updateSiblingDiscount(userId: string, academyId: string, dto: SiblingDiscountDto) {
+    await this.assertAcademy(userId, academyId);
+    if (dto.type === 'PERCENT' && dto.value > 100) throw new BadRequestException('할인율은 100%를 넘을 수 없습니다.');
+    const enabled = Boolean(dto.type && dto.value > 0);
+    return this.prisma.academy.update({
+      where: { id: academyId },
+      data: { siblingDiscountType: enabled ? dto.type : null, siblingDiscountValue: enabled ? dto.value : 0 },
+      select: { id: true, siblingDiscountType: true, siblingDiscountValue: true },
+    });
+  }
+
   // ─── 원생 명단 ───────────────────────────────────────
 
   async listStudents(userId: string, academyId: string) {
@@ -208,6 +224,7 @@ export class StudioService {
         classId: input.classId ?? null,
         monthlyFee: input.monthlyFee ?? null,
         memo: input.memo?.trim() || null,
+        startDate: input.startDate ? parseDueDate(input.startDate) : null,
       });
     });
 
@@ -249,6 +266,7 @@ export class StudioService {
         monthlyFee: dto.monthlyFee === undefined ? undefined : dto.monthlyFee,
         memo: dto.memo === undefined ? undefined : dto.memo.trim() || null,
         status: dto.status,
+        startDate: dto.startDate === undefined ? undefined : dto.startDate ? parseDueDate(dto.startDate) : null,
       },
       include: studentInclude,
     });
@@ -282,17 +300,21 @@ export class StudioService {
       }),
       this.prisma.rosterStudent.findMany({
         where: { academyId, status: RosterStudentStatus.ACTIVE },
-        select: { id: true, name: true, monthlyFee: true, class: { select: { monthlyFee: true } } },
+        select: { id: true, name: true, monthlyFee: true, startDate: true, class: { select: { monthlyFee: true } } },
       }),
     ]);
 
     const billed = new Set(invoices.map((invoice) => invoice.studentId));
+    const monthEnd = new Date(`${month}-01T00:00:00+09:00`);
+    monthEnd.setUTCMonth(monthEnd.getUTCMonth() + 1);
     const notBilled = activeStudents
       .filter((student) => !billed.has(student.id))
       .map((student) => ({
         id: student.id,
         name: student.name,
         fee: student.monthlyFee ?? student.class?.monthlyFee ?? null,
+        // 수업 시작일이 다음 달 이후면 이번 달은 청구하지 않는다
+        startsLater: Boolean(student.startDate && student.startDate >= monthEnd),
       }));
 
     const live = invoices.filter((invoice) => invoice.status !== InvoiceStatus.CANCELLED);
@@ -313,53 +335,93 @@ export class StudioService {
         paidCount: live.filter((invoice) => invoice.status === InvoiceStatus.PAID).length,
         reportedCount: live.filter((invoice) => invoice.status === InvoiceStatus.REPORTED).length,
         unpaidCount: live.filter((invoice) => invoice.status === InvoiceStatus.UNPAID).length,
+        failedCount: live.filter((invoice) => invoice.status === InvoiceStatus.UNPAID && invoice.lastSendFailedAt).length,
         totalAmount: sum(),
         paidAmount: sum(InvoiceStatus.PAID),
         outstandingAmount: sum() - sum(InvoiceStatus.PAID),
       },
-      invoices: invoices.map((invoice) => ({ ...invoice, payUrl: this.messaging.payUrl(invoice.payToken) })),
+      invoices: invoices.map((invoice) => ({
+        ...invoice,
+        payUrl: this.messaging.payUrl(invoice.payToken),
+        // 입금자명이 원생·학부모 이름과 다르면 강사가 통장에서 한 번 더 확인하도록 표시
+        depositorMismatch:
+          invoice.status === InvoiceStatus.REPORTED &&
+          !depositorMatches(invoice.depositorName, [invoice.student.name, invoice.student.parentName]),
+      })),
       notBilled,
+    };
+  }
+
+  /** 이번 달 청구서 초안(아직 청구하지 않은 재원생). 일할 계산·형제 할인·직접 입력 금액을 반영한다 */
+  private async buildDrafts(academyId: string, month: string, overrides: Map<string, number>) {
+    const academy = await this.prisma.academy.findUniqueOrThrow({
+      where: { id: academyId },
+      select: { siblingDiscountType: true, siblingDiscountValue: true },
+    });
+    const students = await this.prisma.rosterStudent.findMany({
+      where: { academyId, status: RosterStudentStatus.ACTIVE },
+      select: {
+        id: true,
+        name: true,
+        parentPhone: true,
+        createdAt: true,
+        startDate: true,
+        monthlyFee: true,
+        class: { select: { monthlyFee: true } },
+        invoices: { where: { billingMonth: month }, select: { id: true } },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    const notBilled = students.filter((student) => student.invoices.length === 0);
+    const result = draftInvoices(
+      notBilled.map((student) => ({
+        id: student.id,
+        name: student.name,
+        parentPhone: student.parentPhone,
+        createdAt: student.createdAt,
+        startDate: student.startDate,
+        fee: student.monthlyFee ?? student.class?.monthlyFee ?? null,
+      })),
+      month,
+      { type: academy.siblingDiscountType, value: academy.siblingDiscountValue },
+      overrides,
+      students,
+    );
+    return { ...result, alreadyExists: students.length - notBilled.length };
+  }
+
+  async previewInvoices(userId: string, academyId: string, month: string) {
+    await this.assertAcademy(userId, academyId);
+    const { drafts, skippedNoFee, notStarted } = await this.buildDrafts(academyId, month, new Map());
+    return {
+      month,
+      drafts,
+      total: drafts.reduce((sum, draft) => sum + draft.amount, 0),
+      skippedNoFee,
+      notStarted,
     };
   }
 
   async generateInvoices(userId: string, academyId: string, dto: GenerateInvoicesDto) {
     await this.assertAcademy(userId, academyId);
     const dueDate = parseDueDate(dto.dueDate);
+    const overrides = new Map((dto.overrides ?? []).map((item) => [item.studentId, item.amount] as [string, number]));
+    const { drafts, skippedNoFee, notStarted, alreadyExists } = await this.buildDrafts(academyId, dto.month, overrides);
 
-    const students = await this.prisma.rosterStudent.findMany({
-      where: { academyId, status: RosterStudentStatus.ACTIVE },
-      select: {
-        id: true,
-        name: true,
-        monthlyFee: true,
-        class: { select: { monthlyFee: true } },
-        invoices: { where: { billingMonth: dto.month }, select: { id: true } },
-      },
-    });
-
-    const skippedNoFee: string[] = [];
-    let alreadyExists = 0;
-    const rows: Prisma.InvoiceCreateManyInput[] = [];
-
-    for (const student of students) {
-      if (student.invoices.length > 0) {
-        alreadyExists += 1;
-        continue;
-      }
-      const amount = student.monthlyFee ?? student.class?.monthlyFee ?? 0;
-      if (!amount) {
-        skippedNoFee.push(student.name);
-        continue;
-      }
-      rows.push({
+    const rows: Prisma.InvoiceCreateManyInput[] = drafts
+      .filter((draft) => draft.amount > 0)
+      .map((draft) => ({
         academyId,
-        studentId: student.id,
+        studentId: draft.studentId,
         billingMonth: dto.month,
-        amount,
+        amount: draft.amount,
+        baseAmount: draft.baseAmount,
+        discountAmount: draft.discountAmount,
+        adjustmentNote: draft.notes.length ? draft.notes.join(' · ') : null,
         dueDate,
         payToken: newPayToken(),
-      });
-    }
+      }));
+    const zeroAmount = drafts.filter((draft) => draft.amount <= 0).map((draft) => draft.name);
 
     // skipDuplicates: 동시에 두 번 눌러도 (studentId, billingMonth) unique로 중복 생성 방지
     const created = rows.length
@@ -375,7 +437,7 @@ export class StudioService {
       sendResult = await this.sendInvoiceMessages(userId, createdIds.map((item) => item.id), 'invoice');
     }
 
-    return { created: created.count, alreadyExists, skippedNoFee, send: sendResult };
+    return { created: created.count, alreadyExists, skippedNoFee, notStarted, zeroAmount, send: sendResult };
   }
 
   async sendInvoiceMessages(userId: string, invoiceIds: string[], mode: 'invoice' | 'reminder') {
@@ -494,8 +556,19 @@ export class StudioService {
       }
     }
 
+    const now = new Date();
+    // 실패한 청구서에는 이유를 남기고, 성공하면 지운다(화면의 ‘발송 실패’ 표시와 다시 보내기)
+    for (const item of failed) {
+      await this.prisma.invoice.update({
+        where: { id: item.invoiceId },
+        data: { lastSendFailedAt: now, lastSendError: friendlySendError(item.error) },
+      });
+    }
     if (sentIds.length) {
-      const now = new Date();
+      await this.prisma.invoice.updateMany({
+        where: { id: { in: sentIds } },
+        data: { lastSendFailedAt: null, lastSendError: null },
+      });
       await this.prisma.invoice.updateMany({
         where: { id: { in: sentIds } },
         data: reminder
@@ -521,9 +594,15 @@ export class StudioService {
 
     const data: Prisma.InvoiceUpdateInput = {};
 
-    if (dto.amount !== undefined) {
-      if (invoice.status === InvoiceStatus.PAID) throw new BadRequestException('완납된 청구는 금액을 바꿀 수 없습니다.');
+    if (dto.amount !== undefined && dto.amount !== invoice.amount) {
+      if (invoice.status !== InvoiceStatus.UNPAID) {
+        throw new BadRequestException('미납 상태인 청구만 금액을 바꿀 수 있습니다.');
+      }
+      if (dto.amount <= 0) throw new BadRequestException('금액은 0원보다 커야 합니다.');
       data.amount = dto.amount;
+      data.baseAmount = invoice.baseAmount ?? invoice.amount;
+      data.discountAmount = 0;
+      data.adjustmentNote = dto.note?.trim() || '이번 달 금액 조정';
     }
 
     if (dto.status === InvoiceStatus.PAID) {
@@ -602,14 +681,96 @@ export class StudioService {
       take: 30,
       include: {
         class: { select: { id: true, name: true } },
-        messages: { select: { status: true } },
+        messages: { select: { status: true, recipientPhone: true, studentId: true }, orderBy: { createdAt: 'asc' } },
       },
     });
-    return broadcasts.map(({ messages, ...broadcast }) => ({
-      ...broadcast,
-      sentCount: messages.filter((message) => message.status === 'SENT').length,
-      failedCount: messages.filter((message) => message.status === 'FAILED').length,
-    }));
+    // 같은 수신자가 다시 보내기로 성공했으면 실패로 세지 않는다(수신자별 마지막 결과)
+    return broadcasts.map(({ messages, ...broadcast }) => {
+      const latest = new Map<string, string>();
+      for (const message of messages) latest.set(message.studentId ?? message.recipientPhone, message.status);
+      const statuses = [...latest.values()];
+      return {
+        ...broadcast,
+        sentCount: statuses.filter((status) => status === 'SENT').length,
+        failedCount: statuses.filter((status) => status === 'FAILED').length,
+      };
+    });
+  }
+
+  /** 공지에서 마지막 결과가 실패인 수신자(원생 이름, 이유) */
+  async listBroadcastFailures(userId: string, broadcastId: string) {
+    const broadcast = await this.loadOwnedBroadcast(userId, broadcastId);
+    const logs = await this.prisma.messageLog.findMany({
+      where: { broadcastId: broadcast.id },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        status: true,
+        recipientPhone: true,
+        error: true,
+        studentId: true,
+        student: { select: { name: true, parentPhone: true } },
+      },
+    });
+    const latest = new Map<string, (typeof logs)[number]>();
+    for (const log of logs) latest.set(log.studentId ?? log.recipientPhone, log);
+    return [...latest.values()]
+      .filter((log) => log.status === 'FAILED')
+      .map((log) => ({
+        studentId: log.studentId,
+        name: log.student?.name ?? null,
+        phone: log.student?.parentPhone ?? log.recipientPhone,
+        // 실패한 뒤 원생 화면에서 번호를 고쳤는지
+        phoneChanged: Boolean(log.student && normalizePhone(log.student.parentPhone) !== log.recipientPhone),
+        reason: friendlySendError(log.error),
+      }));
+  }
+
+  /** 실패한 사람에게만 같은 공지를 다시 보낸다. 원생 번호가 바뀌었으면 새 번호로 보낸다 */
+  async retryBroadcast(userId: string, broadcastId: string) {
+    const broadcast = await this.loadOwnedBroadcast(userId, broadcastId);
+    const failures = await this.listBroadcastFailures(userId, broadcastId);
+    if (failures.length === 0) return { sent: 0, failed: 0 };
+
+    const academy = await this.prisma.academy.findUniqueOrThrow({
+      where: { id: broadcast.academyId },
+      select: { name: true },
+    });
+    const content = noticeMessage({ academyName: academy.name, title: broadcast.title, content: broadcast.content });
+    const templateId = this.messaging.templateId('NOTICE');
+    const recipients = new Map<string, string | null>();
+    for (const failure of failures) {
+      const phone = normalizePhone(failure.phone);
+      if (phone && !recipients.has(phone)) recipients.set(phone, failure.studentId);
+    }
+    const outcomes = await this.messaging.dispatch(
+      broadcast.academyId,
+      [...recipients].map(([phone, studentId]) => ({
+        kind: MessageKind.ANNOUNCEMENT,
+        studentId: studentId ?? undefined,
+        broadcastId: broadcast.id,
+        message: {
+          to: phone,
+          text: content.smsText,
+          subject: content.subject,
+          alimtalk: templateId ? { templateId, variables: content.variables } : undefined,
+        },
+      })),
+    );
+    const sent = outcomes.filter((outcome) => outcome.ok).length;
+    if (sent) {
+      await this.prisma.broadcast.update({ where: { id: broadcast.id }, data: { recipientCount: { increment: sent } } });
+    }
+    return { sent, failed: outcomes.length - sent };
+  }
+
+  private async loadOwnedBroadcast(userId: string, broadcastId: string) {
+    const broadcast = await this.prisma.broadcast.findUnique({
+      where: { id: broadcastId },
+      include: { academy: { select: { ownerId: true } } },
+    });
+    if (!broadcast) throw new NotFoundException('공지를 찾을 수 없습니다.');
+    if (broadcast.academy.ownerId !== userId) throw new ForbiddenException('권한이 없습니다.');
+    return broadcast;
   }
 
   async listMessages(userId: string, academyId: string) {
@@ -640,6 +801,9 @@ export class StudioService {
       studentName: invoice.student.name,
       billingMonth: invoice.billingMonth,
       amount: invoice.amount,
+      baseAmount: invoice.baseAmount,
+      discountAmount: invoice.discountAmount,
+      adjustmentNote: invoice.adjustmentNote,
       dueDate: invoice.dueDate,
       status: invoice.status,
       reportedAt: invoice.reportedAt,

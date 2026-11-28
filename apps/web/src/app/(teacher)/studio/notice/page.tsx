@@ -2,15 +2,15 @@
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Send } from "lucide-react";
+import { RotateCw, Send } from "lucide-react";
 import { StudioPageShell } from "@/components/teacher/StudioPageShell";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { ConfirmSheet, Notice } from "@/components/ui/Feedback";
+import { ConfirmSheet, Notice, Sheet } from "@/components/ui/Feedback";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { Section, StickyActionBar } from "@/components/ui/Layout";
 import { api } from "@/lib/api";
-import { shortDate, type StudioAcademy } from "@/lib/studio";
+import { formatPhone, shortDate, type StudioAcademy } from "@/lib/studio";
 
 interface BroadcastItem {
   id: string;
@@ -20,6 +20,51 @@ interface BroadcastItem {
   sentCount: number;
   failedCount: number;
   class: { id: string; name: string } | null;
+}
+
+interface BroadcastFailure {
+  studentId: string | null;
+  name: string | null;
+  phone: string;
+  phoneChanged: boolean;
+  reason: string;
+}
+
+/** 공지에서 보내지 못한 사람과 이유, 다시 보내기 */
+function FailuresSheet({ broadcast, onClose, onDone }: { broadcast: BroadcastItem | null; onClose: () => void; onDone: (text: string) => void }) {
+  const failures = useQuery({
+    queryKey: ["studio-broadcast-failures", broadcast?.id],
+    queryFn: () => api.get<BroadcastFailure[]>(`/studio/broadcasts/${broadcast!.id}/failures`),
+    enabled: Boolean(broadcast),
+  });
+  const retry = useMutation({
+    mutationFn: () => api.post<{ sent: number; failed: number }>(`/studio/broadcasts/${broadcast!.id}/retry`, {}),
+    onSuccess: (data) => onDone(data.failed ? `${data.sent}명에게 다시 보냈어요 · 이번에도 ${data.failed}명은 보내지 못했어요.` : `${data.sent}명에게 다시 보냈어요.`),
+  });
+  if (!broadcast) return null;
+  const list = failures.data ?? [];
+  return (
+    <Sheet open onClose={onClose} title={`보내지 못한 ${broadcast.failedCount}명`} description={`“${broadcast.title}” 공지`}>
+      <div className="space-y-4">
+        <ul className="divide-y divide-line rounded-xl border border-line">
+          {list.map((item, index) => (
+            <li key={`${item.studentId ?? item.phone}-${index}`} className="px-4 py-3">
+              <p className="text-[15px] font-semibold text-text-primary">
+                {item.name ?? "원생 정보 없음"} <span className="text-sm font-normal text-text-tertiary">{formatPhone(item.phone)}</span>
+              </p>
+              <p className="mt-0.5 text-sm text-danger">{item.reason}</p>
+              {item.phoneChanged ? <p className="mt-0.5 text-xs text-success">번호를 고쳤어요. 다시 보내면 새 번호로 가요.</p> : null}
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs text-text-tertiary">번호가 틀렸다면 원생 화면에서 고친 뒤 다시 보내 주세요.</p>
+        {retry.error instanceof Error ? <Notice tone="danger">{retry.error.message}</Notice> : null}
+        <Button size="lg" className="w-full" disabled={retry.isPending || list.length === 0} onClick={() => retry.mutate()}>
+          <RotateCw size={18} /> {retry.isPending ? "보내는 중…" : `${list.length}명에게 다시 보내기`}
+        </Button>
+      </div>
+    </Sheet>
+  );
 }
 
 interface BroadcastResult {
@@ -41,6 +86,8 @@ function NoticeBoard({ academy }: { academy: StudioAcademy }) {
   const [classId, setClassId] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<BroadcastResult | null>(null);
+  const [failuresOf, setFailuresOf] = useState<BroadcastItem | null>(null);
+  const [retryResult, setRetryResult] = useState<string | null>(null);
 
   const send = useMutation({
     mutationFn: () =>
@@ -67,8 +114,13 @@ function NoticeBoard({ academy }: { academy: StudioAcademy }) {
       {result ? (
         <Notice tone={result.failed ? "warning" : "success"} className="mt-4" onClose={() => setResult(null)}>
           {result.sent}명에게 보냈어요.
-          {result.failed ? ` 실패 ${result.failed}건.` : ""}
+          {result.failed ? ` ${result.failed}명은 보내지 못했어요(보낸 공지 목록에서 다시 보낼 수 있어요).` : ""}
           {result.skippedInvalidPhone ? ` 번호 오류로 ${result.skippedInvalidPhone}명 빠짐.` : ""}
+        </Notice>
+      ) : null}
+      {retryResult ? (
+        <Notice tone="success" className="mt-4" onClose={() => setRetryResult(null)}>
+          {retryResult}
         </Notice>
       ) : null}
       {send.error instanceof Error ? (
@@ -126,8 +178,16 @@ function NoticeBoard({ academy }: { academy: StudioAcademy }) {
               <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-sm text-text-secondary">{item.content}</p>
               <p className="mt-1.5 text-xs text-text-tertiary">
                 {item.class?.name ?? "전체"} · {item.sentCount}명
-                {item.failedCount ? <span className="text-danger"> · 실패 {item.failedCount}</span> : null}
               </p>
+              {item.failedCount ? (
+                <button
+                  type="button"
+                  onClick={() => setFailuresOf(item)}
+                  className="mt-2 inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-danger-soft px-3 text-sm font-semibold text-danger"
+                >
+                  보내지 못한 {item.failedCount}명 · 확인하고 다시 보내기
+                </button>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -139,6 +199,17 @@ function NoticeBoard({ academy }: { academy: StudioAcademy }) {
           <Send size={18} /> {send.isPending ? "보내는 중…" : "공지 보내기"}
         </Button>
       </StickyActionBar>
+
+      <FailuresSheet
+        key={failuresOf?.id ?? "none"}
+        broadcast={failuresOf}
+        onClose={() => setFailuresOf(null)}
+        onDone={(text) => {
+          setFailuresOf(null);
+          setRetryResult(text);
+          void queryClient.invalidateQueries({ queryKey });
+        }}
+      />
 
       <ConfirmSheet
         open={confirming}
