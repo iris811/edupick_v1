@@ -52,6 +52,12 @@ export class MessagingService {
     return `${base}/pay/${token}`;
   }
 
+  /** 빈자리 안내 응답 링크 */
+  waitlistUrl(token: string) {
+    const base = (this.config.get<string>('WEB_BASE_URL') ?? 'http://localhost:3000').replace(/\/$/, '');
+    return `${base}/w/${token}`;
+  }
+
   /** 메시지를 발송하고 결과를 MessageLog에 남긴다. */
   async dispatch(academyId: string, items: DispatchItem[]): Promise<DispatchOutcome[]> {
     const outcomes: DispatchOutcome[] = [];

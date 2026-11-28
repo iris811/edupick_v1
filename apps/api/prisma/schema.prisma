@@ -179,6 +179,8 @@ model Academy {
   broadcasts     Broadcast[]
   messageLogs    MessageLog[]
   attendances    Attendance[]
+  waitlist       WaitlistEntry[]
+  seatOffers     SeatOffer[]
   reviews        Review[]
   shuttleRoutes  ShuttleRoute[]
   fundings       Funding[]
@@ -208,6 +210,8 @@ model Class {
   chatRooms      ChatRoom[]
   rosterStudents RosterStudent[]
   broadcasts     Broadcast[]
+  waitlist       WaitlistEntry[]
+  seatOffers     SeatOffer[]
 
   @@index([academyId])
   @@index([instructorId])
@@ -460,6 +464,29 @@ enum MessageKind {
   REMINDER
   ANNOUNCEMENT
   ATTENDANCE
+  WAITLIST
+}
+
+/// 대기자 상태. 빈자리 안내를 거절해도 WAITING으로 남는다(순번 유지)
+enum WaitlistStatus {
+  WAITING
+  ACCEPTED
+  ENROLLED
+  CANCELLED
+}
+
+enum SeatOfferStatus {
+  OPEN
+  FILLED
+  EXPIRED
+  CLOSED
+}
+
+enum SeatOfferResponse {
+  ACCEPT
+  DECLINE
+  /// 자리가 찬 뒤 수락을 누른 경우
+  LATE
 }
 
 /// 형제 할인 방식
@@ -626,4 +653,67 @@ model Attendance {
 
   @@unique([studentId, date])
   @@index([academyId, date])
+}
+
+/// 타임(반)별 대기자. 순번은 createdAt 순서
+model WaitlistEntry {
+  id          String         @id @default(uuid()) @db.Uuid
+  academyId   String         @db.Uuid
+  classId     String         @db.Uuid
+  childName   String
+  parentName  String?
+  parentPhone String
+  note        String?
+  status      WaitlistStatus @default(WAITING)
+  /// 수락했거나 등록된 시각
+  acceptedAt  DateTime?
+  enrolledAt  DateTime?
+  /// 등록되면 만든 원생
+  studentId   String?        @db.Uuid
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  academy    Academy              @relation(fields: [academyId], references: [id], onDelete: Cascade)
+  class      Class                @relation(fields: [classId], references: [id], onDelete: Cascade)
+  recipients SeatOfferRecipient[]
+
+  @@index([classId, status, createdAt])
+  @@index([academyId, status])
+}
+
+/// 빈자리 안내 한 번. 동시에 보내고 먼저 수락한 사람부터 remaining만큼 배정한다
+model SeatOffer {
+  id        String          @id @default(uuid()) @db.Uuid
+  academyId String          @db.Uuid
+  classId   String          @db.Uuid
+  seats     Int
+  remaining Int
+  status    SeatOfferStatus @default(OPEN)
+  expiresAt DateTime
+  createdAt DateTime        @default(now())
+  closedAt  DateTime?
+
+  academy    Academy              @relation(fields: [academyId], references: [id], onDelete: Cascade)
+  class      Class                @relation(fields: [classId], references: [id], onDelete: Cascade)
+  recipients SeatOfferRecipient[]
+
+  @@index([classId, status])
+  @@index([status, expiresAt])
+}
+
+/// 안내받은 대기자별 링크와 응답
+model SeatOfferRecipient {
+  id          String             @id @default(uuid()) @db.Uuid
+  offerId     String             @db.Uuid
+  entryId     String             @db.Uuid
+  token       String             @unique
+  sentAt      DateTime?
+  sendError   String?
+  respondedAt DateTime?
+  response    SeatOfferResponse?
+
+  offer SeatOffer     @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  entry WaitlistEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+
+  @@unique([offerId, entryId])
 }

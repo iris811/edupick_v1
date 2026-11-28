@@ -251,3 +251,39 @@ export class AutoRemindSettingsDto {
   @IsBoolean()
   repeatWeekly: boolean;
 }
+
+// ─── 대기자 ───
+
+export class AddWaitlistDto {
+  @ApiProperty() @IsUUID() classId!: string;
+  @ApiProperty({ example: '김하린' }) @IsString() @MinLength(1) @MaxLength(40) childName!: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) parentName?: string;
+  @ApiProperty({ example: '010-1234-5678' }) @IsString() @MaxLength(20) parentPhone!: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) note?: string;
+}
+
+export class UpdateWaitlistDto {
+  @IsOptional() @IsString() @MaxLength(200) note?: string;
+  /** CANCELLED: 대기에서 빼기, WAITING: 수락을 되돌려 다시 대기로 */
+  @IsOptional() @IsIn(['CANCELLED', 'WAITING']) status?: 'CANCELLED' | 'WAITING';
+}
+
+export class CreateSeatOfferDto {
+  @ApiPropertyOptional({ description: '보낼 대기자. 비우면 그 타임의 대기자 전체' })
+  @IsOptional() @IsArray() @ArrayMaxSize(100) @IsUUID('all', { each: true }) entryIds?: string[];
+  @ApiPropertyOptional({ description: '안내할 자리 수. 비우면 남은 자리 전부' })
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) seats?: number;
+  @ApiProperty({ enum: [2, 6, 24], description: '응답 마감까지 시간' })
+  @Type(() => Number) @IsIn([2, 6, 24]) expiresInHours!: number;
+}
+
+export class SeatOfferResponseDto {
+  @ApiProperty({ description: 'true: 등록할게요, false: 이번엔 괜찮아요' }) @IsBoolean() accept!: boolean;
+}
+
+export class EnrollWaitlistDto {
+  @ApiPropertyOptional({ example: '2026-12-03', description: '첫 수업일(그 달 중간이면 일할 계산)' })
+  @IsOptional() @IsDateString() startDate?: string;
+  @ApiPropertyOptional({ description: '월 수강료(비우면 반 수강료)' })
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) monthlyFee?: number;
+}

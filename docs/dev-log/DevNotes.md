@@ -97,7 +97,7 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 | 영역 | 폴더 | 주소 | 상태 |
 |---|---|---|---|
 | 소개 | `app/(marketing)/` | `/` (강사 중심), `/parents` (학부모 안내) | 공개 |
-| 강사용 | `app/(teacher)/studio/` | `/studio`, `/studio/{attendance,billing,roster,notice,account,academies,classes}` | 공개(로그인 필요). 하단 탭: 홈·출결·수납·원생·공지, 계정은 홈 오른쪽 위 |
+| 강사용 | `app/(teacher)/studio/` | `/studio`, `/studio/{attendance,billing,roster,notice,waitlist,account,academies,classes}` | 공개(로그인 필요). 하단 탭: 홈·출결·수납·원생·공지, 계정은 홈 오른쪽 위 |
 | 학부모 링크 | `app/(parent)/(link)/` | `/pay/[token]` | 항상 공개, 로그인 없음 |
 | 학부모 앱 | `app/(parent)/(app)/` | `/home`, `/discover`, `/calendar`, `/mypage` | **닫힘** → `/parents`로 이동 |
 | 로그인·가입 | `app/(auth)/` | `/login`, `/signup`, `/forgot-password`, `/kakao/callback`, `/onboarding` | 가입 기본 역할은 강사. 약관 동의·휴대폰 필수 |
@@ -116,6 +116,12 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
   - 누르는 곳은 44px 이상이다.
 - 공통 컴포넌트는 `components/ui/`에 있다(Button, Field, Feedback(Sheet·ConfirmSheet·Notice·SegmentedTabs), Layout(PageHeader·StickyActionBar·EmptyState), Badge, TabBar).
 - 로그인한 화면을 확인할 때는 Edge를 DevTools 프로토콜로 띄워 localStorage에 토큰을 넣고 390px로 캡처한다. 방법은 `docs/dev-log/2026-11-28.md`에 있다. Edge를 `--remote-debugging-port`로 띄우고 `Emulation.setDeviceMetricsOverride`로 화면 크기를 정한다.
+
+### 대기자(빈자리 안내)
+- ‘타임’은 반(`Class`)이고 정원은 `maxStudents`다. 빈자리 계산은 `src/studio/seats.ts`(`openSeats`)에 있다.
+- 선착순은 `SeatOffer.remaining`을 `updateMany(... remaining > 0)`로 줄여서 지킨다. 트랜잭션 밖에서 남은 자리를 읽고 판단하지 않는다.
+- 학부모 링크는 `/w/[token]`(웹), API는 `/public/seat-offers/:token`(호출 제한 있음)이다. `next.config.ts`의 학부모 앱 닫기와 상관없이 항상 열려 있다.
+- 강사용 대기자 목록 응답에는 마지막 안내의 링크 토큰이 들어 있다(화면 테스트와 앞으로 만들 ‘링크 복사’용).
 
 ### 테스트와 CI
 - **테스트 모드(mock)에서 9999로 끝나는 번호는 발송이 일부러 실패한다.** 실패 → 다시 보내기 흐름을 확인할 때 쓴다. 실제 원생 번호가 9999로 끝나도 테스트 모드에서는 실패로 보인다(실제 발송으로 바꾸면 해당 없음).

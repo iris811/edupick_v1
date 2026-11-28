@@ -1,0 +1,433 @@
+"use client";
+
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BellRing, ChevronRight, ClipboardList, Plus, UserPlus, Users } from "lucide-react";
+import { StudioPageShell } from "@/components/teacher/StudioPageShell";
+import { StatusBadge } from "@/components/ui/Badge";
+import { Button, ButtonLink } from "@/components/ui/Button";
+import { ConfirmSheet, Notice, SegmentedTabs, Sheet } from "@/components/ui/Feedback";
+import { Field, Input } from "@/components/ui/Field";
+import { EmptyState, Section, Skeleton } from "@/components/ui/Layout";
+import { api } from "@/lib/api";
+import {
+  type AcceptedWaitlistEntry,
+  deadlineLabel,
+  formatPhone,
+  type SeatSlot,
+  type StudioAcademy,
+  todayKst,
+  type WaitlistEntry,
+  won,
+} from "@/lib/studio";
+import { cn } from "@/lib/utils";
+
+type Result = { tone: "success" | "warning" | "danger"; text: string } | null;
+const errorText = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback);
+
+function lastOfferText(entry: WaitlistEntry) {
+  const last = entry.lastOffer;
+  if (!last) return null;
+  if (last.sendError) return { tone: "danger" as const, text: `안내 실패 · ${last.sendError}` };
+  if (last.response === "ACCEPT") return { tone: "success" as const, text: "수락" };
+  if (last.response === "DECLINE") return { tone: "neutral" as const, text: "지난 안내 거절" };
+  if (last.response === "LATE") return { tone: "neutral" as const, text: "마감 뒤 신청" };
+  if (last.offer.status === "OPEN") return { tone: "info" as const, text: "응답 기다리는 중" };
+  return { tone: "neutral" as const, text: "지난 안내 무응답" };
+}
+
+/** 수락한 대기자를 원생으로 등록 */
+function EnrollSheet({ entry, academyId, onClose, onDone }: { entry: AcceptedWaitlistEntry | null; academyId: string; onClose: () => void; onDone: (r: Result) => void }) {
+  const queryClient = useQueryClient();
+  const [startDate, setStartDate] = useState(todayKst());
+  const [fee, setFee] = useState("");
+  const enroll = useMutation({
+    mutationFn: () =>
+      api.post<{ cancelledOthers: number; confirmSent: boolean; confirmError: string | null }>(`/studio/waitlist/${entry!.id}/enroll`, {
+        startDate: startDate || undefined,
+        monthlyFee: fee.trim() ? Number(fee.replace(/[^\d]/g, "")) : undefined,
+      }),
+    onSuccess: (data) => {
+      void queryClient.invalidateQueries({ queryKey: ["studio-slots", academyId] });
+      void queryClient.invalidateQueries({ queryKey: ["studio-waitlist"] });
+      void queryClient.invalidateQueries({ queryKey: ["studio-waitlist-accepted", academyId] });
+      void queryClient.invalidateQueries({ queryKey: ["studio-roster"] });
+      void queryClient.invalidateQueries({ queryKey: ["studio-academies"] });
+      const parts = [`${entry!.childName} 학생을 원생으로 등록했어요`];
+      parts.push(data.confirmSent ? "확정 문자를 보냈어요" : `확정 문자를 보내지 못했어요(${data.confirmError ?? "알 수 없는 이유"})`);
+      if (data.cancelledOthers) parts.push(`다른 타임 대기 ${data.cancelledOthers}건은 정리했어요`);
+      onDone({ tone: data.confirmSent ? "success" : "warning", text: parts.join(" · ") });
+    },
+  });
+
+  return (
+    <Sheet open={entry !== null} onClose={onClose} title={entry ? `${entry.childName} 학생 원생으로 등록` : ""} description={entry?.slot}>
+      {entry ? (
+        <div className="space-y-4">
+          <Field label="첫 수업일" hint="이번 달 중간이면 첫 달 수강료가 일할 계산돼요.">
+            <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+          </Field>
+          <Field label="월 수강료" optional hint={`비우면 반 수강료 ${won(entry.class.monthlyFee)}`}>
+            <Input inputMode="numeric" value={fee} onChange={(e) => setFee(e.target.value)} placeholder={String(entry.class.monthlyFee)} />
+          </Field>
+          <p className="text-sm text-text-secondary">
+            학부모 {entry.parentName ?? ""} {formatPhone(entry.parentPhone)}에게 등록 확정 문자가 가요.
+          </p>
+          {enroll.error ? <Notice tone="danger">{errorText(enroll.error, "등록하지 못했어요.")}</Notice> : null}
+          <Button size="lg" className="w-full" disabled={enroll.isPending} onClick={() => enroll.mutate()}>
+            {enroll.isPending ? "등록하는 중…" : "등록하고 확정 문자 보내기"}
+          </Button>
+        </div>
+      ) : null}
+    </Sheet>
+  );
+}
+
+function AddEntryForm({ academyId, classId, onDone }: { academyId: string; classId: string; onDone: () => void }) {
+  const queryClient = useQueryClient();
+  const [form, setForm] = useState({ childName: "", parentName: "", parentPhone: "", note: "" });
+  const add = useMutation({
+    mutationFn: () =>
+      api.post(`/studio/academies/${academyId}/waitlist`, {
+        classId,
+        childName: form.childName.trim(),
+        parentName: form.parentName.trim() || undefined,
+        parentPhone: form.parentPhone.trim(),
+        note: form.note.trim() || undefined,
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["studio-waitlist", classId] });
+      void queryClient.invalidateQueries({ queryKey: ["studio-slots", academyId] });
+      onDone();
+    },
+  });
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="아이 이름">
+          <Input value={form.childName} onChange={(e) => setForm({ ...form, childName: e.target.value })} placeholder="김하린" />
+        </Field>
+        <Field label="학부모 이름" optional>
+          <Input value={form.parentName} onChange={(e) => setForm({ ...form, parentName: e.target.value })} placeholder="김지은" />
+        </Field>
+      </div>
+      <Field label="학부모 휴대폰">
+        <Input inputMode="tel" value={form.parentPhone} onChange={(e) => setForm({ ...form, parentPhone: e.target.value })} placeholder="010-1234-5678" />
+      </Field>
+      <Field label="메모" optional>
+        <Input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="예: 화요일만 가능" />
+      </Field>
+      {add.error ? <Notice tone="danger">{errorText(add.error, "추가하지 못했어요.")}</Notice> : null}
+      <Button size="lg" className="w-full" disabled={!form.childName.trim() || !form.parentPhone.trim() || add.isPending} onClick={() => add.mutate()}>
+        {add.isPending ? "추가하는 중…" : "대기자로 추가하기"}
+      </Button>
+    </div>
+  );
+}
+
+function OfferForm({ academy, slot, waiting, onDone }: { academy: StudioAcademy; slot: SeatSlot; waiting: WaitlistEntry[]; onDone: (r: Result) => void }) {
+  const queryClient = useQueryClient();
+  const [seats, setSeats] = useState(String(slot.openSeats));
+  const [hours, setHours] = useState<"2" | "6" | "24">("6");
+  const [limit, setLimit] = useState("ALL");
+  const targets = limit === "ALL" ? waiting : waiting.slice(0, Number(limit));
+  const offer = useMutation({
+    mutationFn: () =>
+      api.post<{ sent: number; failed: Array<{ name: string; reason: string }>; expiresAt: string }>(`/studio/classes/${slot.classId}/seat-offers`, {
+        seats: Number(seats),
+        expiresInHours: Number(hours),
+        entryIds: limit === "ALL" ? undefined : targets.map((entry) => entry.id),
+      }),
+    onSuccess: (data) => {
+      void queryClient.invalidateQueries({ queryKey: ["studio-slots", academy.id] });
+      void queryClient.invalidateQueries({ queryKey: ["studio-waitlist", slot.classId] });
+      const parts = [`대기자 ${data.sent}명에게 빈자리를 알렸어요 · ${deadlineLabel(data.expiresAt)} 마감`];
+      if (data.failed.length) parts.push(`보내지 못함: ${data.failed.map((item) => `${item.name}(${item.reason})`).join(", ")}`);
+      onDone({ tone: data.failed.length ? "warning" : "success", text: parts.join(" · ") });
+    },
+  });
+
+  const limitOptions = ["ALL", ...[1, 2, 3, 5, 10].filter((n) => n < waiting.length).map(String)];
+  return (
+    <div className="space-y-4">
+      {slot.openSeats > 1 ? (
+        <Field label="안내할 자리">
+          <SegmentedTabs<string>
+            ariaLabel="안내할 자리"
+            value={seats}
+            onChange={setSeats}
+            items={Array.from({ length: Math.min(slot.openSeats, 4) }, (_, i) => ({ value: String(i + 1), label: `${i + 1}자리` }))}
+          />
+        </Field>
+      ) : null}
+      {limitOptions.length > 1 ? (
+        <Field label="보낼 대기자">
+          <SegmentedTabs<string>
+            ariaLabel="보낼 대기자"
+            value={limit}
+            onChange={setLimit}
+            items={limitOptions.map((value) => ({ value, label: value === "ALL" ? `전체 ${waiting.length}명` : `앞 ${value}명` }))}
+          />
+        </Field>
+      ) : null}
+      <Field label="응답 마감">
+        <SegmentedTabs<"2" | "6" | "24">
+          ariaLabel="응답 마감"
+          value={hours}
+          onChange={setHours}
+          items={[
+            { value: "2", label: "2시간" },
+            { value: "6", label: "6시간" },
+            { value: "24", label: "하루" },
+          ]}
+        />
+      </Field>
+      <div className="rounded-xl bg-surface-muted px-4 py-3 text-sm leading-6 text-text-secondary">
+        <p className="font-medium text-text-primary">보낼 문자</p>
+        <p className="mt-1 whitespace-pre-line">
+          [{academy.name}] {slot.label}에 자리가 생겼어요.{"\n"}(아이 이름) 학생 등록을 원하시면 마감 시간까지 아래 링크에서 알려 주세요. 먼저 신청하신 분께 드려요.
+        </p>
+      </div>
+      <p className="text-sm text-text-secondary">
+        먼저 ‘등록할게요’를 누른 {seats === "1" ? "한 분" : `${seats}분`}께 자리가 가요. 거절하거나 늦은 분은 순번이 그대로예요.
+      </p>
+      {offer.error ? <Notice tone="danger">{errorText(offer.error, "보내지 못했어요.")}</Notice> : null}
+      <Button size="lg" className="w-full" disabled={offer.isPending || targets.length === 0} onClick={() => offer.mutate()}>
+        {offer.isPending ? "보내는 중…" : `대기자 ${targets.length}명에게 알리기`}
+      </Button>
+    </div>
+  );
+}
+
+function SlotSheet({ academy, slot, onClose, onResult }: { academy: StudioAcademy; slot: SeatSlot | null; onClose: () => void; onResult: (r: Result) => void }) {
+  const queryClient = useQueryClient();
+  const [mode, setMode] = useState<"detail" | "add" | "offer">("detail");
+  const [removing, setRemoving] = useState<WaitlistEntry | null>(null);
+  const entries = useQuery({
+    queryKey: ["studio-waitlist", slot?.classId],
+    queryFn: () => api.get<WaitlistEntry[]>(`/studio/classes/${slot!.classId}/waitlist`),
+    enabled: slot !== null,
+  });
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: ["studio-waitlist", slot?.classId] });
+    void queryClient.invalidateQueries({ queryKey: ["studio-slots", academy.id] });
+  };
+  const remove = useMutation({
+    mutationFn: (id: string) => api.patch(`/studio/waitlist/${id}`, { status: "CANCELLED" }),
+    onSuccess: () => {
+      setRemoving(null);
+      invalidate();
+    },
+  });
+  const close = useMutation({
+    mutationFn: (offerId: string) => api.post(`/studio/seat-offers/${offerId}/close`, {}),
+    onSuccess: invalidate,
+  });
+
+  const waiting = (entries.data ?? []).filter((entry) => entry.status === "WAITING");
+  const accepted = (entries.data ?? []).filter((entry) => entry.status === "ACCEPTED");
+  const handleClose = () => {
+    setMode("detail");
+    onClose();
+  };
+
+  const title = mode === "add" ? "대기자 추가" : mode === "offer" ? "빈자리 알리기" : slot?.label ?? "";
+  return (
+    <>
+      <Sheet open={slot !== null} onClose={handleClose} title={title} description={mode === "detail" && slot ? `재원 ${slot.activeCount}/${slot.capacity}명` : slot?.label}>
+        {slot && mode === "add" ? <AddEntryForm academyId={academy.id} classId={slot.classId} onDone={() => setMode("detail")} /> : null}
+        {slot && mode === "offer" ? (
+          <OfferForm
+            academy={academy}
+            slot={slot}
+            waiting={waiting}
+            onDone={(r) => {
+              onResult(r);
+              handleClose();
+            }}
+          />
+        ) : null}
+        {slot && mode === "detail" ? (
+          <div className="space-y-4">
+            {slot.offer ? (
+              <Notice tone="info">
+                <b>빈자리 {slot.offer.seats}자리 안내 중</b> · {slot.offer.recipients}명에게 보냄 · {deadlineLabel(slot.offer.expiresAt)} 마감
+                {slot.offer.remaining < slot.offer.seats ? ` · ${slot.offer.seats - slot.offer.remaining}명 수락` : ""}
+                <Button variant="secondary" size="sm" className="mt-2 w-full" disabled={close.isPending} onClick={() => close.mutate(slot.offer!.id)}>
+                  안내 마감하기
+                </Button>
+              </Notice>
+            ) : slot.openSeats > 0 && waiting.length > 0 ? (
+              <Button size="lg" className="w-full" onClick={() => setMode("offer")}>
+                <BellRing size={18} /> 빈자리 {slot.openSeats}자리 대기자에게 알리기
+              </Button>
+            ) : slot.openSeats > 0 ? (
+              <Notice tone="info">빈자리가 {slot.openSeats}자리 있어요. 대기자를 추가하면 바로 알릴 수 있어요.</Notice>
+            ) : null}
+            {accepted.length > 0 ? (
+              <Notice tone="success">수락 {accepted.length}명 · 화면 위 ‘수락한 대기자’에서 원생으로 등록해 주세요.</Notice>
+            ) : null}
+
+            {entries.isLoading ? <Skeleton className="h-24" /> : null}
+            {waiting.length === 0 && !entries.isLoading ? (
+              <p className="rounded-xl bg-surface-muted px-4 py-5 text-center text-sm text-text-secondary">대기자가 없어요.</p>
+            ) : (
+              <ol className="divide-y divide-line rounded-xl border border-line">
+                {waiting.map((entry) => {
+                  const last = lastOfferText(entry);
+                  return (
+                    <li key={entry.id} className="flex items-center gap-3 px-3 py-3">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-bold text-primary">{entry.position}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-2">
+                          <span className="truncate text-[15px] font-semibold text-text-primary">{entry.childName}</span>
+                          {last ? <StatusBadge tone={last.tone}>{last.text}</StatusBadge> : null}
+                        </span>
+                        <span className="block truncate text-sm text-text-secondary">
+                          {entry.parentName ? `${entry.parentName} · ` : ""}
+                          {formatPhone(entry.parentPhone)}
+                          {entry.note ? ` · ${entry.note}` : ""}
+                        </span>
+                      </span>
+                      <Button variant="ghost" size="sm" aria-label={`${entry.childName} 대기에서 빼기`} onClick={() => setRemoving(entry)}>
+                        빼기
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+            <Button variant="secondary" className="w-full" onClick={() => setMode("add")}>
+              <Plus size={18} /> 대기자 추가
+            </Button>
+          </div>
+        ) : null}
+      </Sheet>
+      <ConfirmSheet
+        open={removing !== null}
+        title={removing ? `${removing.childName} 학생을 대기에서 뺄까요?` : ""}
+        description="뺀 뒤에는 빈자리 안내를 받지 않아요."
+        confirmLabel="대기에서 빼기"
+        tone="danger"
+        busy={remove.isPending}
+        onConfirm={() => removing && remove.mutate(removing.id)}
+        onClose={() => setRemoving(null)}
+      />
+    </>
+  );
+}
+
+function WaitlistBoard({ academy }: { academy: StudioAcademy }) {
+  const [selected, setSelected] = useState<string | null>(null);
+  const [enrolling, setEnrolling] = useState<AcceptedWaitlistEntry | null>(null);
+  const [result, setResult] = useState<Result>(null);
+  const slots = useQuery({
+    queryKey: ["studio-slots", academy.id],
+    queryFn: () => api.get<SeatSlot[]>(`/studio/academies/${academy.id}/slots`),
+  });
+  const accepted = useQuery({
+    queryKey: ["studio-waitlist-accepted", academy.id],
+    queryFn: () => api.get<AcceptedWaitlistEntry[]>(`/studio/academies/${academy.id}/waitlist/accepted`),
+  });
+
+  if (slots.isLoading) return <Skeleton className="mt-5 h-56" />;
+  if (slots.error) return <Notice tone="danger" className="mt-5">{errorText(slots.error, "불러오지 못했어요.")}</Notice>;
+  const list = slots.data ?? [];
+  const slot = list.find((item) => item.classId === selected) ?? null;
+
+  if (list.length === 0) {
+    return (
+      <EmptyState
+        className="mt-5"
+        icon={<ClipboardList size={22} />}
+        title="먼저 타임(반)을 만들어 주세요"
+        description="요일·시간과 정원을 넣어 반을 만들면, 타임마다 대기자를 받고 빈자리를 알릴 수 있어요."
+        action={<ButtonLink href="/studio/classes">반 만들기</ButtonLink>}
+      />
+    );
+  }
+
+  return (
+    <>
+      {result ? (
+        <Notice tone={result.tone} className="mt-4" onClose={() => setResult(null)}>
+          {result.text}
+        </Notice>
+      ) : null}
+
+      {(accepted.data ?? []).length > 0 ? (
+        <Section title="수락한 대기자">
+          <ul className="space-y-2">
+            {accepted.data!.map((entry) => (
+              <li key={entry.id} className="flex items-center gap-3 rounded-2xl bg-surface px-4 py-3 shadow-card">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-success-soft text-success">
+                  <UserPlus size={20} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-semibold text-text-primary">{entry.childName}</span>
+                  <span className="block truncate text-sm text-text-secondary">{entry.slot}</span>
+                </span>
+                <Button size="sm" onClick={() => setEnrolling(entry)}>
+                  원생으로 등록
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      ) : null}
+
+      <Section title="타임별 정원과 대기">
+        <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-surface shadow-card">
+          {list.map((item) => {
+            const full = item.activeCount + item.acceptedPending >= item.capacity;
+            return (
+              <li key={item.classId}>
+                <button type="button" onClick={() => setSelected(item.classId)} className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-muted">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] font-semibold text-text-primary">{item.label}</span>
+                    <span className="mt-1 flex flex-wrap items-center gap-1.5">
+                      <span className={cn("text-sm tabular-nums", full ? "text-text-secondary" : "font-semibold text-text-primary")}>
+                        {item.activeCount}/{item.capacity}명
+                      </span>
+                      {item.offer ? (
+                        <StatusBadge tone="info">안내 중 · {deadlineLabel(item.offer.expiresAt)} 마감</StatusBadge>
+                      ) : item.openSeats > 0 ? (
+                        <StatusBadge tone="success">빈자리 {item.openSeats}</StatusBadge>
+                      ) : null}
+                      {item.waitingCount > 0 ? <StatusBadge tone="neutral">대기 {item.waitingCount}</StatusBadge> : null}
+                      {item.acceptedPending > 0 ? <StatusBadge tone="warning">수락 {item.acceptedPending}</StatusBadge> : null}
+                    </span>
+                  </span>
+                  <ChevronRight size={18} className="shrink-0 text-text-tertiary" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="mt-2 flex items-center gap-1.5 px-1 text-xs text-text-tertiary">
+          <Users size={14} /> 정원은 반 관리에서 바꿀 수 있어요. 원생이 휴원·퇴원하면 빈자리로 보여요.
+        </p>
+      </Section>
+
+      <SlotSheet key={selected ?? "none"} academy={academy} slot={slot} onClose={() => setSelected(null)} onResult={setResult} />
+      <EnrollSheet
+        key={enrolling?.id ?? "none"}
+        entry={enrolling}
+        academyId={academy.id}
+        onClose={() => setEnrolling(null)}
+        onDone={(r) => {
+          setEnrolling(null);
+          setResult(r);
+        }}
+      />
+    </>
+  );
+}
+
+export default function StudioWaitlistPage() {
+  return (
+    <StudioPageShell title="타임·대기자" description="빈자리가 생기면 대기자에게 한 번에 알리고, 먼저 수락한 분께 드려요." backHref="/studio">
+      {(academy) => <WaitlistBoard key={academy.id} academy={academy} />}
+    </StudioPageShell>
+  );
+}

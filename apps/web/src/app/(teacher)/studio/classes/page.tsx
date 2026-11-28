@@ -177,7 +177,7 @@ function ClassForm({
         <Field label="월 수강료">
           <Input inputMode="numeric" value={form.monthlyFee} onChange={(e) => set({ monthlyFee: e.target.value })} placeholder="180000" />
         </Field>
-        <Field label="정원">
+        <Field label="정원" hint="한 타임 최대 인원. 대기자 빈자리 계산에 써요.">
           <Input inputMode="numeric" value={form.maxStudents} onChange={(e) => set({ maxStudents: e.target.value })} />
         </Field>
       </div>

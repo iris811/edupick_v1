@@ -16,6 +16,10 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import {
+  AddWaitlistDto,
+  CreateSeatOfferDto,
+  EnrollWaitlistDto,
+  UpdateWaitlistDto,
   AttendanceQueryDto,
   AutoRemindSettingsDto,
   BankAccountDto,
@@ -33,6 +37,7 @@ import {
 } from './dto/studio.dto';
 import { StudioService } from './studio.service';
 import { AttendanceService } from './attendance.service';
+import { WaitlistService } from './waitlist.service';
 
 const userId = (req: Request) => (req as any).user.id as string;
 
@@ -44,6 +49,7 @@ export class StudioController {
   constructor(
     private readonly studio: StudioService,
     private readonly attendance: AttendanceService,
+    private readonly waitlist: WaitlistService,
   ) {}
 
   @Get('messaging/status')
@@ -261,5 +267,55 @@ export class StudioController {
     @Query() query: MonthQueryDto,
   ) {
     return this.attendance.studentMonth(userId(req), studentId, query.month);
+  }
+
+  // ─── 대기자 ───
+
+  @Get('academies/:academyId/slots')
+  @ApiOperation({ summary: '타임(반)별 정원·재원생·대기·빈자리' })
+  slots(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string) {
+    return this.waitlist.slots(userId(req), academyId);
+  }
+
+  @Get('academies/:academyId/waitlist/accepted')
+  @ApiOperation({ summary: '수락했지만 아직 원생 등록 전인 대기자' })
+  acceptedWaitlist(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string) {
+    return this.waitlist.pendingAccepted(userId(req), academyId);
+  }
+
+  @Post('academies/:academyId/waitlist')
+  @ApiOperation({ summary: '대기자 추가' })
+  addWaitlist(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string, @Body() dto: AddWaitlistDto) {
+    return this.waitlist.addEntry(userId(req), academyId, dto);
+  }
+
+  @Get('classes/:classId/waitlist')
+  @ApiOperation({ summary: '한 타임의 대기자(순번순)' })
+  listWaitlist(@Req() req: Request, @Param('classId', ParseUUIDPipe) classId: string) {
+    return this.waitlist.listEntries(userId(req), classId);
+  }
+
+  @Patch('waitlist/:entryId')
+  @ApiOperation({ summary: '대기자 메모 수정, 대기에서 빼기, 다시 대기로' })
+  updateWaitlist(@Req() req: Request, @Param('entryId', ParseUUIDPipe) entryId: string, @Body() dto: UpdateWaitlistDto) {
+    return this.waitlist.updateEntry(userId(req), entryId, dto);
+  }
+
+  @Post('waitlist/:entryId/enroll')
+  @ApiOperation({ summary: '대기자를 원생으로 등록하고 확정 문자 발송' })
+  enrollWaitlist(@Req() req: Request, @Param('entryId', ParseUUIDPipe) entryId: string, @Body() dto: EnrollWaitlistDto) {
+    return this.waitlist.enroll(userId(req), entryId, dto);
+  }
+
+  @Post('classes/:classId/seat-offers')
+  @ApiOperation({ summary: '빈자리 안내(대기자에게 동시 발송, 선착순 수락)' })
+  createSeatOffer(@Req() req: Request, @Param('classId', ParseUUIDPipe) classId: string, @Body() dto: CreateSeatOfferDto) {
+    return this.waitlist.createOffer(userId(req), classId, dto);
+  }
+
+  @Post('seat-offers/:offerId/close')
+  @ApiOperation({ summary: '빈자리 안내 마감' })
+  closeSeatOffer(@Req() req: Request, @Param('offerId', ParseUUIDPipe) offerId: string) {
+    return this.waitlist.closeOffer(userId(req), offerId);
   }
 }

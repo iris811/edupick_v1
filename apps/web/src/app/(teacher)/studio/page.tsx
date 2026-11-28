@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, BellRing, CalendarCheck, Check, ChevronRight, Megaphone, ReceiptText, UserRound, WalletCards } from "lucide-react";
+import { AlertTriangle, BellRing, CalendarCheck, Check, ChevronRight, Megaphone, ReceiptText, UserPlus, UserRound, Users, WalletCards } from "lucide-react";
 import { BankAccountSheet } from "@/components/teacher/BankAccountSheet";
 import { StudioPageShell } from "@/components/teacher/StudioPageShell";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Section, Skeleton } from "@/components/ui/Layout";
 import { api } from "@/lib/api";
-import { currentMonth, type InvoiceBoard, monthLabel, type StudioAcademy, won } from "@/lib/studio";
+import { type AcceptedWaitlistEntry, currentMonth, type InvoiceBoard, monthLabel, type SeatSlot, type StudioAcademy, won } from "@/lib/studio";
 import { cn } from "@/lib/utils";
 
 interface SetupStep {
@@ -95,7 +95,20 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
     queryFn: () => api.get<InvoiceBoard>(`/studio/academies/${academy.id}/invoices`, { month }),
   });
 
+  const slots = useQuery({
+    queryKey: ["studio-slots", academy.id],
+    queryFn: () => api.get<SeatSlot[]>(`/studio/academies/${academy.id}/slots`),
+  });
+  const accepted = useQuery({
+    queryKey: ["studio-waitlist-accepted", academy.id],
+    queryFn: () => api.get<AcceptedWaitlistEntry[]>(`/studio/academies/${academy.id}/waitlist/accepted`),
+  });
+
   if (board.isLoading) return <Skeleton className="mt-5 h-64" />;
+
+  const acceptedCount = accepted.data?.length ?? 0;
+  // 대기자가 있는데 아직 알리지 않은 빈자리
+  const seatsToOffer = (slots.data ?? []).filter((slot) => slot.openSeats > 0 && slot.waitingCount > 0 && !slot.offer);
 
   const summary = board.data?.summary;
   // 수강료가 있어 바로 청구할 수 있는 원생만 센다
@@ -153,6 +166,24 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
                   description="번호를 확인하고 다시 보내 주세요."
                 />
               ) : null}
+              {acceptedCount > 0 ? (
+                <TodoRow
+                  href="/studio/waitlist"
+                  tone="warning"
+                  icon={<UserPlus size={20} />}
+                  title={`대기자 수락 ${acceptedCount}건`}
+                  description="원생으로 등록하고 확정 문자를 보내 주세요."
+                />
+              ) : null}
+              {seatsToOffer.length > 0 ? (
+                <TodoRow
+                  href="/studio/waitlist"
+                  tone="info"
+                  icon={<Users size={20} />}
+                  title={seatsToOffer.length === 1 ? `${seatsToOffer[0].label} 빈자리 ${seatsToOffer[0].openSeats}` : `빈자리 있는 타임 ${seatsToOffer.length}개`}
+                  description={`대기 ${seatsToOffer.reduce((sum, slot) => sum + slot.waitingCount, 0)}명에게 한 번에 알릴 수 있어요.`}
+                />
+              ) : null}
               {summary.reportedCount > 0 ? (
                 <TodoRow
                   href="/studio/billing"
@@ -180,7 +211,7 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
                   description={academy.autoRemindEnabled ? "자동 독촉이 켜져 있어요. 직접 보낼 수도 있어요." : "한 번에 독촉을 보내거나 자동 독촉을 켤 수 있어요."}
                 />
               ) : null}
-              {summary.reportedCount === 0 && notBilled === 0 && summary.unpaidCount === 0 && summary.failedCount === 0 ? (
+              {summary.reportedCount === 0 && notBilled === 0 && summary.unpaidCount === 0 && summary.failedCount === 0 && acceptedCount === 0 && seatsToOffer.length === 0 ? (
                 <p className="rounded-2xl bg-surface px-4 py-6 text-center text-sm text-text-secondary shadow-card">
                   밀린 일이 없어요. 이번 달 수강료를 모두 받았어요.
                 </p>
@@ -193,6 +224,7 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
       <Section title="바로 가기">
         <div className="space-y-2">
           <TodoRow href="/studio/attendance" tone="info" icon={<CalendarCheck size={20} />} title="오늘 출결 체크하기" description="결석한 원생은 학부모에게 바로 알릴 수 있어요" />
+          <TodoRow href="/studio/waitlist" tone="info" icon={<Users size={20} />} title="타임·대기자 관리" description="빈자리가 생기면 대기자에게 한 번에 알려요" />
           <TodoRow href="/studio/notice" tone="info" icon={<Megaphone size={20} />} title="공지 보내기" description="휴강, 준비물, 행사 안내를 학부모 휴대폰으로" />
         </div>
       </Section>

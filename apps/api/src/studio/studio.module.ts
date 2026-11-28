@@ -4,10 +4,12 @@ import { StudioController } from './studio.controller';
 import { StudioService } from './studio.service';
 import { AutoRemindService } from './auto-remind.service';
 import { AttendanceService } from './attendance.service';
+import { WaitlistService } from './waitlist.service';
+import { PublicWaitlistController } from './public-waitlist.controller';
 
 @Module({
-  controllers: [StudioController, PublicPayController],
-  providers: [StudioService, AutoRemindService, AttendanceService],
+  controllers: [StudioController, PublicPayController, PublicWaitlistController],
+  providers: [StudioService, AutoRemindService, AttendanceService, WaitlistService],
   exports: [StudioService],
 })
 export class StudioModule {}

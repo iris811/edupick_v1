@@ -237,3 +237,61 @@ export function describeSiblingDiscount(academy: Pick<StudioAcademy, "siblingDis
     ? `둘째부터 ${academy.siblingDiscountValue}%`
     : `둘째부터 ${academy.siblingDiscountValue.toLocaleString("ko-KR")}원`;
 }
+
+// ─── 대기자 ───
+
+export interface SeatSlot {
+  classId: string;
+  name: string;
+  /** ‘수영 초급(화·목 14:00)’ */
+  label: string;
+  capacity: number;
+  monthlyFee: number;
+  activeCount: number;
+  waitingCount: number;
+  /** 수락했지만 아직 원생 등록 전 */
+  acceptedPending: number;
+  openSeats: number;
+  offer: { id: string; seats: number; remaining: number; expiresAt: string; recipients: number } | null;
+}
+
+export type WaitlistStatus = "WAITING" | "ACCEPTED" | "ENROLLED" | "CANCELLED";
+export type SeatOfferResponse = "ACCEPT" | "DECLINE" | "LATE";
+
+export interface WaitlistEntry {
+  id: string;
+  classId: string;
+  childName: string;
+  parentName: string | null;
+  parentPhone: string;
+  note: string | null;
+  status: WaitlistStatus;
+  acceptedAt: string | null;
+  createdAt: string;
+  position: number | null;
+  lastOffer: {
+    /** 학부모 응답 링크 토큰(/w/[token]) */
+    token: string;
+    response: SeatOfferResponse | null;
+    respondedAt: string | null;
+    sentAt: string | null;
+    sendError: string | null;
+    offer: { status: "OPEN" | "FILLED" | "EXPIRED" | "CLOSED"; createdAt: string };
+  } | null;
+}
+
+export interface AcceptedWaitlistEntry extends WaitlistEntry {
+  slot: string;
+  class: { id: string; name: string; monthlyFee: number };
+}
+
+/** ‘오늘 오후 6시’ 형태(한국 시간) */
+export function deadlineLabel(value: string) {
+  const fmt = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(d);
+  const target = new Date(value);
+  const today = fmt(new Date());
+  const tomorrow = fmt(new Date(Date.now() + 86_400_000));
+  const day = fmt(target) === today ? "오늘" : fmt(target) === tomorrow ? "내일" : new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", timeZone: "Asia/Seoul" }).format(target);
+  const time = new Intl.DateTimeFormat("ko-KR", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Seoul" }).format(target);
+  return `${day} ${time}`;
+}

@@ -119,3 +119,25 @@ export function absenceMessage(input: AbsenceTemplateInput) {
     smsText: `[${input.academyName}] ${input.studentName} 학생이 ${m}월 ${d}일 수업에 출석하지 않았어요. 사정이 있으면 학원으로 연락 부탁드려요.`,
   };
 }
+
+/** 빈자리 안내(대기자에게). 먼저 수락한 분에게 배정한다는 점을 분명히 쓴다 */
+export function seatOfferMessage(input: { academyName: string; childName: string; slot: string; deadline: string; url: string }) {
+  return {
+    smsText: [
+      `[${input.academyName}] ${input.slot}에 자리가 생겼어요.`,
+      `${input.childName} 학생 등록을 원하시면 ${input.deadline}까지 아래 링크에서 알려 주세요. 먼저 신청하신 분께 드려요.`,
+      input.url,
+    ].join('\n'),
+    subject: `[${input.academyName}] 빈자리 안내`,
+  };
+}
+
+/** 대기자 등록 확정 */
+export function enrollConfirmMessage(input: { academyName: string; childName: string; slot: string; startDate: string | null }) {
+  const start = input.startDate
+    ? ` 첫 수업은 ${Number(input.startDate.slice(5, 7))}월 ${Number(input.startDate.slice(8, 10))}일이에요.`
+    : '';
+  return {
+    smsText: `[${input.academyName}] ${input.childName} 학생 ${input.slot} 등록이 확정됐어요.${start}`,
+  };
+}
