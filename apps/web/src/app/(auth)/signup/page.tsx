@@ -33,6 +33,7 @@ function SignupPageContent() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
+  const [agree, setAgree] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,6 +57,10 @@ function SignupPageContent() {
 
   async function handleSignup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!agree) {
+      setError("이용약관과 개인정보처리방침에 동의해 주세요.");
+      return;
+    }
     setSubmitting(true);
     setError(null);
 
@@ -63,9 +68,10 @@ function SignupPageContent() {
       const response = await api.post<RegisterResponse>("/auth/register", {
         name,
         email,
-        phone: phone || undefined,
+        phone,
         password,
         role: requestedRole,
+        agreeTerms: true,
       });
 
       login(response.user, {
@@ -92,9 +98,19 @@ function SignupPageContent() {
       process.env.NEXT_PUBLIC_KAKAO_REST_API_KEY ??
       process.env.NEXT_PUBLIC_KAKAO_JS_KEY;
 
-    if (!kakaoKey) {
-      alert("카카오 로그인 키가 설정되지 않았습니다.");
+    if (!agree) {
+      setError("이용약관과 개인정보처리방침에 동의해 주세요.");
       return;
+    }
+    if (!kakaoKey) {
+      setError("지금은 카카오로 가입할 수 없어요. 이메일로 가입해 주세요.");
+      return;
+    }
+    try {
+      // 카카오 로그인 후 돌아오는 화면(/kakao/callback)에서 동의 여부를 함께 보낸다
+      window.sessionStorage.setItem("edupick.agreeTerms", "1");
+    } catch {
+      // 저장이 막힌 브라우저: 동의 기록 없이 진행
     }
 
     const redirectUri = `${window.location.origin}/kakao/callback`;
@@ -201,7 +217,7 @@ function SignupPageContent() {
                 </label>
 
                 <label className="block">
-                  <span className="text-sm font-medium text-text-secondary">전화번호</span>
+                  <span className="text-sm font-medium text-text-secondary">휴대폰</span>
                   <div className="mt-1.5 flex h-12 items-center gap-3 rounded-xl border border-line bg-surface px-4 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
                     <Phone size={16} className="text-text-secondary" />
                     <input
@@ -211,8 +227,11 @@ function SignupPageContent() {
                       className="w-full bg-transparent text-base text-text-primary outline-none placeholder:text-text-tertiary"
                       placeholder="010-0000-0000"
                       autoComplete="tel"
+                      inputMode="tel"
+                      required
                     />
                   </div>
+                  <span className="mt-1.5 block text-xs text-text-tertiary">비밀번호를 잊었을 때 이 번호로 인증번호를 보내요.</span>
                 </label>
 
                 <label className="block">
@@ -232,8 +251,22 @@ function SignupPageContent() {
                   </div>
                 </label>
 
+                <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl bg-surface-muted px-4 py-3">
+                  <input
+                    type="checkbox"
+                    checked={agree}
+                    onChange={(event) => setAgree(event.target.checked)}
+                    className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--color-primary)]"
+                  />
+                  <span className="text-sm leading-6 text-text-secondary">
+                    <b className="text-text-primary">[필수]</b>{" "}
+                    <Link href="/terms" target="_blank" className="font-medium text-primary underline-offset-2 hover:underline">이용약관</Link>과{" "}
+                    <Link href="/privacy" target="_blank" className="font-medium text-primary underline-offset-2 hover:underline">개인정보처리방침</Link>에 동의해요.
+                  </span>
+                </label>
+
                 {error ? (
-                  <p className="rounded-2xl bg-danger-soft px-4 py-3 text-sm text-danger">
+                  <p role="alert" className="rounded-2xl bg-danger-soft px-4 py-3 text-sm text-danger">
                     {error}
                   </p>
                 ) : null}

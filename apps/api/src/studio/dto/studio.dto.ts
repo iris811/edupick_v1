@@ -8,6 +8,7 @@ import {
   IsBoolean,
   IsDateString,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -168,4 +169,19 @@ export class ReportDepositDto {
   @MinLength(1)
   @MaxLength(30)
   depositorName!: string;
+}
+
+export class AutoRemindSettingsDto {
+  @ApiProperty({ description: '자동 독촉 켜기' })
+  @IsBoolean()
+  enabled: boolean;
+
+  @ApiProperty({ description: '납부기한 며칠 뒤에 처음 보낼지', enum: [1, 3, 7] })
+  @Type(() => Number)
+  @IsIn([1, 3, 7])
+  daysAfterDue: number;
+
+  @ApiProperty({ description: '첫 독촉 뒤 7일마다 다시 보낼지(청구서당 최대 3번)' })
+  @IsBoolean()
+  repeatWeekly: boolean;
 }

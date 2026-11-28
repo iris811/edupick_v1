@@ -8,7 +8,7 @@ import { Building2, ChevronRight, ClipboardList, LogOut } from "lucide-react";
 import { LoginRequiredCard } from "@/components/auth/LoginRequiredCard";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Notice } from "@/components/ui/Feedback";
+import { ConfirmSheet, Notice } from "@/components/ui/Feedback";
 import { Field, Input } from "@/components/ui/Field";
 import { PageHeader, Section, Skeleton } from "@/components/ui/Layout";
 import { api } from "@/lib/api";
@@ -38,6 +38,7 @@ export default function TeacherAccountPage() {
   const { setUser, logout } = useAuth();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [confirmLeave, setConfirmLeave] = useState(false);
 
   const profile = useQuery({
     queryKey: ["my-profile"],
@@ -57,6 +58,15 @@ export default function TeacherAccountPage() {
     onSuccess: (user) => {
       setUser(user);
       void queryClient.invalidateQueries({ queryKey: ["my-profile"] });
+    },
+  });
+
+  const leave = useMutation({
+    mutationFn: () => api.delete<{ ok: boolean }>("/users/me"),
+    onSuccess: () => {
+      logout();
+      queryClient.clear();
+      router.push("/");
     },
   });
 
@@ -98,7 +108,7 @@ export default function TeacherAccountPage() {
             <Field label="이름">
               <Input value={name} onChange={(e) => setName(e.target.value)} />
             </Field>
-            <Field label="휴대폰" optional>
+            <Field label="휴대폰" hint="비밀번호를 잊었을 때 이 번호로 인증번호를 보내요.">
               <Input inputMode="tel" placeholder="010-0000-0000" value={phone} onChange={(e) => setPhone(e.target.value)} />
             </Field>
             {save.isSuccess ? <Notice tone="success">저장했어요.</Notice> : null}
@@ -109,9 +119,13 @@ export default function TeacherAccountPage() {
           </Card>
         </Section>
 
+        <p className="mt-6 flex justify-center gap-4 text-sm text-text-tertiary">
+          <Link href="/terms" className="inline-flex min-h-10 items-center hover:text-text-primary">이용약관</Link>
+          <Link href="/privacy" className="inline-flex min-h-10 items-center hover:text-text-primary">개인정보처리방침</Link>
+        </p>
         <Button
           variant="ghost"
-          className="mt-6 w-full"
+          className="mt-2 w-full"
           onClick={() => {
             logout();
             router.push("/");
@@ -119,6 +133,28 @@ export default function TeacherAccountPage() {
         >
           <LogOut size={18} /> 로그아웃
         </Button>
+        <button
+          type="button"
+          onClick={() => setConfirmLeave(true)}
+          className="mx-auto mt-2 flex min-h-10 items-center px-3 text-sm text-text-tertiary hover:text-danger"
+        >
+          회원 탈퇴
+        </button>
+        <ConfirmSheet
+          open={confirmLeave}
+          tone="danger"
+          title="정말 탈퇴할까요?"
+          description={
+            <>
+              계정과 함께 등록한 학원, 원생·학부모 정보, 청구서, 발송 기록이 <b className="text-text-primary">모두 지워지고 되돌릴 수 없어요.</b>
+              {leave.error instanceof Error ? <span className="mt-2 block text-danger">{leave.error.message}</span> : null}
+            </>
+          }
+          confirmLabel={leave.isPending ? "지우는 중…" : "탈퇴하기"}
+          busy={leave.isPending}
+          onClose={() => setConfirmLeave(false)}
+          onConfirm={() => leave.mutate()}
+        />
       </>
     );
   }

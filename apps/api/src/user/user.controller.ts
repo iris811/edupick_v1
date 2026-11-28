@@ -1,5 +1,6 @@
 import {
   Controller,
+  Delete,
   Get,
   Patch,
   Post,
@@ -47,6 +48,15 @@ export class UserController {
   @ApiResponse({ status: 200, description: '수정된 프로필' })
   async updateMe(@Req() req: Request, @Body() dto: UpdateUserDto) {
     return this.userService.update((req as any).user.id, dto);
+  }
+
+  @Delete('me')
+  @ApiOperation({
+    summary: '회원 탈퇴',
+    description: '계정과 함께 소유한 학원, 원생, 청구서, 발송 기록을 모두 지운다. 되돌릴 수 없다.',
+  })
+  async deleteMe(@Req() req: Request) {
+    return this.userService.remove((req as any).user.id);
   }
 
   @Patch('me/role')

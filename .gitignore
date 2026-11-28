@@ -12,3 +12,6 @@ coverage/
 Thumbs.db
 /images/
 apps/web/images/character.png
+
+# 로컬 전용 메모(테스트 계정 등)
+*.local.md

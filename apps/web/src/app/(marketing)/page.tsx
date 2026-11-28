@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import {
   ArrowRight,
@@ -17,6 +16,7 @@ import {
 } from "@/components/navigation/PublicHeader";
 import { CharacterSprite } from "@/components/marketing/CharacterSprite";
 import { CtaLink } from "@/components/marketing/CtaLink";
+import { SiteFooter } from "@/components/marketing/SiteFooter";
 import characterTeacher from "../../../images/characters/edupick_character_5.png";
 import characterLaptop from "../../../images/characters/edupick_character_8.png";
 
@@ -288,11 +288,7 @@ export default function TeacherIntroPage() {
             sizes="(min-width: 1024px) 188px, 30vw"
           />
         </section>
-
-        <footer className="mt-10 flex flex-col items-center gap-2 text-xs text-text-secondary sm:flex-row sm:justify-between">
-          <p>© EduPick</p>
-          <Link href="/parents" className="hover:text-text-primary">학부모님이신가요? 학부모 안내 보기</Link>
-        </footer>
+        <SiteFooter />
       </div>
     </main>
   );

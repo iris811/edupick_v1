@@ -1,18 +1,29 @@
 import {
+  BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
   InternalServerErrorException,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
-import { randomBytes, scryptSync, timingSafeEqual } from 'crypto';
+import { createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'crypto';
 import { Role, User } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SocialLoginDto } from './dto/social-login.dto';
 import { normalizeRoleToView, SupportedViewRole } from '../user/role-view.util';
 import { RegisterDto } from './dto/register.dto';
 import { EmailLoginDto } from './dto/email-login.dto';
+import { PasswordResetConfirmDto } from './dto/password-reset.dto';
+import { TERMS_VERSION } from './terms';
+import { MESSAGE_PROVIDER, MessageProvider, normalizePhone } from '../messaging/messaging.types';
+
+const RESET_CODE_TTL_MS = 10 * 60 * 1000;
+const RESET_RESEND_INTERVAL_MS = 60 * 1000;
+const RESET_DAILY_LIMIT = 5;
+const RESET_MAX_ATTEMPTS = 5;
 
 interface KakaoProfile {
   id: number;
@@ -36,11 +47,85 @@ type AuthUserRecord = User & {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    @Inject(MESSAGE_PROVIDER) private readonly messageProvider: MessageProvider,
   ) {}
+
+  /**
+   * 비밀번호 재설정 인증번호를 가입한 휴대폰으로 보낸다.
+   * 계정이 있는지 알 수 없도록 결과와 상관없이 같은 응답을 준다.
+   */
+  async requestPasswordReset(rawEmail: string) {
+    const response = {
+      ok: true,
+      message: '가입한 휴대폰 번호로 인증번호를 보냈어요. 문자가 오지 않으면 이메일을 다시 확인해 주세요.',
+    };
+    const user = await this.findUserByEmail(rawEmail.trim().toLowerCase());
+    const phone = normalizePhone(user?.phone);
+    if (!user || !phone) return response;
+
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const recent = await this.prisma.passwordReset.findMany({
+      where: { userId: user.id, createdAt: { gte: since } },
+      orderBy: { createdAt: 'desc' },
+      select: { createdAt: true },
+    });
+    if (recent.length >= RESET_DAILY_LIMIT) return response;
+    if (recent[0] && Date.now() - recent[0].createdAt.getTime() < RESET_RESEND_INTERVAL_MS) return response;
+
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    await this.prisma.passwordReset.create({
+      data: {
+        userId: user.id,
+        codeHash: this.hashResetCode(user.id, code),
+        expiresAt: new Date(Date.now() + RESET_CODE_TTL_MS),
+      },
+    });
+
+    const [result] = await this.messageProvider.send([
+      { to: phone, text: `[에듀픽] 비밀번호 재설정 인증번호는 ${code} 입니다. 10분 안에 입력해 주세요.` },
+    ]);
+    if (!result?.ok) {
+      this.logger.warn(`비밀번호 재설정 문자 발송 실패: ${result?.error ?? 'unknown'}`);
+    }
+    return response;
+  }
+
+  /** 인증번호를 확인하고 새 비밀번호로 바꾼다. 같은 번호로 5번까지 시도할 수 있다 */
+  async confirmPasswordReset(dto: PasswordResetConfirmDto) {
+    const invalid = new BadRequestException('인증번호가 맞지 않거나 만료됐어요. 인증번호를 다시 받아 주세요.');
+    const user = await this.findUserByEmail(dto.email.trim().toLowerCase());
+    if (!user) throw invalid;
+
+    const reset = await this.prisma.passwordReset.findFirst({
+      where: { userId: user.id, usedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!reset || reset.attempts >= RESET_MAX_ATTEMPTS) throw invalid;
+
+    const expected = Buffer.from(reset.codeHash, 'hex');
+    const actual = Buffer.from(this.hashResetCode(user.id, dto.code), 'hex');
+    if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+      await this.prisma.passwordReset.update({ where: { id: reset.id }, data: { attempts: { increment: 1 } } });
+      throw invalid;
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: user.id }, data: { passwordHash: this.hashPassword(dto.newPassword) } }),
+      this.prisma.passwordReset.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: new Date() } }),
+    ]);
+    return { ok: true };
+  }
+
+  private hashResetCode(userId: string, code: string) {
+    const secret = this.configService.get<string>('JWT_SECRET') ?? 'edupick-reset';
+    return createHmac('sha256', secret).update(`${userId}:${code}`).digest('hex');
+  }
 
   async socialLogin(dto: SocialLoginDto) {
     if (dto.provider !== 'kakao') {
@@ -60,13 +145,23 @@ export class AuthService {
       throw new ConflictException('이미 가입된 이메일입니다. 로그인해 주세요.');
     }
 
+    let phone: string | null = null;
+    if (dto.phone?.trim()) {
+      phone = normalizePhone(dto.phone);
+      if (!phone) {
+        throw new BadRequestException('휴대폰 번호 형식이 올바르지 않습니다.');
+      }
+    }
+
     const user = (await this.prisma.user.create({
       data: {
         email,
         name: dto.name.trim(),
-        phone: dto.phone?.trim() || null,
+        phone,
         passwordHash: this.hashPassword(dto.password),
         role: normalizeRoleToView(dto.role),
+        termsAgreedAt: new Date(),
+        termsVersion: TERMS_VERSION,
       } as any,
     })) as AuthUserRecord;
 
@@ -127,10 +222,11 @@ export class AuthService {
     code: string,
     redirectUri: string,
     role?: Role | SupportedViewRole,
+    agreeTerms?: boolean,
   ) {
     const accessToken = await this.exchangeKakaoCode(code, redirectUri);
     const kakaoProfile = await this.validateKakaoToken(accessToken);
-    return this.loginOrRegister(kakaoProfile, role);
+    return this.loginOrRegister(kakaoProfile, role, agreeTerms);
   }
 
   private async exchangeKakaoCode(code: string, redirectUri: string) {
@@ -194,6 +290,7 @@ export class AuthService {
   async loginOrRegister(
     kakaoProfile: KakaoProfile,
     role?: Role | SupportedViewRole,
+    agreeTerms?: boolean,
   ) {
     const kakaoId = String(kakaoProfile.id);
     const email = kakaoProfile.kakao_account?.email?.toLowerCase() ?? null;
@@ -219,6 +316,7 @@ export class AuthService {
           name,
           profileImageUrl,
           role: normalizeRoleToView(role),
+          ...(agreeTerms ? { termsAgreedAt: new Date(), termsVersion: TERMS_VERSION } : {}),
         },
       })) as AuthUserRecord;
     } else if (

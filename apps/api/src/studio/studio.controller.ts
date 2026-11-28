@@ -15,6 +15,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import {
+  AutoRemindSettingsDto,
   BankAccountDto,
   BulkRosterDto,
   GenerateInvoicesDto,
@@ -46,6 +47,16 @@ export class StudioController {
   @ApiOperation({ summary: '내 학원 목록 (반, 계좌, 재원생 수 포함)' })
   listAcademies(@Req() req: Request) {
     return this.studio.listAcademies(userId(req));
+  }
+
+  @Patch('academies/:academyId/auto-remind')
+  @ApiOperation({ summary: '자동 독촉 설정(켜기, 기한 며칠 뒤, 매주 반복)' })
+  updateAutoRemind(
+    @Req() req: Request,
+    @Param('academyId', ParseUUIDPipe) academyId: string,
+    @Body() dto: AutoRemindSettingsDto,
+  ) {
+    return this.studio.updateAutoRemind(userId(req), academyId, dto);
   }
 
   @Patch('academies/:academyId/bank-account')

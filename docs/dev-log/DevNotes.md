@@ -32,7 +32,7 @@ railway whoami      # Railway 로그인 계정 확인
 
 ## 3. 운영 환경 (Railway)
 
-- 프로젝트 이름은 `edupick`, 환경은 `production`, 지역은 미국 동부 `iad`다.
+- 프로젝트 이름은 `edupick`, 환경은 `production`, 지역은 **싱가포르**(`asia-southeast1`)다. 2026-11-28에 미국 동부(iad)에서 옮겼다. 지역은 `railway scale --service <이름> southeast-asia=1 iad=0`으로 바꾼다.
 
 | 서비스 | 주소 | 비고 |
 |---|---|---|
@@ -57,6 +57,9 @@ railway logs --build --service web <deploymentId>   # 빌드 로그
 | api | `JWT_SECRET`, `JWT_REFRESH_SECRET` | 무작위로 만들어 Railway에만 저장. 바꾸면 기존 로그인이 모두 풀린다 |
 | api | `MESSAGING_PROVIDER` | `mock`. 솔라피 키를 받으면 `solapi`로 바꾼다 |
 | api | `WEB_BASE_URL` | 웹 주소. 결제 안내 링크에 쓰인다 |
+| api | `SENTRY_DSN`, `SENTRY_ENVIRONMENT` | 오류 모니터링. 비우면 로그에만 남는다 |
+| api | `ADMIN_EMAILS` | 운영자 화면(`/admin`)을 볼 수 있는 이메일, 쉼표로 구분 |
+| api | `SOLAPI_*`, `ALIMTALK_TEMPLATE_*` | 실제 발송. 넣는 순서는 `PilotPrepGuide.md`에 있다 |
 | api, web | `RAILWAY_DOCKERFILE_PATH` | 각 서비스의 Dockerfile 경로 |
 | web | `NEXT_PUBLIC_API_URL` | `https://api-production-2db62fae.up.railway.app/v1` |
 
@@ -96,7 +99,9 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 | 강사용 | `app/(teacher)/studio/` | `/studio`, `/studio/{roster,billing,notice,account,academies,classes}` | 공개(로그인 필요) |
 | 학부모 링크 | `app/(parent)/(link)/` | `/pay/[token]` | 항상 공개, 로그인 없음 |
 | 학부모 앱 | `app/(parent)/(app)/` | `/home`, `/discover`, `/calendar`, `/mypage` | **닫힘** → `/parents`로 이동 |
-| 로그인·가입 | `app/(auth)/` | `/login`, `/signup`, `/kakao/callback`, `/onboarding` | 가입 기본 역할은 강사 |
+| 로그인·가입 | `app/(auth)/` | `/login`, `/signup`, `/forgot-password`, `/kakao/callback`, `/onboarding` | 가입 기본 역할은 강사. 약관 동의·휴대폰 필수 |
+| 운영자 | `app/(admin)/` | `/admin` | `ADMIN_EMAILS` 계정만(파일럿 지표) |
+| 약관 | `app/(marketing)/` | `/terms`, `/privacy` | 사업자 정보는 `lib/company.ts` |
 
 - 컴포넌트도 영역별로 둔다: `components/teacher/`(StudioPageShell, TeacherNav, SwitchToTeacherCard), `components/parent/`(ParentNav), `components/marketing/`(CtaLink, CharacterSprite). 하단 탭은 공통 `components/ui/TabBar.tsx`를 쓴다.
 - 학부모 앱을 다시 열려면 web 서비스 변수에 `NEXT_PUBLIC_PARENT_APP=on`을 넣고 다시 빌드한다. `next.config.ts`의 redirects와 `lib/role-ui.ts`의 `getRoleHomePath`가 이 값을 본다.
@@ -121,18 +126,21 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 ## 5. 다음 할 일
 
 ### 직접 해야 하는 일
-1. **솔라피 가입, 발신번호 등록, API 키 발급**. 그다음 Railway api 변수에 `MESSAGING_PROVIDER=solapi`와 `SOLAPI_*` 값을 넣는다. 자세한 절차는 `docs/dev-log/MessagingSetup.md`.
-2. **카카오톡 채널 개설과 비즈니스 인증**.
-3. **알림톡 템플릿 검수 신청**. 버튼 링크는 `https://<웹 도메인>/pay/#{토큰}`이다. 직접 산 도메인을 쓸 계획이면 **먼저 도메인을 연결한 뒤** 신청한다. 도메인이 바뀌면 다시 검수받아야 한다.
-4. 파일럿 강사 3~5명 섭외.
+단계별 안내는 **`docs/dev-log/PilotPrepGuide.md`**에 있다. 순서는 아래와 같다.
+1. 사업자 정보 → 약관·방침 빈칸(`lib/company.ts`)
+2. 솔라피
+3. 도메인
+4. 카카오 채널·템플릿
+5. Sentry
+6. 파일럿 강사 섭외
+
+**실제 발송(`MESSAGING_PROVIDER=solapi`)으로 바꾸기 전에 체험용 테스트 계정 2개를 꼭 지운다.** 가짜 학부모 번호가 들어 있다. 계정 목록은 `test-accounts.local.md`에 있다.
 
 ### 개발
-1. 실제 솔라피 키로 본인 번호에 1건 발송해서 확인한다. 지금까지는 가짜 응답으로만 테스트했다.
-2. 운영 화면을 휴대폰으로 육안 점검한다.
-3. Railway 지역을 아시아(싱가포르)로 옮긴다. 지금은 미국 동부라 한국에서 느릴 수 있다.
-4. 학원 등록 때 주소로 좌표를 자동 입력한다. 지금은 위도·경도를 직접 입력하는 칸이 있고 기본값이 들어 있다.
-5. 납부기한이 지난 미납 건 자동 독촉을 만든다. 학원별로 켜고 끌 수 있어야 한다.
-6. 공개 결제 안내 API에 호출 횟수 제한을 둔다.
-7. 예전 알림 스케줄러를 정리한다. 저장소의 대용량 데이터(`apps/api/data` 약 23MB), 임시 파일, 로그 파일도 정리한다.
+단계별 계획은 **`docs/dev-log/2026-11-28_개발현황과확장계획.md`**에 있다. 당장 할 일은 아래와 같다.
+1. 솔라피 키가 들어오면 실제 발송을 확인한다. 확인할 것은 청구 안내, 결제 안내 링크, 비밀번호 재설정 인증번호다. 지금까지는 가짜 응답으로만 테스트했다.
+2. 실제 iPhone·안드로이드 기기로 전체 흐름을 점검한다. WebKit 에뮬레이션 점검은 끝났다.
+3. 학원 등록 때 주소로 좌표를 자동 입력한다. 지금은 위도·경도를 직접 입력하는 칸이 있고 기본값이 들어 있다.
+4. 저장소의 대용량 데이터(`apps/api/data` 약 23MB), 임시 파일, 로그 파일도 정리한다.
 
 장기 확장 계획(카드결제, 출결, 구독 요금제, 탐색 재개 등)은 진행 보고서(`docs/dev-log/2026-11-28_진행보고.docx`) 8장에 정리해 두었다.

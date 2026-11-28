@@ -35,6 +35,6 @@ import { SolapiMessageProvider } from './providers/solapi.provider';
     },
     MessagingService,
   ],
-  exports: [MessagingService],
+  exports: [MessagingService, MESSAGE_PROVIDER],
 })
 export class MessagingModule {}

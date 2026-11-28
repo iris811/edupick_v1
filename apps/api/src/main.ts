@@ -1,11 +1,19 @@
-import { NestFactory } from '@nestjs/core';
+import { HttpAdapterHost, NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import { initSentry } from './monitoring/sentry';
+import { AllExceptionsFilter } from './monitoring/all-exceptions.filter';
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const sentry = initSentry();
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  // Railway 같은 프록시 뒤에서 실제 사용자 IP로 호출 제한을 걸기 위해
+  app.set('trust proxy', 1);
+  app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost).httpAdapter));
   const configService = app.get(ConfigService);
 
   // Global prefix
@@ -45,6 +53,7 @@ async function bootstrap() {
 
   console.log(`EduPick API is running on http://localhost:${port}`);
   console.log(`Swagger docs: http://localhost:${port}/api/docs`);
+  console.log(sentry ? 'Sentry: 켜짐' : 'Sentry: 꺼짐 (SENTRY_DSN 없음)');
 }
 
 bootstrap();

@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BellRing, Check, ChevronLeft, ChevronRight, Copy, Landmark, MoreHorizontal, ReceiptText, Send } from "lucide-react";
+import { BellRing, Check, ChevronLeft, ChevronRight, Copy, Landmark, MoreHorizontal, ReceiptText, Send, Timer } from "lucide-react";
+import { AutoRemindSheet, describeAutoRemind } from "@/components/teacher/AutoRemindSheet";
 import { BankAccountSheet } from "@/components/teacher/BankAccountSheet";
 import { StudioPageShell } from "@/components/teacher/StudioPageShell";
 import { type BadgeTone, StatusBadge } from "@/components/ui/Badge";
@@ -46,7 +47,7 @@ function invoiceMeta(invoice: Invoice) {
   if (invoice.status === "PAID") return `${shortDate(invoice.paidAt)} 입금 확인`;
   const parts = [invoice.student.class?.name ?? "반 미지정"];
   parts.push(invoice.sentAt ? `${shortDate(invoice.sentAt)} 안내` : "아직 안 보냄");
-  if (invoice.remindCount > 0) parts.push(`독촉 ${invoice.remindCount}회`);
+  if (invoice.remindCount > 0) parts.push(invoice.autoRemindCount > 0 ? `독촉 ${invoice.remindCount}회(자동 ${invoice.autoRemindCount})` : `독촉 ${invoice.remindCount}회`);
   return parts.join(" · ");
 }
 
@@ -158,8 +159,10 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
   const queryClient = useQueryClient();
   const [month, setMonth] = useState(currentMonth());
   const [tab, setTab] = useState<Tab | null>(null);
-  const [dueDate, setDueDate] = useState("");
+  // 납부기한 기본값은 매달 10일. 자동 독촉은 기한이 있는 청구서에만 간다
+  const [dueDate, setDueDate] = useState(`${currentMonth()}-10`);
   const [bankOpen, setBankOpen] = useState(false);
+  const [autoOpen, setAutoOpen] = useState(false);
   const [billOpen, setBillOpen] = useState(false);
   const [moreFor, setMoreFor] = useState<Invoice | null>(null);
   const [pending, setPending] = useState<Pending>(null);
@@ -249,11 +252,11 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
   return (
     <>
       <div className="mt-4 flex items-center justify-between">
-        <IconButton aria-label="이전 달" onClick={() => { setMonth(shiftMonth(month, -1)); setTab(null); setResult(null); }}>
+        <IconButton aria-label="이전 달" onClick={() => { const next = shiftMonth(month, -1); setMonth(next); setDueDate(`${next}-10`); setTab(null); setResult(null); }}>
           <ChevronLeft size={20} />
         </IconButton>
         <p className="text-base font-bold text-text-primary">{monthLabel(month)}</p>
-        <IconButton aria-label="다음 달" onClick={() => { setMonth(shiftMonth(month, 1)); setTab(null); setResult(null); }}>
+        <IconButton aria-label="다음 달" onClick={() => { const next = shiftMonth(month, 1); setMonth(next); setDueDate(`${next}-10`); setTab(null); setResult(null); }}>
           <ChevronRight size={20} />
         </IconButton>
       </div>
@@ -291,6 +294,18 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
           <span className="shrink-0 font-medium text-primary">변경</span>
         </button>
       )}
+      <button
+        type="button"
+        onClick={() => setAutoOpen(true)}
+        className="flex min-h-12 w-full items-center gap-2 rounded-xl px-1 text-left text-sm text-text-secondary hover:text-text-primary"
+      >
+        <Timer size={16} className="shrink-0" />
+        <span className="min-w-0 flex-1 truncate">
+          자동 독촉{" "}
+          <span className={academy.autoRemindEnabled ? "font-medium text-success" : ""}>{describeAutoRemind(academy)}</span>
+        </span>
+        <span className="shrink-0 font-medium text-primary">{academy.autoRemindEnabled ? "변경" : "켜기"}</span>
+      </button>
 
       {result ? (
         <Notice tone={result.tone} className="mt-3" onClose={() => setResult(null)}>
@@ -378,6 +393,7 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
       ) : null}
 
       <BankAccountSheet key={`${academy.id}-${bankOpen}`} academy={academy} open={bankOpen} onClose={() => setBankOpen(false)} />
+      <AutoRemindSheet key={`auto-${academy.id}-${autoOpen}`} academy={academy} open={autoOpen} onClose={() => setAutoOpen(false)} />
 
       <Sheet
         open={billOpen}
@@ -386,7 +402,7 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
         description={`재원생 ${billable.length}명의 학부모에게 수강료 안내를 보내요. 학부모는 문자 링크에서 계좌를 확인하고 ‘입금했어요’를 누를 수 있어요.`}
       >
         <div className="space-y-4">
-          <Field label="납부기한" optional hint="정하면 안내 문자에 함께 적혀요.">
+          <Field label="납부기한" optional hint="안내 문자에 함께 적혀요. 자동 독촉은 납부기한이 있는 청구서에만 가요.">
             <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
           </Field>
           <Button size="lg" className="w-full" disabled={busy} onClick={() => generate.mutate(true)}>

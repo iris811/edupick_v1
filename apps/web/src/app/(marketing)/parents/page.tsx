@@ -12,6 +12,7 @@ import {
 } from "@/components/navigation/PublicHeader";
 import { CharacterSprite } from "@/components/marketing/CharacterSprite";
 import { CtaLink } from "@/components/marketing/CtaLink";
+import { SiteFooter } from "@/components/marketing/SiteFooter";
 import { cn } from "@/lib/utils";
 import characterDancer from "../../../../images/characters/edupick_character_1.png";
 import characterSoccer from "../../../../images/characters/edupick_character_2.png";
@@ -374,6 +375,8 @@ export default function ParentsIntroPage() {
             sizes="(min-width: 1024px) 160px, 18vw"
           />
         </section>
+
+        <SiteFooter />
       </div>
     </main>
   );

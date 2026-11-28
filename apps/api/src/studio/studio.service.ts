@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import {
@@ -16,7 +17,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { MessagingService, DispatchItem } from '../messaging/messaging.service';
 import { invoiceMessage, noticeMessage } from '../messaging/message-templates';
 import { normalizePhone } from '../messaging/messaging.types';
+import { isDueForAutoReminder } from './auto-remind';
 import {
+  AutoRemindSettingsDto,
   BankAccountDto,
   GenerateInvoicesDto,
   RosterStudentInputDto,
@@ -56,6 +59,8 @@ function parseDueDate(value?: string) {
 
 @Injectable()
 export class StudioService {
+  private readonly logger = new Logger(StudioService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly messaging: MessagingService,
@@ -78,6 +83,9 @@ export class StudioService {
         bankName: true,
         bankAccount: true,
         bankHolder: true,
+        autoRemindEnabled: true,
+        autoRemindDaysAfterDue: true,
+        autoRemindRepeat: true,
         classes: {
           where: { status: { not: 'CLOSED' } },
           select: { id: true, name: true, monthlyFee: true },
@@ -127,6 +135,19 @@ export class StudioService {
         bankHolder: dto.bankHolder.trim(),
       },
       select: { id: true, bankName: true, bankAccount: true, bankHolder: true },
+    });
+  }
+
+  async updateAutoRemind(userId: string, academyId: string, dto: AutoRemindSettingsDto) {
+    await this.assertAcademy(userId, academyId);
+    return this.prisma.academy.update({
+      where: { id: academyId },
+      data: {
+        autoRemindEnabled: dto.enabled,
+        autoRemindDaysAfterDue: dto.daysAfterDue,
+        autoRemindRepeat: dto.repeatWeekly,
+      },
+      select: { id: true, autoRemindEnabled: true, autoRemindDaysAfterDue: true, autoRemindRepeat: true },
     });
   }
 
@@ -358,6 +379,44 @@ export class StudioService {
   }
 
   async sendInvoiceMessages(userId: string, invoiceIds: string[], mode: 'invoice' | 'reminder') {
+    return this.deliverInvoiceMessages(invoiceIds, mode, { ownerId: userId });
+  }
+
+  /**
+   * 자동 독촉(매일 10시, AutoRemindService가 호출). 자동 독촉이 켜져 있고 계좌가 있는 학원의
+   * 미납 청구서 중 규칙(isDueForAutoReminder)에 맞는 것만 보낸다.
+   */
+  async runAutoReminders(now = new Date()) {
+    const candidates = await this.prisma.invoice.findMany({
+      where: {
+        status: InvoiceStatus.UNPAID,
+        sentAt: { not: null },
+        dueDate: { not: null, lte: now },
+        academy: { autoRemindEnabled: true, bankAccount: { not: null }, bankName: { not: null }, bankHolder: { not: null } },
+      },
+      select: {
+        id: true,
+        status: true,
+        sentAt: true,
+        dueDate: true,
+        lastRemindedAt: true,
+        autoRemindCount: true,
+        academy: { select: { autoRemindEnabled: true, autoRemindDaysAfterDue: true, autoRemindRepeat: true } },
+      },
+    });
+    const due = candidates.filter((invoice) => isDueForAutoReminder(invoice, invoice.academy, now)).map((invoice) => invoice.id);
+    if (due.length === 0) return { checked: candidates.length, sent: 0, failed: [], skipped: [] };
+
+    const result = await this.deliverInvoiceMessages(due, 'reminder', { auto: true });
+    this.logger.log(`자동 독촉: 대상 ${due.length}건, 발송 ${result.sent}건, 실패 ${result.failed.length}건`);
+    return { checked: candidates.length, ...result };
+  }
+
+  private async deliverInvoiceMessages(
+    invoiceIds: string[],
+    mode: 'invoice' | 'reminder',
+    options: { ownerId?: string; auto?: boolean },
+  ) {
     const invoices = await this.prisma.invoice.findMany({
       where: { id: { in: invoiceIds } },
       include: {
@@ -367,7 +426,7 @@ export class StudioService {
     });
 
     if (invoices.length !== new Set(invoiceIds).size) throw new NotFoundException('일부 청구서를 찾을 수 없습니다.');
-    if (invoices.some((invoice) => invoice.academy.ownerId !== userId)) {
+    if (options.ownerId && invoices.some((invoice) => invoice.academy.ownerId !== options.ownerId)) {
       throw new ForbiddenException('권한이 없는 청구서가 포함되어 있습니다.');
     }
     const missingBank = invoices.find(
@@ -439,7 +498,13 @@ export class StudioService {
       const now = new Date();
       await this.prisma.invoice.updateMany({
         where: { id: { in: sentIds } },
-        data: reminder ? { lastRemindedAt: now, remindCount: { increment: 1 } } : { sentAt: now },
+        data: reminder
+          ? {
+              lastRemindedAt: now,
+              remindCount: { increment: 1 },
+              ...(options.auto ? { autoRemindCount: { increment: 1 } } : {}),
+            }
+          : { sentAt: now },
       });
     }
 

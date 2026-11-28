@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  Equals,
   IsEmail,
   IsEnum,
   IsNotEmpty,
@@ -50,4 +51,8 @@ export class RegisterDto {
   @IsOptional()
   @IsEnum(SupportedViewRole)
   role?: SupportedViewRole;
+
+  @ApiProperty({ description: '이용약관·개인정보처리방침 동의 (필수)', example: true })
+  @Equals(true, { message: '이용약관과 개인정보처리방침에 동의해 주세요.' })
+  agreeTerms: boolean;
 }

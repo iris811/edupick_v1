@@ -34,6 +34,12 @@ export class UserService {
     };
   }
 
+  /** 회원 탈퇴: 학원·원생·청구서·발송 기록은 외래키 CASCADE로 함께 지워진다(개인정보처리방침 2번) */
+  async remove(id: string) {
+    await this.prisma.user.delete({ where: { id } });
+    return { ok: true };
+  }
+
   async update(id: string, dto: UpdateUserDto) {
     const user = await this.prisma.user.update({
       where: { id },

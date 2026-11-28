@@ -13,6 +13,9 @@ export interface StudioAcademy {
   bankHolder: string | null;
   hasBankAccount: boolean;
   activeStudentCount: number;
+  autoRemindEnabled: boolean;
+  autoRemindDaysAfterDue: number;
+  autoRemindRepeat: boolean;
   classes: Array<{ id: string; name: string; monthlyFee: number }>;
 }
 
@@ -50,6 +53,7 @@ export interface Invoice {
   sentAt: string | null;
   lastRemindedAt: string | null;
   remindCount: number;
+  autoRemindCount: number;
   reportedAt: string | null;
   depositorName: string | null;
   paidAt: string | null;

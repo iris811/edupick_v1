@@ -5,7 +5,6 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
 import {
   ChatMessageType,
   ChatRoomType,
@@ -479,29 +478,6 @@ export class NotificationService {
       skippedCount: payments.length - pendingPayments.length,
       items: result.items,
     };
-  }
-
-  @Cron(CronExpression.EVERY_DAY_AT_10AM, {
-    timeZone: 'Asia/Seoul',
-  })
-  async handleAutoUnpaidReminder() {
-    const threshold = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
-    const payments = await this.fetchReminderPayments({
-      status: PaymentStatus.PENDING,
-      createdAt: { lte: threshold },
-      lastReminderAt: null,
-    } as any);
-
-    if (payments.length === 0) {
-      return;
-    }
-
-    const result = await this.persistUnpaidReminders(
-      payments,
-      'unpaid_reminder_auto',
-    );
-
-    this.logger.log(`자동 미납 알림 ${result.sentCount}건 발송`);
   }
 
   private parseAnnouncementPayload(content: string): AnnouncementPayload {

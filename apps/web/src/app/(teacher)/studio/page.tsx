@@ -168,7 +168,7 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
                   tone="danger"
                   icon={<BellRing size={20} />}
                   title={`미납 ${summary.unpaidCount}명`}
-                  description="한 번에 독촉을 보낼 수 있어요."
+                  description={academy.autoRemindEnabled ? "자동 독촉이 켜져 있어요. 직접 보낼 수도 있어요." : "한 번에 독촉을 보내거나 자동 독촉을 켤 수 있어요."}
                 />
               ) : null}
               {summary.reportedCount === 0 && notBilled === 0 && summary.unpaidCount === 0 ? (

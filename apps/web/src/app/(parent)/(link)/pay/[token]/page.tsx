@@ -179,7 +179,10 @@ export default function PayPage({ params }: { params: Promise<{ token: string }>
               <Phone size={16} /> 학원에 전화하기 {data.academy.phone}
             </a>
           ) : null}
-          <p className="mt-4 text-center text-xs text-text-tertiary">에듀픽으로 보낸 안내예요.</p>
+          <p className="mt-4 text-center text-xs text-text-tertiary">
+            에듀픽으로 보낸 안내예요 ·{" "}
+            <a href="/privacy" className="underline underline-offset-2 hover:text-text-secondary">개인정보처리방침</a>
+          </p>
 
           {waitingForDeposit ? (
             <StickyActionBar aboveTabBar={false}>

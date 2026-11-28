@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsBoolean,
   IsEnum,
   IsNotEmpty,
   IsOptional,
@@ -33,4 +34,9 @@ export class KakaoCodeLoginDto {
   @IsOptional()
   @IsEnum(SupportedViewRole)
   role?: SupportedViewRole;
+
+  @ApiPropertyOptional({ description: '신규 가입이면 이용약관·개인정보처리방침 동의 여부' })
+  @IsOptional()
+  @IsBoolean()
+  agreeTerms?: boolean;
 }

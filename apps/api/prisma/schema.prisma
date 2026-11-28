@@ -89,17 +89,21 @@ enum ChatMessageType {
 // ─── Models ──────────────────────────────────────────────
 
 model User {
-  id              String   @id @default(uuid()) @db.Uuid
-  kakaoId         String?  @unique
-  email           String?  @unique
+  id              String    @id @default(uuid()) @db.Uuid
+  kakaoId         String?   @unique
+  email           String?   @unique
   name            String?
   phone           String?
   passwordHash    String?
-  role            Role     @default(PARENT)
+  role            Role      @default(PARENT)
   profileImageUrl String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  /// 이용약관·개인정보처리방침 동의 시각과 동의한 문서 버전
+  termsAgreedAt   DateTime?
+  termsVersion    String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
+  passwordResets        PasswordReset[]
   children              Child[]
   ownedAcademies        Academy[]            @relation("AcademyOwner")
   instructedClasses     Class[]              @relation("ClassInstructor")
@@ -138,27 +142,32 @@ model Child {
 }
 
 model Academy {
-  id            String        @id @default(uuid()) @db.Uuid
-  ownerId       String        @db.Uuid
-  name          String
-  address       String
-  lat           Float
-  lng           Float
-  phone         String?
-  categories    String[]
-  description   String?
-  hasShuttle    Boolean       @default(false)
-  hasParking    Boolean       @default(false)
-  rating        Float         @default(0)
-  reviewCount   Int           @default(0)
-  monthlyFeeMin Int?
-  monthlyFeeMax Int?
-  status        AcademyStatus @default(ACTIVE)
-  bankName      String?
-  bankAccount   String?
-  bankHolder    String?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  id                     String        @id @default(uuid()) @db.Uuid
+  ownerId                String        @db.Uuid
+  name                   String
+  address                String
+  lat                    Float
+  lng                    Float
+  phone                  String?
+  categories             String[]
+  description            String?
+  hasShuttle             Boolean       @default(false)
+  hasParking             Boolean       @default(false)
+  rating                 Float         @default(0)
+  reviewCount            Int           @default(0)
+  monthlyFeeMin          Int?
+  monthlyFeeMax          Int?
+  status                 AcademyStatus @default(ACTIVE)
+  bankName               String?
+  bankAccount            String?
+  bankHolder             String?
+  /// 자동 독촉: 납부기한 N일 뒤 오전 10시에 미납 학부모에게 자동 발송
+  autoRemindEnabled      Boolean       @default(false)
+  autoRemindDaysAfterDue Int           @default(3)
+  /// true면 첫 독촉 뒤 7일마다 다시 보낸다(청구서당 최대 3번)
+  autoRemindRepeat       Boolean       @default(true)
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
 
   owner          User            @relation("AcademyOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   classes        Class[]
@@ -496,6 +505,8 @@ model Invoice {
   sentAt           DateTime?
   lastRemindedAt   DateTime?
   remindCount      Int                @default(0)
+  /// remindCount 중 자동 독촉으로 보낸 횟수
+  autoRemindCount  Int                @default(0)
   reportedAt       DateTime?
   depositorName    String?
   paidAt           DateTime?
@@ -552,4 +563,19 @@ model MessageLog {
 
   @@index([academyId, createdAt])
   @@index([invoiceId])
+}
+
+/// 비밀번호 재설정용 문자 인증번호. 번호 자체는 저장하지 않고 HMAC만 남긴다
+model PasswordReset {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int       @default(0)
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }

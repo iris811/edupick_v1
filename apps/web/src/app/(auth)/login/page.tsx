@@ -110,7 +110,7 @@ function LoginPageContent() {
       process.env.NEXT_PUBLIC_KAKAO_JS_KEY;
 
     if (!kakaoKey) {
-      alert("카카오 로그인 키가 설정되지 않았습니다.");
+      setError("지금은 카카오로 로그인할 수 없어요. 이메일로 로그인해 주세요.");
       return;
     }
 
@@ -214,9 +214,14 @@ function LoginPageContent() {
                     />
                   </div>
                 </label>
+                <div className="-mt-1 flex justify-end">
+                  <Link href="/forgot-password" className="inline-flex min-h-10 items-center text-sm font-medium text-text-secondary hover:text-primary">
+                    비밀번호를 잊으셨나요?
+                  </Link>
+                </div>
 
                 {error ? (
-                  <p className="rounded-2xl bg-danger-soft px-4 py-3 text-sm text-danger">
+                  <p role="alert" className="rounded-2xl bg-danger-soft px-4 py-3 text-sm text-danger">
                     {error}
                   </p>
                 ) : null}

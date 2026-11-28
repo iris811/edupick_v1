@@ -54,10 +54,18 @@ function KakaoCallbackContent() {
     async function signIn() {
       try {
         const redirectUri = `${window.location.origin}/kakao/callback`;
+        let agreeTerms = false;
+        try {
+          agreeTerms = window.sessionStorage.getItem("edupick.agreeTerms") === "1";
+          window.sessionStorage.removeItem("edupick.agreeTerms");
+        } catch {
+          // 저장소가 막힌 브라우저
+        }
         const response = await api.post<LoginResponse>("/auth/kakao/code", {
           code,
           redirectUri,
           role: requestedRole,
+          agreeTerms,
         });
 
         if (cancelled) {
