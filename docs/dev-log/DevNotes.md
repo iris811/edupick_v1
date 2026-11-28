@@ -114,7 +114,7 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
   - 임의 색·그림자·모서리(`#xxxxxx`, `shadow-[...]`, `rounded-[..px]`)는 쓰지 않는다.
   - 12px보다 작은 글자를 쓰지 않는다. 입력칸 글자는 16px다.
   - 누르는 곳은 44px 이상이다.
-- 공통 컴포넌트는 `components/ui/`에 있다(Button, Field, Feedback(Sheet·ConfirmSheet·Notice·SegmentedTabs), Layout(PageHeader·StickyActionBar·EmptyState), Badge, TabBar).
+- 공통 컴포넌트는 `components/ui/`에 있다(Button, Field, Feedback(Sheet·ConfirmSheet·Notice·Toast·SegmentedTabs), Layout(PageHeader·StickyActionBar·EmptyState), Badge, TabBar).
 - 로그인한 화면을 확인할 때는 Edge를 DevTools 프로토콜로 띄워 localStorage에 토큰을 넣고 390px로 캡처한다. 방법은 `docs/dev-log/2026-11-28.md`에 있다. Edge를 `--remote-debugging-port`로 띄우고 `Emulation.setDeviceMetricsOverride`로 화면 크기를 정한다.
 
 ### 메시지(카카오톡 기본)와 제품 규칙
@@ -142,6 +142,7 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 - 인솔 교사 공개 API는 `/public/shuttle/:guideToken/*`이다. PIN으로 받은 세션을 `x-shuttle-session` 헤더에 담는다(HMAC, 16시간). 학부모 API는 `/public/ride/:token/*`이다.
 - 웹 푸시는 `PushService`가 보낸다. `VAPID_*` 키가 없으면 보내지 않는다(`WebPushSetup.md`). 서비스 워커는 `apps/web/public/sw.js`다.
 - 문구·시각·안 내린 아이 판정은 `src/studio/bus.ts`(단위 테스트 있음)에 있다.
+- **알림 기준은 인솔 선생님이 누르는 버튼이다(GPS 없음).** 탔어요·안 탔어요·내렸어요는 그 원생 학부모에게, 곧 도착은 그 정류장 원생 학부모 모두에게 간다. 강사 차량 화면 ‘이렇게 작동해요’와 노선별 ‘알림 켠 학부모 n/m명’(`subscribedCount`)이 이를 보여 준다.
 
 ### 대기자 C단계(공개 대기 신청)
 - 공개 API는 `src/studio/public-join.controller.ts`/`public-join.service.ts`(`/public/join/:code`, `/public/waitlist-status/:token`)이고, 웹은 `/join/[code]`, `/join/kakao`, `/waitlist/[token]`이다.

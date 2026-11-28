@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BellRing,
@@ -13,7 +13,7 @@ import {
   Send,
   Timer,
 } from "lucide-react";
-import { failedSend, InvoiceActionsSheet, InvoiceRow, toAmount } from "@/components/teacher/InvoiceRow";
+import { failedSend, InvoiceActionsSheet, InvoiceRow, sendToast, toAmount, updateToast } from "@/components/teacher/InvoiceRow";
 import { ExtraChargesBoard } from "@/components/teacher/ExtraCharges";
 import { FailedSendSheet } from "@/components/teacher/FailedSendSheet";
 import { KakaoPreview } from "@/components/teacher/KakaoPreview";
@@ -24,7 +24,7 @@ import { SiblingDiscountSheet } from "@/components/teacher/SiblingDiscountSheet"
 import { StudioPageShell } from "@/components/teacher/StudioPageShell";
 import { Button, ButtonLink, IconButton } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { ConfirmSheet, Notice, SegmentedTabs, Sheet } from "@/components/ui/Feedback";
+import { ConfirmSheet, Notice, SegmentedTabs, Sheet, Toast, type ToastMessage } from "@/components/ui/Feedback";
 import { Field, Input } from "@/components/ui/Field";
 import { EmptyState, Section, Skeleton, StickyActionBar } from "@/components/ui/Layout";
 import { api } from "@/lib/api";
@@ -33,6 +33,7 @@ import {
   describeSiblingDiscount,
   type Invoice,
   type InvoiceBoard,
+  type InvoiceStatus,
   type InvoicePreview,
   monthLabel,
   type SendResult,
@@ -351,7 +352,9 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
   const [pending, setPending] = useState<Pending>(null);
   // 보내지 못한 건 확인·번호 고치기·다시 보내기 시트
   const [failedSheet, setFailedSheet] = useState<Invoice[] | null>(null);
-  const [result, setResult] = useState<{ tone: "success" | "danger" | "warning"; text: string } | null>(null);
+  // 버튼을 누른 결과(누구에게 무엇을 했는지)를 화면 아래에 바로 알린다
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const closeToast = useCallback(() => setToast(null), []);
   const queryKey = ["studio-invoices", academy.id, month];
 
   const board = useQuery({
@@ -362,15 +365,7 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
     void queryClient.invalidateQueries({ queryKey: ["studio-invoices", academy.id] });
     void queryClient.invalidateQueries({ queryKey: ["studio-invoice-preview", academy.id] });
   };
-  const onError = (error: unknown) => setResult({ tone: "danger", text: error instanceof Error ? error.message : "요청에 실패했어요." });
-
-  const describeSend = (label: string, sent: SendResult) => {
-    const parts = [`${sent.sent}명에게 ${label} 보냈어요`];
-    if (sent.failed.length) parts.push(`${sent.failed.length}건은 보내지 못했어요(목록에 ‘발송 실패’로 표시)`);
-    if (sent.skipped.length) parts.push(`제외 ${sent.skipped.length}건`);
-    return parts.join(" · ");
-  };
-  const toneOf = (sent: SendResult): "success" | "warning" => (sent.failed.length ? "warning" : "success");
+  const onError = (error: unknown) => setToast({ tone: "danger", text: error instanceof Error ? error.message : "요청에 실패했어요." });
 
   const generate = useMutation({
     mutationFn: ({ send, overrides }: { send: boolean; overrides: Array<{ studentId: string; amount: number }> }) =>
@@ -379,9 +374,12 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
         { month, dueDate: dueDate || undefined, send, overrides }
       ),
     onSuccess: (data) => {
-      const parts = data.send ? [describeSend("납부 안내를", data.send)] : [`청구서 ${data.created}건을 만들었어요`];
-      if (data.skippedNoFee.length) parts.push(`수강료가 없어 빠짐: ${data.skippedNoFee.join(", ")}`);
-      setResult({ tone: data.send ? toneOf(data.send) : "success", text: parts.join(" · ") });
+      const parts = data.send
+        ? [`${data.send.sent}명에게 납부 안내를 보냈어요.`]
+        : [`청구서 ${data.created}건을 만들었어요. 학부모에게는 아직 보내지 않았어요.`];
+      if (data.send?.failed.length) parts.push(`${data.send.failed.length}건은 보내지 못했어요(목록에 ‘발송 실패’로 표시).`);
+      if (data.skippedNoFee.length) parts.push(`수강료가 없어 빠짐: ${data.skippedNoFee.join(", ")}.`);
+      setToast({ tone: data.send?.failed.length ? "warning" : "success", text: parts.join(" ") });
       setSheet(null);
       setTab("UNPAID");
       refresh();
@@ -399,10 +397,12 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
         merged.skipped.push(...res.skipped);
       }
       const onlyRemind = jobs.every((job) => job.mode === "remind" || job.ids.length === 0);
-      return { sent: merged, label: onlyRemind ? "독촉을" : "납부 안내를" };
+      const onlySend = jobs.every((job) => job.mode === "send" || job.ids.length === 0);
+      const kind = onlyRemind ? ("독촉" as const) : onlySend ? ("납부 안내" as const) : ("안내" as const);
+      return { sent: merged, kind, ids: jobs.flatMap((job) => job.ids) };
     },
-    onSuccess: ({ sent, label }) => {
-      setResult({ tone: toneOf(sent), text: describeSend(label, sent) });
+    onSuccess: ({ sent, kind, ids }) => {
+      setToast(sendToast(invoices, ids, sent, kind));
       setPending(null);
       setFailedSheet(null);
       refresh();
@@ -411,8 +411,18 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
   });
 
   const update = useMutation({
-    mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) => api.patch(`/studio/invoices/${id}`, body),
-    onSuccess: () => {
+    mutationFn: ({ invoice, body }: { invoice: Invoice; body: { status?: InvoiceStatus; amount?: number; note?: string } }) =>
+      api.patch(`/studio/invoices/${invoice.id}`, body),
+    onSuccess: (_data, { invoice, body }) => {
+      const done = updateToast(invoice, body);
+      const undoStatus = done.undoStatus;
+      setToast({
+        tone: "success",
+        text: done.text,
+        action: undoStatus
+          ? { label: "되돌리기", onClick: () => update.mutate({ invoice: { ...invoice, status: body.status ?? invoice.status }, body: { status: undoStatus } }) }
+          : undefined,
+      });
       setMoreFor(null);
       setPending(null);
       refresh();
@@ -482,17 +492,30 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
     setMonth(next);
     setDueDate(defaultDueDate(next));
     setTab(null);
-    setResult(null);
+    setToast(null);
   };
+
+  const pendingSend = pending?.kind === "send" || pending?.kind === "remind" ? pending : null;
+  const singleName = pendingSend?.ids.length === 1 ? invoices.find((invoice) => invoice.id === pendingSend.ids[0])?.student.name : undefined;
+  const confirmTitle = !pendingSend
+    ? ""
+    : pendingSend.kind === "remind"
+      ? singleName
+        ? `${singleName} 학부모에게만 독촉을 보낼까요?`
+        : `미납 ${pendingSend.ids.length}명에게 독촉을 보낼까요?`
+      : singleName
+        ? `${singleName} 학부모에게만 납부 안내를 보낼까요?`
+        : `${pendingSend.ids.length}명에게 납부 안내를 보낼까요?`;
 
   const onPrimaryRow = (invoice: Invoice) => {
     if (failedSend(invoice)) return setFailedSheet([invoice]);
     if (invoice.status === "REPORTED") {
       // 입금자명이 원생·학부모 이름과 다르면 한 번 더 확인
       if (invoice.depositorMismatch) return setPending({ kind: "confirmMismatch", invoice });
-      return update.mutate({ id: invoice.id, body: { status: "PAID" } });
+      return update.mutate({ invoice, body: { status: "PAID" } });
     }
-    send.mutate([{ ids: [invoice.id], mode: invoice.sentAt ? "remind" : "send" }]);
+    // 한 명에게 보내기·독촉도 누가 받는지 확인한 뒤 보낸다
+    setPending({ kind: invoice.sentAt ? "remind" : "send", ids: [invoice.id] });
   };
 
   return (
@@ -552,12 +575,6 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
         action={academy.siblingDiscountType ? "변경" : "설정"}
         onClick={() => setSheet("sibling")}
       />
-
-      {result ? (
-        <Notice tone={result.tone} className="mt-3" onClose={() => setResult(null)}>
-          {result.text}
-        </Notice>
-      ) : null}
 
       {failed.length > 0 ? (
         <Notice tone="danger" className="mt-3">
@@ -651,17 +668,13 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
 
       <ConfirmSheet
         open={pending?.kind === "send" || pending?.kind === "remind"}
-        title={
-          pending?.kind === "remind"
-            ? `미납 ${pending.ids.length}명에게 독촉을 보낼까요?`
-            : `${pending?.kind === "send" ? pending.ids.length : 0}명에게 납부 안내를 보낼까요?`
-        }
+        title={confirmTitle}
         description={
           pending?.kind === "send" || pending?.kind === "remind" ? (
             <ConfirmList academyName={academy.name} invoices={invoices.filter((invoice) => pending.ids.includes(invoice.id))} reminder={pending.kind === "remind"} />
           ) : undefined
         }
-        confirmLabel="보내기"
+        confirmLabel={pendingSend?.kind === "remind" ? `독촉 ${pendingSend.ids.length}건 보내기` : `납부 안내 ${pendingSend?.ids.length ?? 0}건 보내기`}
         busy={busy}
         onClose={() => setPending(null)}
         onConfirm={() => {
@@ -693,7 +706,7 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
         confirmLabel="확인했어요, 입금 확인"
         busy={busy}
         onClose={() => setPending(null)}
-        onConfirm={() => pending?.kind === "confirmMismatch" && update.mutate({ id: pending.invoice.id, body: { status: "PAID" } })}
+        onConfirm={() => pending?.kind === "confirmMismatch" && update.mutate({ invoice: pending.invoice, body: { status: "PAID" } })}
       />
       <ConfirmSheet
         open={pending?.kind === "cancel"}
@@ -703,20 +716,21 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
         confirmLabel="청구 취소"
         busy={busy}
         onClose={() => setPending(null)}
-        onConfirm={() => pending?.kind === "cancel" && update.mutate({ id: pending.invoice.id, body: { status: "CANCELLED" } })}
+        onConfirm={() => pending?.kind === "cancel" && update.mutate({ invoice: pending.invoice, body: { status: "CANCELLED" } })}
       />
 
       <InvoiceActionsSheet
         invoice={moreFor}
         busy={busy}
         onClose={() => setMoreFor(null)}
-        onUpdate={(status) => moreFor && update.mutate({ id: moreFor.id, body: { status } })}
-        onChangeAmount={(amount, note) => moreFor && update.mutate({ id: moreFor.id, body: { amount, note: note || undefined } })}
+        onUpdate={(status) => moreFor && update.mutate({ invoice: moreFor, body: { status } })}
+        onChangeAmount={(amount, note) => moreFor && update.mutate({ invoice: moreFor, body: { amount, note: note || undefined } })}
         onCancel={() => {
           if (moreFor) setPending({ kind: "cancel", invoice: moreFor });
           setMoreFor(null);
         }}
       />
+      <Toast toast={toast} onClose={closeToast} />
     </>
   );
 }

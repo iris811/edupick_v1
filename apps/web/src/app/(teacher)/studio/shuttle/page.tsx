@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Bus, Check, ChevronRight, Copy, KeyRound, Plus, Search, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, Bus, Check, ChevronRight, Copy, ExternalLink, Hand, KeyRound, Plus, Search, Smartphone, Trash2, X } from "lucide-react";
 import { StudioPageShell } from "@/components/teacher/StudioPageShell";
 import { StatusBadge } from "@/components/ui/Badge";
 import { Button, IconButton } from "@/components/ui/Button";
@@ -29,6 +29,7 @@ interface Overview {
     days: Day[];
     departTime: string;
     riderCount: number;
+    subscribedCount: number;
     runsToday: boolean;
     stops: Array<{ id: string; order: number; name: string; time: string | null; riders: Array<{ studentId: string; name: string }> }>;
     today: { startedAt: string; finishedAt: string | null; boarded: number; alighted: number; onBoard: number } | null;
@@ -73,6 +74,55 @@ function CopyButton({ text, label = "복사" }: { text: string; label?: string }
     >
       {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? "복사했어요" : label}
     </Button>
+  );
+}
+
+/**
+ * 차량 알림이 어떻게 가는지 세 단계로 보여 준다.
+ * GPS·위치를 쓰지 않으므로, 인솔 선생님이 누르는 것이 알림의 기준이라는 것을 분명히 한다.
+ */
+function HowItWorks({ pushReady }: { pushReady: boolean }) {
+  const steps = [
+    {
+      icon: <Smartphone size={18} />,
+      title: "인솔 선생님이 운행 화면을 열어요",
+      body: "아래 ‘운행 링크’와 PIN을 인솔 선생님(또는 기사님) 휴대폰으로 보내 주세요. 앱 설치 없이 링크로 열려요.",
+    },
+    {
+      icon: <Hand size={18} />,
+      title: "아이가 타고 내릴 때 직접 눌러요",
+      body: "아이 이름 옆 ‘탔어요’·‘내렸어요’(등원은 ‘안 탔어요’도), 정류장에 가까워지면 ‘곧 도착’을 눌러요. 누르는 순간 그 아이 학부모에게만 알림이 가요. 위치(GPS)로 자동 판단하지 않아서, 누르지 않으면 알림도 가지 않아요.",
+    },
+    {
+      icon: <Bell size={18} />,
+      title: "학부모 휴대폰에 알림이 떠요",
+      body: "학부모가 ‘차량 알림 링크’를 열고 ‘알림 받기’를 한 번 켜 두면 받아요(무료 웹 푸시). 켜지 않은 학부모도 링크를 열면 지금 상태를 볼 수 있어요.",
+    },
+  ];
+  return (
+    <Section title="이렇게 작동해요">
+      <ol className="space-y-3 rounded-2xl bg-surface px-4 py-4 shadow-card">
+        {steps.map((step, index) => (
+          <li key={step.title} className="flex gap-3">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary" aria-hidden="true">
+              {step.icon}
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[15px] font-semibold text-text-primary">
+                {index + 1}. {step.title}
+              </span>
+              <span className="mt-0.5 block text-sm leading-6 text-text-secondary">{step.body}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      {!pushReady ? (
+        <Notice tone="warning" className="mt-2">
+          <b>지금은 3단계(학부모 휴대폰 알림)가 꺼져 있어요.</b> 알림 서버 키(웹 푸시 키)가 아직 설정되지 않았기 때문이에요. 1·2단계는 지금도 쓸 수 있어요: 인솔
+          선생님이 누른 승하차는 기록되고, 학부모는 차량 알림 링크를 열면 현황을 볼 수 있어요. 키를 넣으면 따로 할 일 없이 바로 알림이 가기 시작해요.
+        </Notice>
+      ) : null}
+    </Section>
   );
 }
 
@@ -377,7 +427,7 @@ function ShuttleBoard({ academy }: { academy: StudioAcademy }) {
         </Notice>
       ) : null}
       {access ? <GuideAccessNotice access={access} onClose={() => setAccess(null)} /> : null}
-      {!data.pushReady ? <Notice tone="warning" className="mt-4">알림 서버 설정 전이라 학부모 알림이 가지 않아요. 승하차 기록과 학부모 현황 화면은 쓸 수 있어요.</Notice> : null}
+      <HowItWorks pushReady={data.pushReady} />
 
       <Section title="오늘 운행">
         {data.routes.length === 0 ? (
@@ -414,6 +464,13 @@ function ShuttleBoard({ academy }: { academy: StudioAcademy }) {
                     <span className="block truncate text-sm text-text-secondary">
                       {vehicleName.get(route.vehicleId)} · {route.days.map((day) => DAY_LABEL[day]).join("·")} · 정류장 {route.stops.length}곳 · {route.riderCount}명
                     </span>
+                    {route.riderCount > 0 ? (
+                      <span className="block truncate text-xs text-text-tertiary">
+                        {data.pushReady
+                          ? `알림 켠 학부모 ${route.subscribedCount}/${route.riderCount}명`
+                          : `알림 켠 학부모 ${route.subscribedCount}/${route.riderCount}명 · 알림 서버 설정 전`}
+                      </span>
+                    ) : null}
                   </span>
                   {route.today?.finishedAt ? (
                     <StatusBadge tone="neutral">운행 끝</StatusBadge>
@@ -442,6 +499,14 @@ function ShuttleBoard({ academy }: { academy: StudioAcademy }) {
               <p className="mt-0.5 break-all text-xs text-text-tertiary">{vehicle.guideUrl}</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <CopyButton text={vehicle.guideUrl} label="운행 링크 복사" />
+                <a
+                  href={vehicle.guideUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-9 items-center gap-1 rounded-lg px-3 text-sm font-medium text-primary hover:bg-primary-soft"
+                >
+                  <ExternalLink size={14} /> 운행 화면 열어 보기
+                </a>
                 <Button size="sm" variant="ghost" onClick={() => setResetting(vehicle)}>
                   <KeyRound size={14} /> 링크·PIN 새로 만들기
                 </Button>
@@ -461,7 +526,7 @@ function ShuttleBoard({ academy }: { academy: StudioAcademy }) {
             [
               ["board", "탑승·안 탐", "탔을 때, 등원 차에 안 탔을 때"],
               ["alight", "하차", "정류장이나 학원에서 내렸을 때"],
-              ["arriving", "곧 도착", "인솔 선생님이 ‘곧 도착’을 눌렀을 때"],
+              ["arriving", "곧 도착", "인솔 선생님이 ‘곧 도착’을 눌렀을 때(그 정류장 원생 학부모 모두)"],
             ] as const
           ).map(([key, label, description]) => (
             <label key={key} className="flex min-h-12 cursor-pointer items-start gap-3 py-2">
@@ -479,7 +544,7 @@ function ShuttleBoard({ academy }: { academy: StudioAcademy }) {
           ))}
         </div>
         <p className="mt-2 px-1 text-xs leading-5 text-text-tertiary">
-          학부모는 원생 정보의 ‘차량 알림 링크’나 수강료 결제 안내 화면에서 알림을 켤 수 있어요. 웹 푸시라 비용이 들지 않아요. 위치는 보내지 않아요.
+          모든 알림은 인솔 선생님이 운행 화면에서 버튼을 누를 때 가요. 학부모는 원생 정보의 ‘차량 알림 링크’나 수강료 결제 안내 화면에서 알림을 켤 수 있어요. 웹 푸시라 비용이 들지 않고, 위치는 보내지 않아요.
         </p>
       </Section>
 

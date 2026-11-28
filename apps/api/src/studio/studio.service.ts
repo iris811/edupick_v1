@@ -659,6 +659,12 @@ export class StudioService {
       data.paidAt = null;
       data.paidMethod = null;
       data.reportedAt = null;
+    } else if (dto.status === InvoiceStatus.REPORTED) {
+      // ‘입금 확인’ 되돌리기: 학부모가 알린 입금 기록(reportedAt·입금자명)은 그대로 두고 완납만 푼다
+      if (!invoice.reportedAt) throw new BadRequestException('학부모가 입금을 알린 청구만 입금 알림으로 되돌릴 수 있습니다.');
+      data.status = InvoiceStatus.REPORTED;
+      data.paidAt = null;
+      data.paidMethod = null;
     } else if (dto.status) {
       data.status = dto.status;
     } else if (dto.paidMethod) {

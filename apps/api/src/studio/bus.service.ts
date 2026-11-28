@@ -85,7 +85,11 @@ export class BusService {
         include: {
           stops: {
             orderBy: { order: 'asc' },
-            include: { riders: { include: { student: { select: { id: true, name: true, status: true } } } } },
+            include: {
+              riders: {
+                include: { student: { select: { id: true, name: true, status: true, _count: { select: { pushSubscriptions: true } } } } },
+              },
+            },
           },
           runs: { where: { date: today }, include: { events: { select: { type: true, studentId: true, at: true } } } },
         },
@@ -98,6 +102,8 @@ export class BusService {
       routes: routes.map(({ runs, stops, ...route }) => {
         const run = runs[0] ?? null;
         const riderCount = stops.reduce((sum, stop) => sum + stop.riders.length, 0);
+        // 알림을 켠 학부모(기기 하나 이상 구독)가 있는 원생 수
+        const subscribedCount = stops.reduce((sum, stop) => sum + stop.riders.filter((rider) => rider.student._count.pushSubscriptions > 0).length, 0);
         return {
           ...route,
           stops: stops.map((stop) => ({
@@ -108,6 +114,7 @@ export class BusService {
             riders: stop.riders.map((rider) => ({ studentId: rider.student.id, name: rider.student.name, status: rider.student.status })),
           })),
           riderCount,
+          subscribedCount,
           runsToday: runsOn(route.days, today),
           today: run
             ? {

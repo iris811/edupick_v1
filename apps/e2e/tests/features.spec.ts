@@ -64,7 +64,7 @@ test("청구 금액 조정과 발송 실패 다시 보내기", async ({ page, re
     await sheet.getByRole("button", { name: "3명에게 보내기" }).click();
 
     // 한 명은 보내지 못함 → 목록에 ‘발송 실패’
-    await expect(page.getByText(/2명에게 납부 안내를 보냈어요 · 1건은 보내지 못했어요/)).toBeVisible();
+    await expect(page.getByText(/2명에게 납부 안내를 보냈어요. 1건은 보내지 못했어요/)).toBeVisible();
     await expect(page.getByText("발송 실패", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /보내지 못한 1건 다시 보내기/ })).toBeVisible();
     await expect(page.getByText("150,000원")).toBeVisible();
@@ -81,8 +81,15 @@ test("청구 금액 조정과 발송 실패 다시 보내기", async ({ page, re
     await failedSheet.getByRole("button", { name: "저장" }).click();
     await expect(failedSheet.getByText(/번호오류 학부모 번호를 010-0000-0502\(으\)로 고쳤어요/)).toBeVisible();
     await failedSheet.getByRole("button", { name: "1건 다시 보내기" }).click();
-    await expect(page.getByText(/1명에게 납부 안내를 보냈어요/)).toBeVisible();
+    await expect(page.getByText(/번호오류 학부모 한 명에게만 납부 안내를 보냈어요/)).toBeVisible();
     await expect(page.getByText("발송 실패", { exact: true })).toHaveCount(0);
+
+    // 줄의 ‘독촉’은 바로 보내지 않고, 누구 한 명에게 가는지 확인을 받는다
+    await page.getByRole("button", { name: "독촉", exact: true }).first().click();
+    const remindConfirm = page.getByRole("dialog", { name: /학부모에게만 독촉을 보낼까요/ });
+    await expect(remindConfirm.getByRole("button", { name: "독촉 1건 보내기" })).toBeVisible();
+    await remindConfirm.getByRole("button", { name: "닫기" }).click();
+    await expect(remindConfirm).toHaveCount(0);
 
     // 학부모가 원생·학부모 이름과 다른 입금자명으로 알리면 ‘이름 다름’ → 입금 확인 전에 한 번 더 묻는다
     const board = await (

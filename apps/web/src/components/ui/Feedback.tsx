@@ -51,6 +51,66 @@ export function Notice({ tone = "info", children, onClose, className }: NoticePr
   );
 }
 
+export interface ToastMessage {
+  tone: NoticeTone;
+  text: ReactNode;
+  /** 예: 되돌리기 */
+  action?: { label: string; onClick: () => void };
+}
+
+/**
+ * 버튼을 누른 뒤 무슨 일이 일어났는지 화면 아래(할 일 버튼 위)에 바로 보여 준다.
+ * 목록 위쪽 안내는 스크롤 때문에 안 보일 수 있어, 누른 결과는 여기로 알린다.
+ * 성공은 잠시 뒤 사라지고, 실패·주의는 닫을 때까지 남는다.
+ */
+export function Toast({ toast, onClose }: { toast: ToastMessage | null; onClose: () => void }) {
+  useEffect(() => {
+    if (!toast || toast.tone === "danger" || toast.tone === "warning") return;
+    const timer = setTimeout(onClose, toast.action ? 8000 : 5000);
+    return () => clearTimeout(timer);
+  }, [toast, onClose]);
+  if (!toast) return null;
+  const Icon = noticeIcons[toast.tone];
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(150px+env(safe-area-inset-bottom))] z-[60] px-4">
+      <div
+        role={toast.tone === "danger" ? "alert" : "status"}
+        className="sheet-enter pointer-events-auto mx-auto flex max-w-lg items-start gap-2.5 rounded-2xl bg-text-primary px-4 py-3 text-sm leading-6 text-white shadow-sheet"
+      >
+        <Icon
+          size={18}
+          aria-hidden="true"
+          className={cn(
+            "mt-0.5 shrink-0",
+            toast.tone === "success" ? "text-success-soft" : toast.tone === "danger" ? "text-danger-soft" : toast.tone === "warning" ? "text-warning-soft" : ""
+          )}
+        />
+        <div className="min-w-0 flex-1">{toast.text}</div>
+        {toast.action ? (
+          <button
+            type="button"
+            onClick={() => {
+              toast.action?.onClick();
+              onClose();
+            }}
+            className="-my-1 shrink-0 rounded-lg px-2 py-1 font-semibold underline underline-offset-4"
+          >
+            {toast.action.label}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="닫기"
+          className="-my-1.5 -mr-2 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full opacity-70 hover:opacity-100"
+        >
+          <X size={16} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 interface SheetProps {
   open: boolean;
   onClose: () => void;

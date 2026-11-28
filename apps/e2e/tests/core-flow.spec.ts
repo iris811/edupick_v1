@@ -100,6 +100,8 @@ test.describe("강사 핵심 흐름", () => {
       await page.reload();
       await expect(page.getByRole("tab", { name: /입금 알림\s*1/ })).toHaveAttribute("aria-selected", "true");
       await page.getByRole("button", { name: "입금 확인" }).click();
+      // 누른 결과를 화면 아래에 알린다(학부모에게 메시지가 가지 않는다는 것까지)
+      await expect(page.getByText(/입금 확인 완료 · ‘완납’으로 옮겼어요\. 학부모에게 메시지는 가지 않아요/)).toBeVisible();
       await expect(page.getByText(/2건 중\s*1건 완납/)).toBeVisible();
       await expect(page.getByRole("tab", { name: /완납\s*1/ })).toBeVisible();
 
