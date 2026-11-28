@@ -1,0 +1,128 @@
+# push·PR마다 타입 검사, 단위 테스트, 빌드를 돌린다.
+# 배포는 지금처럼 `railway up`으로 따로 한다(이 작업이 실패하면 배포하지 않는다).
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API (타입 검사·테스트·빌드)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @edupick/api...
+      - name: Prisma Client 생성
+        run: pnpm --filter @edupick/api exec prisma generate
+      - name: 마이그레이션 파일과 스키마가 맞는지 확인
+        run: pnpm --filter @edupick/api exec prisma validate
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      - name: 타입 검사
+        run: pnpm --filter @edupick/api exec tsc --noEmit -p tsconfig.json
+      - name: 단위 테스트
+        run: pnpm --filter @edupick/api exec jest --ci
+      - name: 빌드
+        run: pnpm --filter @edupick/api build
+
+  web:
+    name: 웹 (타입 검사·빌드)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @edupick/web...
+      - name: 타입 검사
+        run: pnpm --filter @edupick/web exec tsc --noEmit -p .
+      - name: 빌드
+        run: pnpm --filter @edupick/web build
+        env:
+          NEXT_PUBLIC_API_URL: https://api.example.invalid/v1
+          NEXT_TELEMETRY_DISABLED: 1
+
+  scripts:
+    name: 운영 스크립트 문법 확인
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: 백업·복구 스크립트 문법 검사
+        run: sh -n ops/db-backup/backup.sh && sh -n ops/db-backup/restore.sh
+
+  e2e:
+    name: 핵심 흐름 화면 테스트 (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [api, web]
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: edupick_e2e
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CI: "true"
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/edupick_e2e
+      JWT_SECRET: ci-e2e-jwt-secret
+      JWT_REFRESH_SECRET: ci-e2e-jwt-refresh-secret
+      NEXT_PUBLIC_API_URL: http://localhost:4000/v1
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: DB 준비(마이그레이션)
+        run: |
+          pnpm --filter @edupick/api exec prisma generate
+          pnpm --filter @edupick/api exec prisma migrate deploy
+      - name: API·웹 빌드
+        run: |
+          pnpm --filter @edupick/api build
+          pnpm --filter @edupick/web build
+      - name: 브라우저 설치
+        run: pnpm --filter @edupick/e2e exec playwright install --with-deps chromium
+      - name: 화면 테스트(모바일 크롬)
+        run: pnpm --filter @edupick/e2e exec playwright test --project=mobile-chrome
+      - name: 실패하면 결과 올리기
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            apps/e2e/playwright-report
+            apps/e2e/test-results
+          retention-days: 7

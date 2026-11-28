@@ -74,6 +74,7 @@ railway logs --build --service web <deploymentId>   # 빌드 로그
 - **API는 시작할 때 `prisma migrate deploy`를 실행한다.** 마이그레이션은 반드시 `prisma migrate dev`로 만들어 커밋한 뒤 배포한다.
 
 ### 운영 DB
+- **백업:** 크론 서비스 `db-backup`이 매일 03:30에 버킷 `edupick-db-backups`로 백업하고 30일 보관한다. 복구 방법은 `DbBackup.md`에 있다. 마이그레이션 배포 직전에는 `railway cron run --service db-backup --yes`로 한 번 받아 둔다.
 - 외부에서 접속할 수 없다. SQL을 실행할 때는 Railway 대시보드의 **Postgres → Data 탭**에서 하는 것이 가장 간단하다.
 - `railway ssh`를 쓰려면 SSH 키를 Railway에 등록해야 한다. Claude Code에서는 이 작업이 권한 확인에 막혔다.
 - **사용자를 지우면 연결된 데이터가 모두 지워진다.** 학원, 원생, 청구서, 발송 기록이 함께 삭제된다(외래키 CASCADE). 예를 들면:
@@ -116,6 +117,11 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 - 공통 컴포넌트는 `components/ui/`에 있다(Button, Field, Feedback(Sheet·ConfirmSheet·Notice·SegmentedTabs), Layout(PageHeader·StickyActionBar·EmptyState), Badge, TabBar).
 - 로그인한 화면을 확인할 때는 Edge를 DevTools 프로토콜로 띄워 localStorage에 토큰을 넣고 390px로 캡처한다. 방법은 `docs/dev-log/2026-11-28.md`에 있다. Edge를 `--remote-debugging-port`로 띄우고 `Emulation.setDeviceMetricsOverride`로 화면 크기를 정한다.
 
+### 테스트와 CI
+- CI(`.github/workflows/ci.yml`)는 push마다 타입 검사, 단위 테스트, 빌드, 화면 테스트를 돌린다. 실패하면 배포하지 않는다.
+- 화면 테스트는 `apps/e2e`(Playwright)에 있다. 화면 문구나 라벨을 바꾸면 테스트도 같이 고친다. 사용자가 보는 글자로 요소를 찾기 때문이다.
+- 로컬에서는 API·웹을 빌드한 뒤 `pnpm --filter @edupick/e2e test`를 실행한다. 이미 떠 있는 서버가 있으면 그 서버를 쓴다. 이때 API의 `WEB_BASE_URL`이 웹 주소(3100)와 같아야 결제 링크 테스트가 통과한다.
+
 ### 코드
 - 강사 도구 API는 `apps/api/src/studio/`, 발송은 `apps/api/src/messaging/`에 있다. 화면은 `apps/web/src/app/(teacher)/studio/{roster,billing,notice}`, `apps/web/src/app/(parent)/(link)/pay/[token]`이다.
 - 모든 studio API는 `academy.ownerId === 사용자 id`로 권한을 확인한다. 새 API를 만들 때도 `assertAcademy`를 거쳐야 한다.
@@ -140,7 +146,7 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 단계별 계획은 **`docs/dev-log/2026-11-28_개발현황과확장계획.md`**에 있다. 당장 할 일은 아래와 같다.
 1. 솔라피 키가 들어오면 실제 발송을 확인한다. 확인할 것은 청구 안내, 결제 안내 링크, 비밀번호 재설정 인증번호다. 지금까지는 가짜 응답으로만 테스트했다.
 2. 실제 iPhone·안드로이드 기기로 전체 흐름을 점검한다. WebKit 에뮬레이션 점검은 끝났다.
-3. 학원 등록 때 주소로 좌표를 자동 입력한다. 지금은 위도·경도를 직접 입력하는 칸이 있고 기본값이 들어 있다.
-4. 저장소의 대용량 데이터(`apps/api/data` 약 23MB), 임시 파일, 로그 파일도 정리한다.
+3. 운영 api에 `KAKAO_REST_API_KEY`(또는 네이버 지도 키)를 넣으면 학원 좌표가 자동으로 찾아진다. 지금은 기본 좌표로 저장된다.
+4. 다음 단계 계획은 `2026-11-28_개발현황과확장계획.md`의 1단계(파일럿 운영)를 따른다.
 
 장기 확장 계획(카드결제, 출결, 구독 요금제, 탐색 재개 등)은 진행 보고서(`docs/dev-log/2026-11-28_진행보고.docx`) 8장에 정리해 두었다.

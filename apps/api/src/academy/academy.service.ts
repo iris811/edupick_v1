@@ -7,6 +7,7 @@ import { DayOfWeek } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NearbyQueryDto } from './dto/nearby-query.dto';
 import { CreateAcademyDto } from './dto/create-academy.dto';
+import { DEFAULT_COORDINATES, GeocodingService } from './geocoding.service';
 
 const dayLabelMap: Record<DayOfWeek, string> = {
   MON: '월',
@@ -26,7 +27,10 @@ const landingDefaultLocation = {
 
 @Injectable()
 export class AcademyService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly geocoding: GeocodingService,
+  ) {}
 
   async findMine(userId: string) {
     const academies = await this.prisma.academy.findMany({
@@ -354,13 +358,19 @@ export class AcademyService {
     };
   }
 
+  /** 좌표를 주지 않으면 주소로 찾는다. 못 찾으면 기본 좌표로 저장하고 locationFound=false를 돌려준다 */
   async create(ownerId: string, dto: CreateAcademyDto) {
-    return this.prisma.academy.create({
+    const hasCoordinates = dto.lat != null && dto.lng != null;
+    const found = hasCoordinates ? null : await this.geocoding.geocode(dto.address);
+    const academy = await this.prisma.academy.create({
       data: {
         ownerId,
         ...dto,
+        lat: dto.lat ?? found?.lat ?? DEFAULT_COORDINATES.lat,
+        lng: dto.lng ?? found?.lng ?? DEFAULT_COORDINATES.lng,
       },
     });
+    return { ...academy, locationFound: hasCoordinates || Boolean(found) };
   }
 
   async update(
@@ -380,10 +390,26 @@ export class AcademyService {
       throw new ForbiddenException('학원 수정 권한이 없습니다.');
     }
 
-    return this.prisma.academy.update({
+    // 주소가 바뀌었고 좌표를 따로 주지 않았으면 새 주소로 다시 찾는다(못 찾으면 원래 좌표 유지)
+    const data: Partial<CreateAcademyDto> = { ...dto };
+    let locationFound = true;
+    if (dto.address && dto.address.trim() !== academy.address && (dto.lat == null || dto.lng == null)) {
+      const found = await this.geocoding.geocode(dto.address);
+      if (found) {
+        data.lat = found.lat;
+        data.lng = found.lng;
+      } else {
+        delete data.lat;
+        delete data.lng;
+        locationFound = false;
+      }
+    }
+
+    const updated = await this.prisma.academy.update({
       where: { id: academyId },
-      data: dto,
+      data,
     });
+    return { ...updated, locationFound };
   }
 
   private calculateDistance(

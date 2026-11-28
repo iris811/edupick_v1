@@ -178,7 +178,7 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
     setResult({ tone: "danger", text: error instanceof Error ? error.message : "요청에 실패했어요." });
 
   const describeSend = (label: string, sent: SendResult) => {
-    const parts = [`${sent.sent}명에게 ${label}을 보냈어요`];
+    const parts = [`${sent.sent}명에게 ${label} 보냈어요`];
     if (sent.failed.length) parts.push(`실패 ${sent.failed.length}건`);
     if (sent.skipped.length) parts.push(`제외 ${sent.skipped.length}건`);
     return parts.join(" · ");
@@ -191,7 +191,7 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
         { month, dueDate: dueDate || undefined, send }
       ),
     onSuccess: (data) => {
-      const parts = data.send ? [describeSend("청구 안내", data.send)] : [`청구서 ${data.created}건을 만들었어요`];
+      const parts = data.send ? [describeSend("청구 안내를", data.send)] : [`청구서 ${data.created}건을 만들었어요`];
       if (data.skippedNoFee.length) parts.push(`수강료가 없어 빠짐: ${data.skippedNoFee.join(", ")}`);
       setResult({ tone: data.send?.failed.length ? "danger" : "success", text: parts.join(" · ") });
       setBillOpen(false);
@@ -205,7 +205,7 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
     mutationFn: ({ ids, mode }: { ids: string[]; mode: "send" | "remind" }) =>
       api.post<SendResult>(`/studio/invoices/${mode}`, { invoiceIds: ids }).then((sent) => ({ sent, mode })),
     onSuccess: ({ sent, mode }) => {
-      setResult({ tone: sent.failed.length ? "danger" : "success", text: describeSend(mode === "send" ? "청구 안내" : "독촉", sent) });
+      setResult({ tone: sent.failed.length ? "danger" : "success", text: describeSend(mode === "send" ? "청구 안내를" : "독촉을", sent) });
       setPending(null);
       refresh();
     },

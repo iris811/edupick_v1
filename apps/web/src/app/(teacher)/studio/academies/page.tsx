@@ -42,11 +42,9 @@ interface FormState {
   monthlyFeeMax: string;
   hasShuttle: boolean;
   hasParking: boolean;
-  lat: string;
-  lng: string;
 }
 
-// 좌표는 학원 탐색(학부모 앱)에서만 쓴다. 지금은 기본값을 두고 ‘더 입력하기’ 안에서만 고친다
+// 위치(좌표)는 서버가 주소로 자동으로 찾는다(학원 찾기 기능에서만 쓰인다)
 const emptyForm: FormState = {
   name: "",
   categories: "",
@@ -57,8 +55,6 @@ const emptyForm: FormState = {
   monthlyFeeMax: "",
   hasShuttle: false,
   hasParking: false,
-  lat: "37.4918",
-  lng: "127.0077",
 };
 
 const toForm = (academy: OwnedAcademy): FormState => ({
@@ -71,8 +67,6 @@ const toForm = (academy: OwnedAcademy): FormState => ({
   monthlyFeeMax: academy.monthlyFeeMax ? String(academy.monthlyFeeMax) : "",
   hasShuttle: academy.hasShuttle,
   hasParking: academy.hasParking,
-  lat: String(academy.lat),
-  lng: String(academy.lng),
 });
 
 const digits = (value: string) => {
@@ -98,8 +92,6 @@ function AcademyForm({
       const payload = {
         name: form.name.trim(),
         address: form.address.trim(),
-        lat: Number(form.lat) || 37.4918,
-        lng: Number(form.lng) || 127.0077,
         phone: form.phone.trim() || undefined,
         categories,
         description: form.description.trim() || undefined,
@@ -127,7 +119,7 @@ function AcademyForm({
       <Field label="가르치는 분야" hint="여러 개면 쉼표로 나눠 주세요.">
         <Input value={form.categories} onChange={(e) => set({ categories: e.target.value })} placeholder="예: 피아노, 바이올린" />
       </Field>
-      <Field label="주소">
+      <Field label="주소" hint="도로명 주소로 적어 주세요. 위치는 자동으로 찾아요.">
         <Input value={form.address} onChange={(e) => set({ address: e.target.value })} placeholder="예: 서울 서초구 서초대로 123" />
       </Field>
       <Field label="학원 전화번호" optional hint="학부모 결제 안내 페이지에 ‘학원 문의’로 보여요.">
@@ -136,7 +128,7 @@ function AcademyForm({
 
       <details className="group rounded-xl bg-surface-muted">
         <summary className="flex h-12 cursor-pointer list-none items-center justify-between px-4 text-sm font-medium text-text-secondary">
-          더 입력하기 (소개, 수강료 범위, 셔틀, 위치)
+          더 입력하기 (소개, 수강료 범위, 셔틀)
           <ChevronRight size={16} className="transition-transform group-open:rotate-90" />
         </summary>
         <div className="space-y-4 px-4 pb-4">
@@ -169,15 +161,6 @@ function AcademyForm({
               </label>
             ))}
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="위도" optional>
-              <Input inputMode="decimal" value={form.lat} onChange={(e) => set({ lat: e.target.value })} />
-            </Field>
-            <Field label="경도" optional>
-              <Input inputMode="decimal" value={form.lng} onChange={(e) => set({ lng: e.target.value })} />
-            </Field>
-          </div>
-          <p className="text-xs leading-5 text-text-tertiary">위치는 나중에 학원 찾기 기능에서 쓰여요. 지금은 비워 둬도 돼요.</p>
         </div>
       </details>
 

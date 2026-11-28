@@ -105,6 +105,10 @@
 
 #### 교육청 학원 등록 데이터 (공공데이터포털)
 
+> **원본 파일 위치(2026-11-28 정리):** `apps/api/data/서울시 학원 교습소정보.json·csv`(약 23MB)는 용량 때문에 git에서 뺐다. 로컬에만 있다.
+> 다시 받으려면 공공데이터포털(data.go.kr)에서 ‘학원교습소정보’(서울)를 내려받아 같은 위치에 두고, `pnpm data:seed`(`apps/api/src/scripts/academy-seed-sync.ts`)를 돌린다.
+> 시드 결과물(`apps/api/tmp/`)도 git에서 뺐다. 로컬 개발 DB에는 이미 학원 6,979건이 들어 있다.
+
 ```
 API: data.go.kr → "학원교습소정보"
 엔드포인트: https://open.neis.go.kr/hub/acaInsTiInfo

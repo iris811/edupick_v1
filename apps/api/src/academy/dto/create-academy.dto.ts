@@ -22,13 +22,15 @@ export class CreateAcademyDto {
   @IsNotEmpty()
   address: string;
 
-  @ApiProperty({ description: '위도', example: 37.5012 })
+  @ApiPropertyOptional({ description: '위도. 비우면 주소로 자동으로 찾는다', example: 37.5012 })
+  @IsOptional()
   @IsNumber()
-  lat: number;
+  lat?: number;
 
-  @ApiProperty({ description: '경도', example: 127.0396 })
+  @ApiPropertyOptional({ description: '경도. 비우면 주소로 자동으로 찾는다', example: 127.0396 })
+  @IsOptional()
   @IsNumber()
-  lng: number;
+  lng?: number;
 
   @ApiPropertyOptional({
     description: '전화번호',

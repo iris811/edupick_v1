@@ -15,3 +15,11 @@ apps/web/images/character.png
 
 # 로컬 전용 메모(테스트 계정 등)
 *.local.md
+
+# Playwright 결과물
+apps/e2e/test-results/
+apps/e2e/playwright-report/
+
+# 공공데이터 원본과 시드 작업 결과(용량이 커서 git에 넣지 않는다. 받는 곳은 docs/DataStrategy.md)
+apps/api/data/
+apps/api/tmp/
