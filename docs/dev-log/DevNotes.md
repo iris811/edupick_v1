@@ -200,12 +200,14 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 
 ### 코드
 - 강사 도구 API는 `apps/api/src/studio/`, 발송은 `apps/api/src/messaging/`에 있다. 화면은 `apps/web/src/app/(teacher)/studio/{roster,billing,notice}`, `apps/web/src/app/(parent)/(link)/pay/[token]`이다.
-- 모든 studio API는 `academy.ownerId === 사용자 id`로 권한을 확인한다. 새 API를 만들 때도 `assertAcademy`를 거쳐야 한다.
+- 모든 studio API는 `AcademyAccessService`로 권한을 확인한다(원장·관리자·강사). 새 API를 만들 때도 `access.assert`를 거쳐야 한다.
 - 결제 안내 페이지(`/v1/public/invoices/:token`)는 인증이 없다. 학부모 연락처 같은 개인정보는 응답에 넣지 않는다.
 - 알림톡 템플릿 문구는 `message-templates.ts`의 `ALIMTALK_TEMPLATE_BODIES`와 **글자 하나까지 같아야** 한다. 문구를 고치면 카카오 검수를 다시 받아야 한다.
 - 예전 알림 스케줄러(cron)는 아직 돌아간다. 정리 대상이다.
 
 ## 5. 다음 할 일
+
+**운영 정책 문서**: `docs/dev-log/2026-11-29_운영정책.docx`. 정책(역할, 납부, 메시지, 휴강 등)을 바꾸면 이 문서와 `docs/design/ProductRules.md`를 함께 고친다.
 
 ### 직접 해야 하는 일
 단계별 안내는 **`docs/dev-log/PilotPrepGuide.md`**에 있다. 순서는 아래와 같다.
