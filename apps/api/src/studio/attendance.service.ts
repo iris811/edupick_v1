@@ -160,7 +160,7 @@ export class AttendanceService {
       select: { date: true, status: true },
     });
     const count = (status: AttendanceStatus) => records.filter((record) => record.status === status).length;
-    // 반이 휴강한 날(우천 등). 환불·보강 문의 때 근거로 보여 준다
+    // 반이 휴강한 날. 환불·보강 문의 때 근거로 보여 준다
     const cancelledDates = student.classId
       ? (
           await this.prisma.classChange.findMany({

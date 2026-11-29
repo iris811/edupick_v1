@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CloudRain } from "lucide-react";
+import { CalendarX2 } from "lucide-react";
 import { KakaoPreview } from "@/components/teacher/KakaoPreview";
+import { useMessageTemplates } from "@/lib/messaging";
 import { Button } from "@/components/ui/Button";
 import { ConfirmSheet, Notice, SegmentedTabs, Sheet } from "@/components/ui/Feedback";
 import { Field, Input } from "@/components/ui/Field";
@@ -18,8 +19,37 @@ const TYPES: Array<{ value: ClassChangeType; label: string }> = [
   { value: "VENUE", label: "장소 변경" },
   { value: "TIME", label: "시간 변경" },
 ];
-const REASONS = ["우천", "폭설", "한파", "폭염", "미세먼지", "시설 점검", "강사 사정"];
-const MAKEUPS = ["보강 일정은 따로 알려 드릴게요.", "이번 휴강은 보강이 없어요.", "보강은 이번 주 토요일 같은 시간이에요."];
+/** 서버 목록을 못 받았을 때 쓰는 기본(서버 class-change.ts CLASS_CHANGE_REASONS와 같다) */
+const FALLBACK_REASONS = [
+  { label: "강사 사정", phrase: "부득이한 강사 개인 사정으로 인해" },
+  { label: "학원 사정", phrase: "부득이한 학원 사정으로 인해" },
+  { label: "시설 점검", phrase: "시설 점검으로 인해" },
+  { label: "학원 행사", phrase: "학원 행사로 인해" },
+  { label: "공휴일·연휴", phrase: "공휴일을 맞아" },
+  { label: "기상 악화", phrase: "기상 악화로 인해" },
+];
+const MAKEUP_DEFAULT = "보강 일정은 확정되는 대로 따로 안내해 드리겠습니다.";
+const MAKEUP_OPTIONS = ["", "이번 휴강분은 보강 없이 진행합니다.", "직접"];
+
+/** ‘으로/로’(서버 withRo와 같은 규칙) */
+function withRo(word: string) {
+  const text = word.trim();
+  const code = text.charCodeAt(text.length - 1) - 0xac00;
+  const hangul = code >= 0 && code <= 11171;
+  const batchim = hangul && code % 28 !== 0;
+  const rieul = hangul && code % 28 === 8;
+  return `${text}${batchim && !rieul ? "으로" : "로"}`;
+}
+
+/** 이유 → 안내문 앞말(서버 reasonPhrase와 같은 규칙) */
+function reasonPhrase(reason: string, reasons: typeof FALLBACK_REASONS) {
+  const preset = reasons.find((item) => item.label === reason.trim());
+  if (preset) return preset.phrase;
+  const text = reason.trim();
+  if (!text) return "부득이한 사정으로 인해";
+  if (/(인해|위해|맞아|따라)$/.test(text)) return text;
+  return `부득이한 ${withRo(text)} 인해`;
+}
 
 type Result = { tone: "success" | "warning" | "danger"; text: string };
 
@@ -29,8 +59,9 @@ const timeLabel = (time: string) => {
 };
 
 /**
- * 우천·폭설 등으로 수업이 바뀔 때 30초 안에 알리는 시트:
- * 무엇이 바뀌나요 → 언제 → 어느 반(그날 시간표가 있는 반이 미리 체크됨) → 이유 → 미리보기 → 보내기
+ * 휴강·장소 변경·시간 변경을 30초 안에 알리는 시트:
+ * 무엇이 바뀌나요 → 언제 → 어느 반(그날 시간표가 있는 반이 미리 체크됨) → 이유 → 미리보기 → 보내기.
+ * 미리보기는 어떤 이유를 고르든(직접 입력 포함) 항상 보여 준다.
  */
 export function ClassChangeSheet({
   academy,
@@ -50,11 +81,16 @@ export function ClassChangeSheet({
   const [type, setType] = useState<ClassChangeType>("CANCEL");
   const [date, setDate] = useState(initialDate ?? today);
   const [selected, setSelected] = useState<Set<string> | null>(null);
-  const [reason, setReason] = useState("우천");
+  const templates = useMessageTemplates();
+  const reasons = templates.data?.classChange?.reasons ?? FALLBACK_REASONS;
+  const makeupDefault = templates.data?.classChange?.makeupDefault ?? MAKEUP_DEFAULT;
+  const [reason, setReason] = useState(FALLBACK_REASONS[0].label);
   const [customReason, setCustomReason] = useState("");
   const [venue, setVenue] = useState("");
   const [newStartTime, setNewStartTime] = useState("");
-  const [makeup, setMakeup] = useState(MAKEUPS[0]);
+  // ""이면 기본 문구(따로 안내), "직접"이면 아래 입력
+  const [makeup, setMakeup] = useState("");
+  const [customMakeup, setCustomMakeup] = useState("");
   const [confirming, setConfirming] = useState(false);
 
   const day = useQuery({
@@ -69,27 +105,29 @@ export function ClassChangeSheet({
   const chosenClasses = classes.filter((item) => chosen.has(item.classId));
   const recipients = chosenClasses.reduce((sum, item) => sum + item.activeCount, 0);
   const finalReason = reason === "직접" ? customReason.trim() : reason;
+  const finalMakeup = makeup === "직접" ? customMakeup.trim() : makeup;
 
+  // 서버 classChangeParts와 같은 값. 아직 안 적은 칸은 [ ]로 보여 준다
+  const previewCode = type === "CANCEL" ? "CLASS_CANCEL" : type === "VENUE" ? "CLASS_VENUE" : "CLASS_TIME";
   const preview = useMemo(() => {
     const first = chosenClasses[0];
-    if (!first || !finalReason) return null;
     const [, m, d] = date.split("-").map(Number);
     const dow = "일월화수목금토"[new Date(`${date}T12:00:00+09:00`).getUTCDay()];
     const prefix = date === today ? "오늘" : date === shiftDate(today, 1) ? "내일" : "";
-    const dateText = prefix ? `${prefix}(${m}/${d} ${dow})` : `${m}/${d}(${dow})`;
-    if (type === "VENUE" && !venue.trim()) return null;
-    if (type === "TIME" && !newStartTime) return null;
-    // 서버 classChangeParts와 같은 값
+    const dateText = prefix ? `${prefix}(${m}/${d}, ${dow})` : `${m}/${d}(${dow})`;
+    const className = first?.name ?? "[반]";
+    const when = first ? `${dateText} ${timeLabel(first.startTime)}` : dateText;
+    const phrase = reason === "직접" && !finalReason ? "부득이한 [이유]로 인해" : reasonPhrase(finalReason, reasons);
+    const base = { 학원명: academy.name, 사유: phrase, 반이름: className };
+    if (type === "CANCEL") return { ...base, 일시: when, 보강안내: finalMakeup || (makeup === "직접" ? "[보강 안내]" : makeupDefault) };
+    if (type === "VENUE") return { ...base, 일시: when, 장소: venue.trim() || "[바뀐 장소]" };
     return {
-      학원명: academy.name,
+      ...base,
       날짜: dateText,
-      시간: timeLabel(first.startTime),
-      반이름: first.name,
-      변경내용: type === "CANCEL" ? "휴강" : type === "VENUE" ? `장소 변경 → ${venue.trim()}` : `시간 변경 → ${timeLabel(newStartTime)}`,
-      사유: finalReason,
-      안내: type === "CANCEL" ? makeup : type === "VENUE" ? "수업 시간은 같아요." : "수업 장소는 같아요.",
+      변경시간: newStartTime ? timeLabel(newStartTime) : "[바뀐 시간]",
+      기존시간: first ? timeLabel(first.startTime) : "시간표 기준",
     };
-  }, [academy.name, chosenClasses, date, finalReason, makeup, newStartTime, today, type, venue]);
+  }, [academy.name, chosenClasses, date, finalMakeup, finalReason, makeup, makeupDefault, newStartTime, reason, reasons, today, type, venue]);
 
   const send = useMutation({
     mutationFn: () =>
@@ -100,7 +138,7 @@ export function ClassChangeSheet({
         reason: finalReason,
         venue: type === "VENUE" ? venue.trim() : undefined,
         newStartTime: type === "TIME" ? newStartTime : undefined,
-        makeupNote: type === "CANCEL" ? makeup : undefined,
+        makeupNote: type === "CANCEL" ? finalMakeup || undefined : undefined,
       }),
     onSuccess: (data) => {
       setConfirming(false);
@@ -120,12 +158,17 @@ export function ClassChangeSheet({
     onError: () => setConfirming(false),
   });
 
-  const ready = chosenClasses.length > 0 && finalReason && (type !== "VENUE" || venue.trim()) && (type !== "TIME" || newStartTime);
+  const ready =
+    chosenClasses.length > 0 &&
+    finalReason &&
+    (type !== "VENUE" || venue.trim()) &&
+    (type !== "TIME" || newStartTime) &&
+    (type !== "CANCEL" || makeup !== "직접" || customMakeup.trim());
   const typeLabel = TYPES.find((item) => item.value === type)!.label;
 
   return (
     <>
-      <Sheet open={open && !confirming} onClose={onClose} title="수업 변경 알리기" description="휴강·장소·시간이 바뀐 반의 학부모에게 바로 알려요.">
+      <Sheet open={open && !confirming} onClose={onClose} title="휴강·수업 변경 알리기" description="휴강하거나 장소·시간이 바뀐 반의 학부모에게 정중한 안내문으로 바로 알려요.">
         <div className="space-y-4">
           <Field label="무엇이 바뀌나요?">
             <SegmentedTabs<ClassChangeType> ariaLabel="변경 종류" value={type} onChange={setType} items={TYPES} />
@@ -179,18 +222,22 @@ export function ClassChangeSheet({
             ) : null}
           </div>
 
-          <Field label="이유">
+          <div role="group" aria-labelledby="change-reason-label">
+            <p id="change-reason-label" className="mb-1.5 text-sm font-medium text-text-secondary">이유</p>
             <div className="flex flex-wrap gap-2">
-              {[...REASONS, "직접"].map((item) => (
+              {[...reasons.map((item) => item.label), "직접"].map((item) => (
                 <FilterChip key={item} selected={reason === item} onClick={() => setReason(item)}>
                   {item === "직접" ? "직접 입력" : item}
                 </FilterChip>
               ))}
             </div>
             {reason === "직접" ? (
-              <Input className="mt-2" aria-label="이유 직접 입력" maxLength={30} value={customReason} onChange={(e) => setCustomReason(e.target.value)} placeholder="예: 운동장 공사" />
+              <>
+                <Input className="mt-2" aria-label="이유 직접 입력" maxLength={30} value={customReason} onChange={(e) => setCustomReason(e.target.value)} placeholder="예: 정기 발표회 준비" />
+                <p className="mt-1 text-xs text-text-tertiary">‘부득이한 ○○로 인해’로 들어가요. 아래 미리보기에서 확인해 주세요.</p>
+              </>
             ) : null}
-          </Field>
+          </div>
 
           {type === "VENUE" ? (
             <Field label="바뀐 장소">
@@ -212,11 +259,12 @@ export function ClassChangeSheet({
             </Field>
           ) : null}
           {type === "CANCEL" ? (
-            <Field label="보강 안내">
+            <div role="group" aria-labelledby="change-makeup-label">
+              <p id="change-makeup-label" className="mb-1.5 text-sm font-medium text-text-secondary">보강 안내</p>
               <div className="space-y-2">
-                {MAKEUPS.map((item) => (
+                {MAKEUP_OPTIONS.map((item) => (
                   <button
-                    key={item}
+                    key={item || "default"}
                     type="button"
                     onClick={() => setMakeup(item)}
                     aria-pressed={makeup === item}
@@ -225,23 +273,28 @@ export function ClassChangeSheet({
                       makeup === item ? "border-primary bg-primary-soft text-text-primary" : "border-line text-text-secondary"
                     )}
                   >
-                    {item}
+                    {item === "" ? makeupDefault : item === "직접" ? "직접 입력(예: 보강은 12월 6일 토요일 같은 시간에 진행합니다.)" : item}
                   </button>
                 ))}
               </div>
-            </Field>
+              {makeup === "직접" ? (
+                <Input className="mt-2" aria-label="보강 안내 직접 입력" maxLength={60} value={customMakeup} onChange={(e) => setCustomMakeup(e.target.value)} placeholder="보강은 12월 6일 토요일 같은 시간에 진행합니다." />
+              ) : null}
+            </div>
           ) : null}
 
-          {preview ? (
-            <KakaoPreview
-              code="CLASS_CHANGE"
-              values={preview}
-              caption={`${chosenClasses[0].name} 학부모가 받을 카카오톡${chosenClasses.length > 1 ? " (반마다 반 이름·시간이 들어가요)" : ""}`}
-            />
-          ) : null}
+          <KakaoPreview
+            code={previewCode}
+            values={preview}
+            caption={
+              chosenClasses[0]
+                ? `${chosenClasses[0].name} 학부모가 받을 카카오톡${chosenClasses.length > 1 ? " (반마다 반 이름·시간이 들어가요)" : ""}`
+                : "학부모가 받을 카카오톡"
+            }
+          />
           {send.error instanceof Error ? <Notice tone="danger">{send.error.message}</Notice> : null}
           <Button size="lg" className="w-full" disabled={!ready || send.isPending} onClick={() => setConfirming(true)}>
-            <CloudRain size={18} /> {chosenClasses.length}개 반 학부모에게 알리기
+            <CalendarX2 size={18} /> {chosenClasses.length}개 반 학부모에게 알리기
           </Button>
         </div>
       </Sheet>

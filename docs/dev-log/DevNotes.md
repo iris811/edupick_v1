@@ -1,6 +1,6 @@
 # 개발 인수인계 메모
 
-> 마지막 갱신: 2026-11-28 · 다음에 개발을 다시 시작할 때 이 문서부터 읽는다. 날짜별 기록은 같은 폴더의 `YYYY-MM-DD.md`, 기록 규칙은 `README.md`.
+> 마지막 갱신: 2026-11-29 · 다음에 개발을 다시 시작할 때 이 문서부터 읽는다. 날짜별 기록은 같은 폴더의 `YYYY-MM-DD.md`, 기록 규칙은 `README.md`.
 
 ## 1. 지금 어디까지 왔나
 
@@ -12,8 +12,10 @@
 | 화면 | 주소 |
 |---|---|
 | 원생 명단 | `/studio/roster` |
-| 월 수납 (청구·입금확인·독촉·계좌) | `/studio/billing` |
+| 월 수납 (납부 안내·입금확인·미납 다시 안내·납부일·계좌) | `/studio/billing` |
 | 공지 보내기 | `/studio/notice` |
+| 선생님 초대·담당 반 | `/studio/team` |
+| 선생님 초대 링크(로그인 뒤 들어가기) | `/team/[code]` |
 | 학부모 결제 안내 (로그인 없음) | `/pay/[token]` |
 
 ## 2. 계정과 접근
@@ -143,6 +145,25 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 - 웹 푸시는 `PushService`가 보낸다. `VAPID_*` 키가 없으면 보내지 않는다(`WebPushSetup.md`). 서비스 워커는 `apps/web/public/sw.js`다.
 - 문구·시각·안 내린 아이 판정은 `src/studio/bus.ts`(단위 테스트 있음)에 있다.
 - **알림 기준은 인솔 선생님이 누르는 버튼이다(GPS 없음).** 탔어요·안 탔어요·내렸어요는 그 원생 학부모에게, 곧 도착은 그 정류장 원생 학부모 모두에게 간다. 강사 차량 화면 ‘이렇게 작동해요’와 노선별 ‘알림 켠 학부모 n/m명’(`subscribedCount`)이 이를 보여 준다.
+
+### 여러 선생님(팀)
+- 역할은 `AcademyRole`: **OWNER**(학원을 만든 사람, `Academy.ownerId` — 행이 없어도 원장), **MANAGER**(관리자: 원장과 같은 화면, 강사만 관리), **TEACHER**(강사: 담당 반만).
+- 강사의 담당 반은 `Class.instructorId`다(반마다 한 명). 배정은 `/studio/team`에서 한다.
+- **권한 판단은 `AcademyAccessService` 한 곳에서 한다.** 새 API를 만들 때 `ownerId !== userId`로 비교하지 말고 `access.assert(userId, academyId, 'MANAGER' | 'TEACHER')`를 쓴다. 강사가 쓰는 API는 `classFilter`·`assertClass`로 담당 반만 보이게 한다.
+- 강사가 쓰는 것: 출결, 원생 보기(읽기만), 공지(담당 반만), 휴강·수업 변경(담당 반만), 발송 실패 번호 고치기. 수납·차량·대기·설정은 원장·관리자(`StudioPageShell managerOnly`).
+- 초대 링크는 `AcademyInvite`(7일, 한 번). 로그인 전이면 `/login?next=/team/…`로 갔다가 돌아온다(`lib/next-path.ts`, 카카오 로그인도 sessionStorage로 이어 감). 학부모 계정이 들어오면 선생님 계정으로 바뀐다.
+
+### 납부일
+- 학원 설정 `payDayMode`: **FIXED**(모두 `payDay`일, 첫 달 일할 계산) / **START_DAY**(원생마다 수업 시작일의 날짜, 첫 달도 정가). 원생별 `RosterStudent.payDay`가 있으면 그것을 쓴다. 계산은 `billing-calc.ts`의 `payDayOf`·`dueDateOf`(단위 테스트 있음).
+- 청구서 납부기한은 원생마다 그 달 납부일이다. **이미 지난 날이면 보내는 날(오늘)로 한다**(늦게 보낸 청구가 바로 ‘미납’이 되지 않게). 미리보기도 같은 규칙.
+- **수업 시작일은 필수**다(한 명씩·엑셀 붙여넣기·대기자 등록 API 모두). 붙여넣기 열은 이름·학부모 휴대폰·수업 시작일·월 수강료. 학부모 이름은 받지 않는다(예전 데이터는 그대로 보임).
+- 납부일 자동 안내(`autoInvoiceEnabled`, 당일·1일 전·3일 전): 매일 10시 `runAutoInvoices`가 ‘알릴 날 ≤ 오늘 ≤ 납부일’인 원생의 청구서를 만들어 보낸다. 납부일이 지난 원생은 자동으로 보내지 않는다. 관리자 화면 대신 `POST /admin/auto-invoice/run`으로 바로 돌릴 수 있다.
+- 화면 상태: **납부 전**(보냈고 납부일 전·당일) / **미납**(납부일 지남, 실패·안 보냄 포함) — `InvoiceRow.dueState`. ‘다시 안내’(예전 ‘독촉’)는 납부일이 지난 미납에만 버튼이 있다. 납부 전에 다시 보내려면 ‘더보기 → 납부 안내 다시 보내기’.
+
+### 학부모 메시지 문구
+- 모든 알림톡은 ‘안녕하세요, 학부모님.’으로 시작하는 합니다체다(규칙 `docs/design/ProductRules.md` R15). 납부 안내에는 ‘입금자명: 학생 이름’ 줄이 있고, 결제 안내 화면도 입금자명에 학생 이름을 미리 넣는다.
+- 수업 변경은 템플릿 3개(`CLASS_CANCEL`·`CLASS_VENUE`·`CLASS_TIME`). 이유 목록과 안내문 앞말(‘부득이한 강사 개인 사정으로 인해’)은 `class-change.ts`의 `CLASS_CHANGE_REASONS`가 원본이고, 웹 미리보기는 `/studio/messaging/templates`의 `classChange`로 받는다.
+- 템플릿을 고치면 `AlimtalkTemplates.md`의 본문 부분을 코드에서 다시 만든다(빌드한 `dist/messaging/message-templates.js`의 `ALIMTALK_TEMPLATES`를 읽어 표·본문·환경 변수 목록을 쓴다).
 
 ### 대기자 C단계(공개 대기 신청)
 - 공개 API는 `src/studio/public-join.controller.ts`/`public-join.service.ts`(`/public/join/:code`, `/public/waitlist-status/:token`)이고, 웹은 `/join/[code]`, `/join/kakao`, `/waitlist/[token]`이다.

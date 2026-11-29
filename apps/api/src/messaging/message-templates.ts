@@ -13,7 +13,9 @@ export type TemplateCode =
   | 'INVOICE'
   | 'REMINDER'
   | 'NOTICE'
-  | 'CLASS_CHANGE'
+  | 'CLASS_CANCEL'
+  | 'CLASS_VENUE'
+  | 'CLASS_TIME'
   | 'ABSENCE'
   | 'SEAT_OFFER'
   | 'SEAT_OFFER_TURN'
@@ -27,63 +29,106 @@ export interface AlimtalkTemplate {
   button?: { name: string; urlPath: string };
 }
 
+/**
+ * 문구 원칙(2026-11-29 정리)
+ * - 학원이 학부모께 보내는 글이므로 ‘안녕하세요, 학부모님.’으로 시작하고 합니다체로 정중하게 쓴다.
+ * - 돈 이야기는 재촉하지 않는다. 미납은 ‘독촉’이 아니라 ‘확인 부탁’으로 다시 안내한다.
+ * - 바뀐 것(무엇이·언제·어디로)은 목록으로, 사정 설명과 양해는 문장으로 쓴다.
+ */
 export const ALIMTALK_TEMPLATES: Record<TemplateCode, AlimtalkTemplate> = {
   INVOICE: {
     name: '에듀픽_납부안내',
     body: [
       '[#{학원명}] 납부 안내',
       '',
-      '#{원생명} 학생의 납부 안내예요.',
+      '안녕하세요, 학부모님.',
+      '#{원생명} 학생의 #{항목} 납부를 안내드립니다.',
       '',
-      '- 항목: #{항목}',
       '- 금액: #{금액}',
-      '- 납부기한: #{납부기한}',
+      '- 납부일: #{납부기한}',
+      '- 입금자명: #{원생명}',
       '',
-      '아래 버튼에서 입금 계좌를 확인하시고, 입금 후 "입금했어요"를 눌러 주세요.',
+      '아래 버튼에서 입금 계좌를 확인하실 수 있습니다. 입금하신 뒤 "입금했어요"를 눌러 주시면 학원에서 바로 확인하겠습니다.',
     ].join('\n'),
     button: { name: '결제 안내 보기', urlPath: '/pay/#{토큰}' },
   },
   REMINDER: {
     name: '에듀픽_납부확인요청',
     body: [
-      '[#{학원명}] 납부 확인 요청',
+      '[#{학원명}] 납부 확인 부탁드립니다',
       '',
-      '#{원생명} 학생의 #{항목}(#{금액}) 입금이 아직 확인되지 않았어요.',
+      '안녕하세요, 학부모님.',
+      '#{원생명} 학생의 #{항목}(#{금액}) 입금이 아직 확인되지 않아 한 번 더 안내드립니다.',
       '',
-      '이미 입금하셨다면 아래 버튼에서 "입금했어요"를 눌러 주세요.',
+      '이미 입금하셨다면 아래 버튼에서 "입금했어요"를 눌러 주세요. 확인이 늦어 안내가 겹쳤다면 너른 양해 부탁드립니다.',
     ].join('\n'),
     button: { name: '결제 안내 보기', urlPath: '/pay/#{토큰}' },
   },
   NOTICE: {
     name: '에듀픽_학원안내',
-    body: ['[#{학원명}] 학원 안내', '', '#{제목}', '', '#{내용}', '', '※ #{학원명}에 등록된 원생의 보호자께 보내는 안내예요.'].join('\n'),
+    body: ['[#{학원명}] 학원 안내', '', '■ #{제목}', '', '#{내용}', '', '※ #{학원명}에 다니는 원생의 학부모님께 보내드리는 안내입니다.'].join('\n'),
   },
-  CLASS_CHANGE: {
-    name: '에듀픽_수업변경안내',
+  CLASS_CANCEL: {
+    name: '에듀픽_휴강안내',
     body: [
-      '[#{학원명}] 수업 변경 안내',
+      '[#{학원명}] 휴강 안내',
       '',
-      '#{날짜} #{시간} #{반이름} 수업이 변경되었어요.',
+      '안녕하세요, 학부모님.',
+      '#{사유} #{일시} #{반이름} 수업을 휴강하게 되었습니다.',
       '',
-      '- 변경 내용: #{변경내용}',
-      '- 사유: #{사유}',
+      '#{보강안내}',
+      '너른 양해 부탁드립니다. 감사합니다.',
+    ].join('\n'),
+  },
+  CLASS_VENUE: {
+    name: '에듀픽_장소변경안내',
+    body: [
+      '[#{학원명}] 수업 장소 변경 안내',
       '',
-      '#{안내}',
+      '안녕하세요, 학부모님.',
+      '#{사유} #{일시} #{반이름} 수업 장소가 변경되었습니다.',
+      '',
+      '- 변경 장소: #{장소}',
+      '- 수업 시간: 기존과 같습니다',
+      '',
+      '이용에 착오 없으시길 바랍니다. 감사합니다.',
+    ].join('\n'),
+  },
+  CLASS_TIME: {
+    name: '에듀픽_시간변경안내',
+    body: [
+      '[#{학원명}] 수업 시간 변경 안내',
+      '',
+      '안녕하세요, 학부모님.',
+      '#{사유} #{날짜} #{반이름} 수업 시간이 변경되었습니다.',
+      '',
+      '- 변경 시간: #{변경시간}',
+      '- 기존 시간: #{기존시간}',
+      '- 수업 장소: 기존과 같습니다',
+      '',
+      '이용에 착오 없으시길 바랍니다. 감사합니다.',
     ].join('\n'),
   },
   ABSENCE: {
     name: '에듀픽_출결안내',
-    body: ['[#{학원명}] 출결 안내', '', '#{원생명} 학생이 #{날짜} 수업에 출석하지 않았어요.', '사정이 있으시면 학원으로 연락 부탁드려요.'].join('\n'),
+    body: [
+      '[#{학원명}] 출결 안내',
+      '',
+      '안녕하세요, 학부모님.',
+      '#{원생명} 학생이 #{날짜} 수업에 출석하지 않아 알려 드립니다.',
+      '혹시 사정이 있으셨다면 학원으로 편하게 연락 주세요.',
+    ].join('\n'),
   },
   SEAT_OFFER: {
     name: '에듀픽_빈자리안내',
     body: [
       '[#{학원명}] 빈자리 안내',
       '',
-      '#{원생명} 학생이 대기 중인 #{타임}에 자리가 생겼어요.',
+      '안녕하세요, 학부모님.',
+      '#{원생명} 학생이 기다리던 #{타임}에 자리가 생겨 안내드립니다.',
       '',
       '- 응답 마감: #{마감}',
-      '- 먼저 신청하신 분께 자리를 드려요.',
+      '- 먼저 신청해 주신 분께 자리를 드립니다.',
       '',
       '등록을 원하시면 아래 버튼에서 알려 주세요.',
     ].join('\n'),
@@ -94,10 +139,11 @@ export const ALIMTALK_TEMPLATES: Record<TemplateCode, AlimtalkTemplate> = {
     body: [
       '[#{학원명}] 빈자리 안내',
       '',
-      '#{원생명} 학생이 대기 중인 #{타임}에 자리가 생겨, 대기 순번에 따라 먼저 안내드려요.',
+      '안녕하세요, 학부모님.',
+      '#{원생명} 학생이 기다리던 #{타임}에 자리가 생겨, 대기 순서에 따라 먼저 안내드립니다.',
       '',
       '- 응답 마감: #{마감}',
-      '- 마감까지 알려 주지 않으시면 다음 순번으로 넘어가요.',
+      '- 마감까지 답이 없으시면 다음 순서의 학부모님께 안내가 넘어갑니다.',
       '',
       '등록을 원하시면 아래 버튼에서 알려 주세요.',
     ].join('\n'),
@@ -108,11 +154,12 @@ export const ALIMTALK_TEMPLATES: Record<TemplateCode, AlimtalkTemplate> = {
     body: [
       '[#{학원명}] 등록 확정 안내',
       '',
-      '#{원생명} 학생의 #{타임} 등록이 확정되었어요.',
+      '안녕하세요, 학부모님.',
+      '#{원생명} 학생의 #{타임} 등록이 확정되었습니다.',
       '',
       '- 첫 수업: #{첫수업}',
       '',
-      '궁금한 점은 학원으로 연락 주세요.',
+      '함께하게 되어 반갑습니다. 궁금한 점은 학원으로 편하게 연락 주세요.',
     ].join('\n'),
   },
 };
@@ -160,7 +207,7 @@ export function formatMonthLabel(billingMonth: string) {
 }
 
 export function formatDueDate(date: Date | null) {
-  if (!date) return '안내 시 확인';
+  if (!date) return '학원 안내에 따름';
   const kst = new Date(date.getTime() + 9 * 60 * 60 * 1000);
   return `${kst.getUTCMonth() + 1}월 ${kst.getUTCDate()}일`;
 }
@@ -178,7 +225,7 @@ export interface InvoiceTemplateInput {
   title?: string | null;
 }
 
-/** 납부 안내·독촉(월 수강료와 추가 청구 공용. 항목 이름만 다르다) */
+/** 납부 안내·다시 안내(월 수강료와 추가 청구 공용. 항목 이름만 다르다) */
 export function invoiceMessage(input: InvoiceTemplateInput, reminder: boolean) {
   const item = input.title?.trim() || `${formatMonthLabel(input.billingMonth)} 수강료`;
   const common = { 학원명: input.academyName, 원생명: input.studentName, 항목: item, 금액: won(input.amount) };
@@ -205,25 +252,9 @@ export function noticeMessage(input: NoticeTemplateInput) {
   return build('NOTICE', { 학원명: input.academyName, 제목: input.title, 내용: input.content });
 }
 
-/** 수업 변경(휴강·장소·시간). 값은 class-change.ts의 classChangeNotice가 만든다 */
-export function classChangeMessage(input: {
-  academyName: string;
-  dateText: string;
-  timeText: string;
-  className: string;
-  changeText: string;
-  reason: string;
-  guide: string;
-}) {
-  return build('CLASS_CHANGE', {
-    학원명: input.academyName,
-    날짜: input.dateText,
-    시간: input.timeText,
-    반이름: input.className,
-    변경내용: input.changeText,
-    사유: input.reason,
-    안내: input.guide,
-  });
+/** 수업 변경(휴강·장소·시간). 종류마다 템플릿이 다르다. 값은 class-change.ts의 classChangeParts가 만든다 */
+export function classChangeMessage(input: { academyName: string; code: 'CLASS_CANCEL' | 'CLASS_VENUE' | 'CLASS_TIME'; values: Record<string, string> }) {
+  return build(input.code, { 학원명: input.academyName, ...input.values });
 }
 
 export interface AbsenceTemplateInput {

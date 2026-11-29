@@ -1,13 +1,13 @@
 import { expect, test } from "@playwright/test";
 
-/** 우천 휴강: 홈에서 ‘휴강·수업 변경 알리기’ → 오늘 수업 있는 반에 공지 → 출결에 ‘휴강’ 표시 */
+/** 휴강: 홈에서 ‘휴강·수업 변경 알리기’ → 오늘 수업 있는 반에 공지 → 출결에 ‘휴강’ 표시 */
 
 const API_URL = process.env.E2E_API_URL ?? "http://localhost:4000/v1";
 const STARTED = new Date(Date.now() + 9 * 3600e3 - 40 * 86400e3).toISOString().slice(0, 10); // 지난달(정가, 이번 달 청구 대상)
 const unique = () => `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 const DOW = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
-test("우천 휴강 공지와 출결 휴강 표시", async ({ page, request }) => {
+test("휴강 공지(정중한 안내문·직접 입력 미리보기)와 출결 휴강 표시", async ({ page, request }) => {
   const email = `e2e-change-${unique()}@edupick.test`;
   const password = "e2e-password-1";
   const reg = await request.post(`${API_URL}/auth/register`, {
@@ -40,7 +40,13 @@ test("우천 휴강 공지와 출결 휴강 표시", async ({ page, request }) =
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByText("16:00 U9 저학년")).toBeVisible();
   await expect(sheet.getByText("알림톡 도착")).toBeVisible();
-  await expect(sheet.getByText(/U9 저학년 수업이 변경되었어요[\s\S]*변경 내용: 휴강[\s\S]*사유: 우천/)).toBeVisible();
+  // 기본 이유(강사 사정)로 정중한 휴강 안내문
+  await expect(sheet.getByText(/안녕하세요, 학부모님\.[\s\S]*부득이한 강사 개인 사정으로 인해 .* U9 저학년 수업을 휴강하게 되었습니다/)).toBeVisible();
+  // 직접 입력: 적기 전에도 미리보기가 보이고, 적으면 그 말이 들어간다
+  await sheet.getByRole("button", { name: "직접 입력", exact: true }).click();
+  await expect(sheet.getByText(/부득이한 \[이유\]로 인해/)).toBeVisible();
+  await sheet.getByLabel("이유 직접 입력").fill("운동장 공사");
+  await expect(sheet.getByText(/부득이한 운동장 공사로 인해 .* U9 저학년 수업을 휴강하게 되었습니다/)).toBeVisible();
   await sheet.getByRole("button", { name: "1개 반 학부모에게 알리기" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "보내기" }).click();
   await expect(page.getByText("1개 반 휴강 공지를 2명에게 보냈어요")).toBeVisible();

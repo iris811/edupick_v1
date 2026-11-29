@@ -1,3 +1,4 @@
+import { classChangeParts } from '../src/studio/class-change';
 import { createHmac } from 'crypto';
 import {
   absenceMessage,
@@ -72,15 +73,12 @@ describe('message templates', () => {
       invoiceMessage(base, false),
       invoiceMessage(base, true),
       noticeMessage({ academyName: 'A', title: 't', content: 'c' }),
-      classChangeMessage({
-        academyName: 'A',
-        dateText: '오늘(12/1 화)',
-        timeText: '오후 4시',
-        className: 'U9',
-        changeText: '휴강',
-        reason: '우천',
-        guide: '보강은 따로 안내드려요.',
-      }),
+      ...(['CANCEL', 'VENUE', 'TIME'] as const).map((type) =>
+        classChangeMessage({
+          academyName: 'A',
+          ...classChangeParts({ className: 'U9', date: '2026-12-01', startTime: '16:00', type, reason: '강사 사정', venue: '체육관', newStartTime: '17:00' }, '2026-12-01'),
+        }),
+      ),
       absenceMessage({ academyName: 'A', studentName: '김하린', date: '2026-12-01' }),
       seatOfferMessage({ academyName: 'A', childName: '김하린', slot: '초급(화 14:00)', deadline: '오늘 오후 6시', url: 'https://e.kr/w/tok' }),
       seatOfferMessage({ academyName: 'A', childName: '김하린', slot: '초급(화 14:00)', deadline: '오늘 오후 6시', url: 'https://e.kr/w/tok', sequential: true }),

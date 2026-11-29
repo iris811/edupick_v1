@@ -16,7 +16,7 @@ import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { MessagingService, DispatchItem } from '../messaging/messaging.service';
 import { ALIMTALK_TEMPLATES, invoiceMessage, noticeMessage, TemplateMessage } from '../messaging/message-templates';
-import { classChangeTemplate } from './class-change';
+import { classChangeReasonOptions, classChangeTemplate } from './class-change';
 import { friendlySendError, normalizePhone } from '../messaging/messaging.types';
 import { draftInvoices, dueDateOf, nextMonthStartKst } from './billing-calc';
 import { depositorMatches } from './depositor-match';
@@ -84,7 +84,7 @@ export class StudioService {
   /** 웹 미리보기가 서버와 같은 문구를 쓰도록 템플릿 본문을 내려준다 */
   messagingTemplates() {
     const status = this.messaging.status();
-    return { alimtalkEnabled: status.alimtalkEnabled, approved: status.templates, templates: ALIMTALK_TEMPLATES };
+    return { alimtalkEnabled: status.alimtalkEnabled, approved: status.templates, templates: ALIMTALK_TEMPLATES, classChange: classChangeReasonOptions() };
   }
 
 
@@ -363,6 +363,8 @@ export class StudioService {
       }),
     ]);
     const payDays = await this.payDaySettings(academyId);
+    // 지금 보내면 정해질 납부일(이미 지났으면 오늘)
+    const todayText = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 
     const billed = new Set(invoices.map((invoice) => invoice.studentId));
     const monthEnd = nextMonthStartKst(month);
@@ -374,7 +376,7 @@ export class StudioService {
         fee: student.monthlyFee ?? student.class?.monthlyFee ?? null,
         startDate: student.startDate,
         // 이번 달 납부일(학원 방식 또는 원생 지정)
-        dueDate: dueDateOf(student, month, payDays),
+        dueDate: [dueDateOf(student, month, payDays), todayText].sort()[1],
         // 수업 시작일이 다음 달 이후면 이번 달은 청구하지 않는다
         startsLater: Boolean(student.startDate && student.startDate >= monthEnd),
       }));
@@ -484,7 +486,11 @@ export class StudioService {
 
   async previewInvoices(userId: string, academyId: string, month: string) {
     await this.assertAcademy(userId, academyId);
-    const { drafts, skippedNoFee, notStarted } = await this.buildDrafts(academyId, month, new Map());
+    const built = await this.buildDrafts(academyId, month, new Map());
+    const { skippedNoFee, notStarted } = built;
+    // 보낼 때와 같은 규칙: 납부일이 이미 지났으면 오늘로 보인다
+    const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+    const drafts = built.drafts.map((draft) => (draft.dueDate < today ? { ...draft, dueDate: today } : draft));
     return {
       month,
       drafts,

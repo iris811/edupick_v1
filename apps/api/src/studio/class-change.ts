@@ -37,16 +37,43 @@ export function shortDateLabel(date: string) {
   return `${month}/${day}(${DOW_LABEL[new Date(`${date}T12:00:00+09:00`).getUTCDay()]})`;
 }
 
-/** 오늘·내일이면 ‘오늘(12/2 화)’, 아니면 ‘12/2(화)’ */
+/** 오늘·내일이면 ‘오늘(12/2, 화)’, 아니면 ‘12/2(화)’ */
 export function dateLabel(date: string, today: string) {
   const [, month, day] = date.split('-').map(Number);
   const dow = DOW_LABEL[new Date(`${date}T12:00:00+09:00`).getUTCDay()];
   const tomorrow = new Date(new Date(`${today}T12:00:00+09:00`).getTime() + 86_400_000);
   const tomorrowStr = new Date(tomorrow.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
-  if (date === today) return `오늘(${month}/${day} ${dow})`;
-  if (date === tomorrowStr) return `내일(${month}/${day} ${dow})`;
+  if (date === today) return `오늘(${month}/${day}, ${dow})`;
+  if (date === tomorrowStr) return `내일(${month}/${day}, ${dow})`;
   return `${month}/${day}(${dow})`;
 }
+
+/**
+ * 고를 수 있는 이유와, 안내문에 들어갈 말(‘…수업을 휴강하게 되었습니다’ 앞).
+ * 학원이 수업을 바꾸는 흔한 이유부터(날씨는 실외 수업에서만 흔하므로 뒤로).
+ */
+export const CLASS_CHANGE_REASONS: Array<{ label: string; phrase: string }> = [
+  { label: '강사 사정', phrase: '부득이한 강사 개인 사정으로 인해' },
+  { label: '학원 사정', phrase: '부득이한 학원 사정으로 인해' },
+  { label: '시설 점검', phrase: '시설 점검으로 인해' },
+  { label: '학원 행사', phrase: '학원 행사로 인해' },
+  { label: '공휴일·연휴', phrase: '공휴일을 맞아' },
+  { label: '기상 악화', phrase: '기상 악화로 인해' },
+];
+
+/** 이유 → 안내문 앞말. 목록에 없으면(직접 입력) ‘부득이한 ○○로 인해’ */
+export function reasonPhrase(reason: string) {
+  const preset = CLASS_CHANGE_REASONS.find((item) => item.label === reason.trim());
+  if (preset) return preset.phrase;
+  const text = reason.trim();
+  if (!text) return '부득이한 사정으로 인해';
+  // 이미 ‘~로 인해’, ‘~을 위해’처럼 끝맺은 문장이면 그대로
+  if (/(인해|위해|맞아|따라)$/.test(text)) return text;
+  return `부득이한 ${withRo(text)} 인해`;
+}
+
+/** 보강 안내 기본 문구(휴강) */
+export const MAKEUP_DEFAULT = '보강 일정은 확정되는 대로 따로 안내해 드리겠습니다.';
 
 export interface ClassChangeInput {
   className: string;
@@ -60,48 +87,45 @@ export interface ClassChangeInput {
   makeupNote?: string | null;
 }
 
-/** 학부모 공지 제목·내용. 제목은 40자 안 */
+/** 학부모 공지 제목·내용(공지 목록에 남는 글). 제목은 40자 안. 알림톡 문구와 같은 말로 쓴다 */
 export function classChangeNotice(input: ClassChangeInput, today: string) {
-  const when = `${dateLabel(input.date, today)}${input.startTime ? ` ${timeLabel(input.startTime)}` : ''}`;
-  const reason = input.reason.trim();
+  const { code, values } = classChangeParts(input, today);
   const shortDate = shortDateLabel(input.date);
-  let tag: string;
+  const tag = code === 'CLASS_CANCEL' ? '휴강' : code === 'CLASS_VENUE' ? '장소 변경' : '시간 변경';
   let body: string;
-  if (input.type === ClassChangeType.CANCEL) {
-    tag = '휴강';
-    body = `${when} ${input.className} 수업은 ${withRo(reason)} 휴강해요.`;
-    if (input.makeupNote?.trim()) body += ` ${input.makeupNote.trim()}`;
-  } else if (input.type === ClassChangeType.VENUE) {
-    tag = '장소 변경';
-    body = `${when} ${input.className} 수업은 ${withRo(reason)} ${input.venue!.trim()}에서 해요. 시간은 같아요.`;
+  if (code === 'CLASS_CANCEL') {
+    body = `${values.사유} ${values.일시} ${values.반이름} 수업을 휴강하게 되었습니다. ${values.보강안내}`;
+  } else if (code === 'CLASS_VENUE') {
+    body = `${values.사유} ${values.일시} ${values.반이름} 수업 장소가 ${withRo(values.장소)} 변경되었습니다. 수업 시간은 기존과 같습니다.`;
   } else {
-    tag = '시간 변경';
-    body = `${when} ${input.className} 수업 시간이 ${withRo(reason)} ${timeLabel(input.newStartTime!)}${input.startTime ? `(원래 ${timeLabel(input.startTime)})` : ''}로 바뀌었어요.`;
+    body = `${values.사유} ${values.날짜} ${values.반이름} 수업 시간이 변경되었습니다. 바뀐 시간은 ${values.변경시간}입니다(기존 ${values.기존시간}).`;
   }
   return { title: `[${tag}] ${shortDate} ${input.className}`.slice(0, 40), content: body };
 }
 
-/** 알림톡 ‘수업 변경 안내’ 템플릿에 넣을 값 */
-export function classChangeParts(input: ClassChangeInput, today: string) {
-  const changeText =
-    input.type === ClassChangeType.CANCEL
-      ? '휴강'
-      : input.type === ClassChangeType.VENUE
-        ? `장소 변경 → ${input.venue!.trim()}`
-        : `시간 변경 → ${timeLabel(input.newStartTime!)}`;
-  const guide =
-    input.type === ClassChangeType.CANCEL
-      ? input.makeupNote?.trim() || '보강은 학원에서 따로 안내드려요.'
-      : input.type === ClassChangeType.VENUE
-        ? '수업 시간은 같아요.'
-        : '수업 장소는 같아요.';
+/** 알림톡 템플릿(휴강·장소 변경·시간 변경)과 넣을 값 */
+export function classChangeParts(input: ClassChangeInput, today: string): { code: 'CLASS_CANCEL' | 'CLASS_VENUE' | 'CLASS_TIME'; values: Record<string, string> } {
+  const dateText = dateLabel(input.date, today);
+  const when = `${dateText}${input.startTime ? ` ${timeLabel(input.startTime)}` : ''}`;
+  const reason = reasonPhrase(input.reason);
+  if (input.type === ClassChangeType.CANCEL) {
+    return {
+      code: 'CLASS_CANCEL',
+      values: { 사유: reason, 일시: when, 반이름: input.className, 보강안내: input.makeupNote?.trim() || MAKEUP_DEFAULT },
+    };
+  }
+  if (input.type === ClassChangeType.VENUE) {
+    return { code: 'CLASS_VENUE', values: { 사유: reason, 일시: when, 반이름: input.className, 장소: input.venue!.trim() } };
+  }
   return {
-    dateText: dateLabel(input.date, today),
-    timeText: input.startTime ? timeLabel(input.startTime) : '',
-    className: input.className,
-    changeText,
-    reason: input.reason.trim(),
-    guide,
+    code: 'CLASS_TIME',
+    values: {
+      사유: reason,
+      날짜: dateText,
+      반이름: input.className,
+      변경시간: timeLabel(input.newStartTime!),
+      기존시간: input.startTime ? timeLabel(input.startTime) : '시간표 기준',
+    },
   };
 }
 
@@ -124,4 +148,9 @@ export function classChangeTemplate(
     academyName,
     ...classChangeParts({ ...change, className: change.class.name, startTime }, today),
   });
+}
+
+/** 웹 미리보기가 서버와 같은 이유 문구를 쓰도록 내려 준다 */
+export function classChangeReasonOptions() {
+  return { reasons: CLASS_CHANGE_REASONS, makeupDefault: MAKEUP_DEFAULT };
 }

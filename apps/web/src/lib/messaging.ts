@@ -9,12 +9,24 @@ import { api } from "@/lib/api";
  * 웹 미리보기는 /studio/messaging/templates로 받아 같은 규칙으로 변수를 채운다.
  */
 
-export type TemplateCode = "INVOICE" | "REMINDER" | "NOTICE" | "CLASS_CHANGE" | "ABSENCE" | "SEAT_OFFER" | "SEAT_OFFER_TURN" | "ENROLL_CONFIRM";
+export type TemplateCode =
+  | "INVOICE"
+  | "REMINDER"
+  | "NOTICE"
+  | "CLASS_CANCEL"
+  | "CLASS_VENUE"
+  | "CLASS_TIME"
+  | "ABSENCE"
+  | "SEAT_OFFER"
+  | "SEAT_OFFER_TURN"
+  | "ENROLL_CONFIRM";
 
 export interface MessagingTemplates {
   alimtalkEnabled: boolean;
   approved: Record<TemplateCode, boolean>;
   templates: Record<TemplateCode, { name: string; body: string; button?: { name: string; urlPath: string } }>;
+  /** 수업 변경 이유와 안내문 앞말(서버 class-change.ts와 같은 목록) */
+  classChange: { reasons: Array<{ label: string; phrase: string }>; makeupDefault: string };
 }
 
 export function useMessageTemplates() {
@@ -43,7 +55,7 @@ export function invoicePreviewValues(input: {
 }) {
   const [year, month] = input.billingMonth.split("-");
   const item = input.title?.trim() || `${year}년 ${Number(month)}월 수강료`;
-  let due = "안내 시 확인";
+  let due = "학원 안내에 따름";
   if (input.dueDate) {
     const d = new Date(input.dueDate.length === 10 ? `${input.dueDate}T00:00:00+09:00` : input.dueDate);
     const kst = new Date(d.getTime() + 9 * 3600_000);

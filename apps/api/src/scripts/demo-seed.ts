@@ -153,7 +153,7 @@ const PROFILES: Profile[] = [
         content: '',
         daysAgo: 9,
         className: 'U9 저학년 B',
-        change: { type: 'CANCEL', reason: '우천', makeupNote: '보강은 다음 주 토요일 오전에 해요.' },
+        change: { type: 'CANCEL', reason: '우천', makeupNote: '보강은 다음 주 토요일 오전에 진행합니다.' },
       },
       { title: '12월 동계 리그 일정 안내', content: '12월 매주 토요일 잠실 보조경기장에서 동계 리그가 열립니다. U11·U13 선수는 참가비 안내 문자를 확인해 주세요.', daysAgo: 10 },
       { title: '겨울철 훈련복 안내', content: '기온이 내려가 긴팔 훈련복과 넥워머를 꼭 챙겨 주세요. 분실물은 클럽하우스 보관함에 있어요.', daysAgo: 3 },

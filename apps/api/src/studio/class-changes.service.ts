@@ -13,7 +13,7 @@ const shiftDate = (date: string, days: number) =>
   new Date(new Date(`${date}T12:00:00+09:00`).getTime() + days * 86_400_000 + 9 * 3600_000).toISOString().slice(0, 10);
 
 /**
- * 우천·폭설 등으로 그날 수업을 휴강하거나 장소·시간을 바꾸고, 그 반 학부모에게 바로 공지한다.
+ * 강사 사정·시설 점검·행사·기상 악화 등으로 그날 수업을 휴강하거나 장소·시간을 바꾸고, 그 반 학부모에게 바로 공지한다.
  * 공지는 반별 공지(sendBroadcast)를 그대로 써서 발송 실패·다시 보내기가 공지 화면에서 된다.
  */
 @Injectable()

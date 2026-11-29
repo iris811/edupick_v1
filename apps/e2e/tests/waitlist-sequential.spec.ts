@@ -52,7 +52,7 @@ test("타임표와 순번대로 빈자리 안내", async ({ page, browser, reque
   await sheet.getByRole("button", { name: /빈자리 1자리 대기자에게 알리기/ }).click();
   await sheet.getByRole("tab", { name: "순번대로 한 명씩" }).click();
   await expect(sheet.getByText(/보내는 순서: 1번 박도윤 → 2번 이서아 → 3번 최하준/)).toBeVisible();
-  await expect(sheet.getByText(/대기 순번에 따라 먼저 안내드려요/)).toBeVisible();
+  await expect(sheet.getByText(/대기 순서에 따라 먼저 안내드립니다/)).toBeVisible();
   await sheet.getByRole("button", { name: "1번 박도윤부터 순서대로 알리기" }).click();
   await expect(page.getByText(/1번 박도윤 학부모에게 먼저 알렸어요/)).toBeVisible();
 

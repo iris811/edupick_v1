@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BellRing, CalendarCheck, CheckCheck, ChevronLeft, ChevronRight, CloudRain } from "lucide-react";
+import { BellRing, CalendarCheck, CalendarX2, CheckCheck, ChevronLeft, ChevronRight } from "lucide-react";
 import { StudioPageShell } from "@/components/teacher/StudioPageShell";
 import { Button, ButtonLink, IconButton } from "@/components/ui/Button";
 import { ConfirmSheet, Notice } from "@/components/ui/Feedback";
@@ -151,7 +151,7 @@ function AttendanceBoard({ academy }: { academy: StudioAcademy }) {
       ) : null}
       <div className="mt-2 flex justify-end">
         <ButtonLink href={`/studio/notice?change=1&date=${date}`} variant="ghost" size="sm" className="text-primary">
-          <CloudRain size={16} /> 이날 휴강·장소 변경 알리기
+          <CalendarX2 size={16} /> 이날 휴강·수업 변경 알리기
         </ButtonLink>
       </div>
 
