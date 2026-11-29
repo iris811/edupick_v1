@@ -90,7 +90,7 @@ export class TeamService {
     });
     if (!invite) throw new NotFoundException('초대 링크를 찾을 수 없어요. 학원에 새 링크를 받아 주세요.');
     const status = invite.usedAt ? 'USED' : invite.expiresAt < new Date() ? 'EXPIRED' : 'OPEN';
-    return { academyName: invite.academy.name, ownerName: invite.academy.owner.name, role: invite.role, roleLabel: ROLE_LABEL[invite.role], status, expiresAt: invite.expiresAt };
+    return { academyId: invite.academyId, academyName: invite.academy.name, ownerName: invite.academy.owner.name, role: invite.role, roleLabel: ROLE_LABEL[invite.role], status, expiresAt: invite.expiresAt };
   }
 
   async accept(userId: string, code: string) {
@@ -136,6 +136,32 @@ export class TeamService {
       this.prisma.academyMember.delete({ where: { id: member.id } }),
     ]);
     return { ok: true };
+  }
+
+  /**
+   * 원장 넘기기: 원장만, 이 학원 선생님(관리자·강사)에게. 넘긴 사람은 관리자로 남는다.
+   * 되돌리려면 새 원장이 다시 넘겨야 한다.
+   */
+  async transferOwner(userId: string, academyId: string, targetUserId: string) {
+    await this.access.assert(userId, academyId, 'OWNER');
+    if (targetUserId === userId) throw new BadRequestException('이미 원장이에요.');
+    const target = await this.prisma.academyMember.findUnique({
+      where: { academyId_userId: { academyId, userId: targetUserId } },
+      include: { user: { select: { name: true } } },
+    });
+    if (!target) throw new BadRequestException('이 학원 선생님에게만 넘길 수 있어요. 먼저 초대해 주세요.');
+    await this.prisma.$transaction([
+      this.prisma.academy.update({ where: { id: academyId }, data: { ownerId: targetUserId } }),
+      this.prisma.academyMember.delete({ where: { id: target.id } }),
+      this.prisma.academyMember.upsert({
+        where: { academyId_userId: { academyId, userId } },
+        create: { academyId, userId, role: AcademyRole.MANAGER },
+        update: { role: AcademyRole.MANAGER },
+      }),
+      // 쓰지 않은 관리자 초대 링크는 새 원장이 다시 정하도록 지운다
+      this.prisma.academyInvite.deleteMany({ where: { academyId, usedAt: null, role: AcademyRole.MANAGER } }),
+    ]);
+    return { ownerName: target.user.name };
   }
 
   /** 선생님의 담당 반을 정한다(반마다 담당은 한 명. 다른 선생님 반을 고르면 옮겨 온다) */

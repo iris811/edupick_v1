@@ -467,3 +467,7 @@ export class UpdateMemberRoleDto {
 export class MemberClassesDto {
   @ApiProperty({ type: [String] }) @IsArray() @IsUUID('all', { each: true }) classIds!: string[];
 }
+
+export class TransferOwnerDto {
+  @ApiProperty({ description: '새 원장(이 학원 선생님)의 사용자 ID' }) @IsUUID() userId!: string;
+}

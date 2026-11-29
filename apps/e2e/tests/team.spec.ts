@@ -58,6 +58,12 @@ test("선생님 초대, 담당 반 배정, 강사는 담당 반만", async ({ pa
     const inviteUrl = (await page.getByText(/\/team\//).first().textContent())!.trim();
     const invitePath = new URL(inviteUrl).pathname;
 
+    // 원장이 자기 휴대폰에서 링크를 눌러 보면: 아무도 추가되지 않고, 다른 계정으로 들어가라고 알려 준다
+    await page.goto(invitePath);
+    await expect(page.getByText(/이미 이 학원의 원장이에요/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "로그아웃하고 다른 계정으로 들어가기" })).toBeVisible();
+    await page.goto("/studio/team");
+
     // 강사: 로그인하지 않은 채 링크를 열고 → 로그인 → 다시 초대 화면 → 들어가기
     const teacherContext = await browser.newContext();
     const teacher = await teacherContext.newPage();
@@ -96,6 +102,17 @@ test("선생님 초대, 담당 반 배정, 강사는 담당 반만", async ({ pa
       data: { title: "안내", content: "내용", classId: classB.id },
     });
     expect(otherClass.status()).toBe(403);
+    // 원장 넘기기: 박강사가 원장, 원래 원장은 관리자
+    const teacherMe = await (await request.get(`${API_URL}/users/me`, { headers: teacherHeaders })).json();
+    const transfer = await request.post(`${API_URL}/studio/academies/${academy.id}/transfer-owner`, { headers: ownerHeaders, data: { userId: teacherMe.id } });
+    expect(transfer.ok()).toBeTruthy();
+    const roleOf = async (headers: Record<string, string>) =>
+      ((await (await request.get(`${API_URL}/studio/academies`, { headers })).json()) as Array<{ id: string; myRole: string }>).find((item) => item.id === academy.id)?.myRole;
+    expect(await roleOf(teacherHeaders)).toBe("OWNER");
+    expect(await roleOf(ownerHeaders)).toBe("MANAGER");
+    // 이제 관리자가 된 원래 원장은 다시 넘길 수 없다
+    const again = await request.post(`${API_URL}/studio/academies/${academy.id}/transfer-owner`, { headers: ownerHeaders, data: { userId: teacherMe.id } });
+    expect(again.status()).toBe(403);
     await teacherContext.close();
   } finally {
     await request.delete(`${API_URL}/users/me`, { headers: teacherHeaders });

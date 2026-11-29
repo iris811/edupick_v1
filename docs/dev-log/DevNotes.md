@@ -140,6 +140,8 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 - 추가 청구 문자는 `title`이 있는 청구서에서 `extraChargeMessage`로 만든다. 알림톡은 쓰지 않는다(항목형 템플릿 승인 전).
 
 ### 차량 알림 1단계
+- **운영 웹 푸시 키**: 2026-11-29 대표님이 Railway에 넣었으나 api 변수에 아직 적용되지 않았다(staged). 적용(Deploy)과 `VAPID_SUBJECT` 추가가 남았다. 적용되면 화면 안내는 `pushReady`로 저절로 바뀐다.
+- **체험 학원 운행 화면 PIN은 `2580`**(`DEMO_SHUTTLE_PIN`). 링크는 데모를 다시 만들면 바뀐다(`test-accounts.local.md`).
 - 모델은 `Vehicle`·`Bus*`(`BusRoute`·`BusStop`·`BusRider`·`BusRun`·`BusEvent`)와 `PushSubscription`이다. **예전 `ShuttleRoute`·`ShuttleStop`(초기 기획)은 쓰지 않는다. 새 코드에서도 쓰지 않는다.**
 - 인솔 교사 공개 API는 `/public/shuttle/:guideToken/*`이다. PIN으로 받은 세션을 `x-shuttle-session` 헤더에 담는다(HMAC, 16시간). 학부모 API는 `/public/ride/:token/*`이다.
 - 웹 푸시는 `PushService`가 보낸다. `VAPID_*` 키가 없으면 보내지 않는다(`WebPushSetup.md`). 서비스 워커는 `apps/web/public/sw.js`다.
@@ -151,11 +153,14 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 - 강사의 담당 반은 `Class.instructorId`다(반마다 한 명). 배정은 `/studio/team`에서 한다.
 - **권한 판단은 `AcademyAccessService` 한 곳에서 한다.** 새 API를 만들 때 `ownerId !== userId`로 비교하지 말고 `access.assert(userId, academyId, 'MANAGER' | 'TEACHER')`를 쓴다. 강사가 쓰는 API는 `classFilter`·`assertClass`로 담당 반만 보이게 한다.
 - 강사가 쓰는 것: 출결, 원생 보기(읽기만), 공지(담당 반만), 휴강·수업 변경(담당 반만), 발송 실패 번호 고치기. 수납·차량·대기·설정은 원장·관리자(`StudioPageShell managerOnly`).
+- **원장 넘기기**: 원장만, 이미 들어온 선생님에게(`POST /studio/academies/:id/transfer-owner`). `Academy.ownerId`가 바뀌고, 넘긴 사람은 관리자(MANAGER) 행으로 남는다. 쓰지 않은 관리자 초대 링크는 지운다.
+- **초대 링크 주의**: 원장이 자기 휴대폰(로그인된 브라우저)에서 링크를 누르면 ‘이미 원장’이라 아무도 추가되지 않는다. 초대 화면은 지금 로그인한 계정과 ‘이미 이 학원의 원장이에요’를 보여 주고 ‘로그아웃하고 다른 계정으로’ 버튼을 둔다. 선생님은 본인 휴대폰에서 링크를 열고 로그인·가입한 뒤 ‘들어가기’를 눌러야 `AcademyMember`가 생긴다.
 - 초대 링크는 `AcademyInvite`(7일, 한 번). 로그인 전이면 `/login?next=/team/…`로 갔다가 돌아온다(`lib/next-path.ts`, 카카오 로그인도 sessionStorage로 이어 감). 학부모 계정이 들어오면 선생님 계정으로 바뀐다.
 
 ### 납부일
 - 학원 설정 `payDayMode`: **FIXED**(모두 `payDay`일, 첫 달 일할 계산) / **START_DAY**(원생마다 수업 시작일의 날짜, 첫 달도 정가). 원생별 `RosterStudent.payDay`가 있으면 그것을 쓴다. 계산은 `billing-calc.ts`의 `payDayOf`·`dueDateOf`(단위 테스트 있음).
 - 청구서 납부기한은 원생마다 그 달 납부일이다. **이미 지난 날이면 보내는 날(오늘)로 한다**(늦게 보낸 청구가 바로 ‘미납’이 되지 않게). 미리보기도 같은 규칙.
+- 예전에 시작일 없이 등록한 원생은 원생 화면 위에 ‘수업 시작일이 없는 원생 n명’ 안내와 ‘만 보기’ 버튼이 뜬다(납부일은 학원 기본값으로 계산).
 - **수업 시작일은 필수**다(한 명씩·엑셀 붙여넣기·대기자 등록 API 모두). 붙여넣기 열은 이름·학부모 휴대폰·수업 시작일·월 수강료. 학부모 이름은 받지 않는다(예전 데이터는 그대로 보임).
 - 납부일 자동 안내(`autoInvoiceEnabled`, 당일·1일 전·3일 전): 매일 10시 `runAutoInvoices`가 ‘알릴 날 ≤ 오늘 ≤ 납부일’인 원생의 청구서를 만들어 보낸다. 납부일이 지난 원생은 자동으로 보내지 않는다. 관리자 화면 대신 `POST /admin/auto-invoice/run`으로 바로 돌릴 수 있다.
 - 화면 상태: **납부 전**(보냈고 납부일 전·당일) / **미납**(납부일 지남, 실패·안 보냄 포함) — `InvoiceRow.dueState`. ‘다시 안내’(예전 ‘독촉’)는 납부일이 지난 미납에만 버튼이 있다. 납부 전에 다시 보내려면 ‘더보기 → 납부 안내 다시 보내기’.

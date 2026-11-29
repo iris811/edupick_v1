@@ -47,6 +47,7 @@ import {
   UpdateMemberRoleDto,
   MemberClassesDto,
   PayDaySettingsDto,
+  TransferOwnerDto,
 } from './dto/studio.dto';
 import { TeamService } from './team.service';
 import { StudioService } from './studio.service';
@@ -528,6 +529,12 @@ export class StudioController {
   @ApiOperation({ summary: '선생님 내보내기(본인이면 나가기)' })
   removeMember(@Req() req: Request, @Param('memberId', ParseUUIDPipe) memberId: string) {
     return this.team.remove(userId(req), memberId);
+  }
+
+  @Post('academies/:academyId/transfer-owner')
+  @ApiOperation({ summary: '원장 넘기기(원장만). 넘긴 사람은 관리자가 된다' })
+  transferOwner(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string, @Body() dto: TransferOwnerDto) {
+    return this.team.transferOwner(userId(req), academyId, dto.userId);
   }
 
   @Put('academies/:academyId/team/:teacherId/classes')

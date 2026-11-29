@@ -430,6 +430,7 @@ function RosterBoard({ academy }: { academy: StudioAcademy }) {
   const [filter, setFilter] = useState<RosterStatus | "ALL">("ACTIVE");
   const [keyword, setKeyword] = useState("");
   const [classFilter, setClassFilter] = useState("ALL");
+  const [onlyMissingStart, setOnlyMissingStart] = useState(false);
   const [seatHint, setSeatHint] = useState<SeatHint | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<RosterStudent | null>(null);
@@ -450,10 +451,21 @@ function RosterBoard({ academy }: { academy: StudioAcademy }) {
   const byStatus = all.filter((student) => filter === "ALL" || student.status === filter);
   const list = byStatus
     .filter((student) => classFilter === "ALL" || (classFilter === "NONE" ? !student.classId : student.classId === classFilter))
-    .filter((student) => !query || student.name.includes(query) || student.parentPhone.includes(query.replace(/[^\d]/g, "") || "␀") || (student.parentName ?? "").includes(query));
+    .filter((student) => !query || student.name.includes(query) || student.parentPhone.includes(query.replace(/[^\d]/g, "") || "␀") || (student.parentName ?? "").includes(query))
+    .filter((student) => !onlyMissingStart || !student.startDate);
+  // 예전에 시작일 없이 등록한 재원생(납부일을 정하려면 시작일이 필요)
+  const missingStart = all.filter((student) => student.status === "ACTIVE" && !student.startDate);
 
   return (
     <>
+      {missingStart.length > 0 && canManage(academy) ? (
+        <Notice tone="warning" className="mt-4">
+          <b>수업 시작일이 없는 원생 {missingStart.length}명</b> · 예전에 시작일 없이 등록했어요. 납부일이 학원 기본값으로 잡히니, 원생을 눌러 시작일을 넣어 주세요.
+          <Button size="sm" variant="secondary" className="mt-2 w-full" onClick={() => { setOnlyMissingStart(!onlyMissingStart); setFilter("ACTIVE"); }}>
+            {onlyMissingStart ? "모든 원생 보기" : `시작일 없는 ${missingStart.length}명만 보기`}
+          </Button>
+        </Notice>
+      ) : null}
       {seatHint ? (
         <Notice tone="info" className="mt-4" onClose={() => setSeatHint(null)}>
           <b>{seatHint.label}에 빈자리 {seatHint.openSeats}</b> · 대기 {seatHint.waitingCount}명이 있어요.

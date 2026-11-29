@@ -63,6 +63,7 @@ function MemberSheet({
   onSaveClasses,
   onRole,
   onRemove,
+  onTransfer,
 }: {
   board: TeamBoard;
   member: TeamMember;
@@ -72,6 +73,8 @@ function MemberSheet({
   onSaveClasses: (classIds: string[]) => void;
   onRole: (role: "MANAGER" | "TEACHER") => void;
   onRemove: () => void;
+  /** 원장만: 이 선생님에게 원장 넘기기 */
+  onTransfer?: () => void;
 }) {
   const [picked, setPicked] = useState<string[]>(member.classIds);
   const toggle = (id: string) => setPicked(picked.includes(id) ? picked.filter((item) => item !== id) : [...picked, id]);
@@ -119,6 +122,11 @@ function MemberSheet({
         <Button size="lg" className="w-full" disabled={busy} onClick={() => onSaveClasses(picked)}>
           담당 반 저장
         </Button>
+        {onTransfer ? (
+          <Button variant="outline" className="w-full" onClick={onTransfer}>
+            {member.name} 선생님에게 원장 넘기기
+          </Button>
+        ) : null}
         {member.role !== "OWNER" && member.memberId && canEditRole ? (
           <Button variant="ghost" className="w-full text-danger" onClick={onRemove}>
             이 학원에서 내보내기
@@ -138,6 +146,7 @@ function TeamView({ academy }: { academy: StudioAcademy }) {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [editing, setEditing] = useState<TeamMember | null>(null);
   const [removing, setRemoving] = useState<TeamMember | null>(null);
+  const [transferring, setTransferring] = useState<TeamMember | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const closeToast = useCallback(() => setToast(null), []);
 
@@ -189,6 +198,16 @@ function TeamView({ academy }: { academy: StudioAcademy }) {
     onSuccess: (_data, member) => {
       setRemoving(null);
       setToast({ tone: "success", text: `${member.name} 선생님을 내보냈어요. 담당하던 반은 ‘담당 없음’이 됐어요.` });
+      refresh();
+    },
+    onError,
+  });
+
+  const transfer = useMutation({
+    mutationFn: (member: TeamMember) => api.post(`/studio/academies/${academy.id}/transfer-owner`, { userId: member.id }),
+    onSuccess: (_data, member) => {
+      setTransferring(null);
+      setToast({ tone: "success", text: `${member.name} 선생님이 원장이 됐어요. 나는 관리자로 남아요.` });
       refresh();
     },
     onError,
@@ -305,6 +324,14 @@ function TeamView({ academy }: { academy: StudioAcademy }) {
             setRemoving(editing);
             setEditing(null);
           }}
+          onTransfer={
+            isOwner && editing.role !== "OWNER" && editing.memberId
+              ? () => {
+                  setTransferring(editing);
+                  setEditing(null);
+                }
+              : undefined
+          }
         />
       ) : null}
       <ConfirmSheet
@@ -316,6 +343,16 @@ function TeamView({ academy }: { academy: StudioAcademy }) {
         busy={remove.isPending}
         onClose={() => setRemoving(null)}
         onConfirm={() => removing && remove.mutate(removing)}
+      />
+      <ConfirmSheet
+        open={transferring !== null}
+        tone="danger"
+        title={`${transferring?.name ?? ""} 선생님에게 원장을 넘길까요?`}
+        description="새 원장이 선생님 관리(관리자 지정·내보내기)와 원장 넘기기를 하게 돼요. 나는 관리자로 남아 수납·원생·공지는 그대로 쓸 수 있어요. 되돌리려면 새 원장이 다시 넘겨 줘야 해요."
+        confirmLabel="원장 넘기기"
+        busy={transfer.isPending}
+        onClose={() => setTransferring(null)}
+        onConfirm={() => transferring && transfer.mutate(transferring)}
       />
       <Toast toast={toast} onClose={closeToast} />
     </>
