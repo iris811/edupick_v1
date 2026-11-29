@@ -140,7 +140,7 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 - 추가 청구 문자는 `title`이 있는 청구서에서 `extraChargeMessage`로 만든다. 알림톡은 쓰지 않는다(항목형 템플릿 승인 전).
 
 ### 차량 알림 1단계
-- **운영 웹 푸시 키**: 2026-11-29 대표님이 Railway에 넣었으나 api 변수에 아직 적용되지 않았다(staged). 적용(Deploy)과 `VAPID_SUBJECT` 추가가 남았다. 적용되면 화면 안내는 `pushReady`로 저절로 바뀐다.
+- **운영 웹 푸시 키**: 2026-11-29 적용 완료(키 짝 확인, 학부모 링크 API가 공개 키를 줌). `VAPID_SUBJECT`는 아직 없어 기본값(`https://edupick.app`)을 쓴다. 키는 바꾸지 않는다(바꾸면 구독이 모두 끊김).
 - **체험 학원 운행 화면 PIN은 `2580`**(`DEMO_SHUTTLE_PIN`). 링크는 데모를 다시 만들면 바뀐다(`test-accounts.local.md`).
 - 모델은 `Vehicle`·`Bus*`(`BusRoute`·`BusStop`·`BusRider`·`BusRun`·`BusEvent`)와 `PushSubscription`이다. **예전 `ShuttleRoute`·`ShuttleStop`(초기 기획)은 쓰지 않는다. 새 코드에서도 쓰지 않는다.**
 - 인솔 교사 공개 API는 `/public/shuttle/:guideToken/*`이다. PIN으로 받은 세션을 `x-shuttle-session` 헤더에 담는다(HMAC, 16시간). 학부모 API는 `/public/ride/:token/*`이다.
