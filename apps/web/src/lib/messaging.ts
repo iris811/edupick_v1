@@ -32,7 +32,7 @@ export function fillTemplate(body: string, values: Record<string, string>) {
 
 const won = (amount: number) => `${amount.toLocaleString("ko-KR")}원`;
 
-/** 납부 안내·독촉 미리보기 값(서버 invoiceMessage와 같은 규칙) */
+/** 납부 안내·다시 안내 미리보기 값(서버 invoiceMessage와 같은 규칙) */
 export function invoicePreviewValues(input: {
   academyName: string;
   studentName: string;

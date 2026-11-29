@@ -8,6 +8,7 @@ import { expect, test } from "@playwright/test";
  */
 
 const API_URL = process.env.E2E_API_URL ?? "http://localhost:4000/v1";
+const STARTED = new Date(Date.now() + 9 * 3600e3 - 40 * 86400e3).toISOString().slice(0, 10); // 지난달(정가, 이번 달 청구 대상)
 const unique = () => `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 
 test("청구서가 없는 원생: 지금 보낼 원생·다음 달 시작·수강료 없음", async ({ page, request }) => {
@@ -29,12 +30,12 @@ test("청구서가 없는 원생: 지금 보낼 원생·다음 달 시작·수�
   const month = kst.toISOString().slice(0, 7);
   const next = new Date(Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
   // 이번 달 청구를 이미 한 원생(설정 완료 상태)
-  await request.post(`${API_URL}/studio/academies/${academy.id}/students`, { headers, data: { name: "기존원생", parentPhone: "010-0000-0871", monthlyFee: 170000 } });
+  await request.post(`${API_URL}/studio/academies/${academy.id}/students`, { headers, data: { name: "기존원생", parentPhone: "010-0000-0871", monthlyFee: 170000, startDate: STARTED } });
   await request.post(`${API_URL}/studio/academies/${academy.id}/invoices/generate`, { headers, data: { month, send: false } });
   // 그 뒤 등록한 원생 셋
-  await request.post(`${API_URL}/studio/academies/${academy.id}/students`, { headers, data: { name: "지금보낼", parentPhone: "010-0000-0872", monthlyFee: 170000 } });
+  await request.post(`${API_URL}/studio/academies/${academy.id}/students`, { headers, data: { name: "지금보낼", parentPhone: "010-0000-0872", monthlyFee: 170000, startDate: STARTED } });
   await request.post(`${API_URL}/studio/academies/${academy.id}/students`, { headers, data: { name: "다음달시작", parentPhone: "010-0000-0873", monthlyFee: 170000, startDate: next } });
-  await request.post(`${API_URL}/studio/academies/${academy.id}/students`, { headers, data: { name: "수강료없음", parentPhone: "010-0000-0874" } });
+  await request.post(`${API_URL}/studio/academies/${academy.id}/students`, { headers, data: { name: "수강료없음", parentPhone: "010-0000-0874", startDate: STARTED } });
 
   await page.goto("/login");
   await page.getByLabel("이메일").fill(email);
@@ -52,7 +53,8 @@ test("청구서가 없는 원생: 지금 보낼 원생·다음 달 시작·수�
   await expect(sheet.getByText("지금보낼", { exact: true }).first()).toBeVisible();
   await expect(sheet.getByText(/다음 달부터 수업이라 이번 달에는 청구하지 않아요: 다음달시작/)).toBeVisible();
   // 납부기한이 이미 지난 10일이면 오늘부터 7일 뒤로 잡힌다
-  expect(await sheet.getByLabel(/납부기한/).inputValue() >= new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)).toBe(true);
+  // 납부일은 원생마다(학원 방식) 정해지고 미리보기 줄에 보인다
+  await expect(sheet.getByText(/납부일 \d+월 \d+일/).first()).toBeVisible();
   await expect(sheet.getByText("알림톡 도착")).toBeVisible();
   await sheet.getByRole("button", { name: "1명에게 보내기" }).click();
   await expect(page.getByText(/1명에게 납부 안내를 보냈어요/)).toBeVisible();

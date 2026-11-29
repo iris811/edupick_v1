@@ -6,6 +6,7 @@ import { expect, test } from "@playwright/test";
  */
 
 const API_URL = process.env.E2E_API_URL ?? "http://localhost:4000/v1";
+const STARTED = new Date(Date.now() + 9 * 3600e3 - 40 * 86400e3).toISOString().slice(0, 10);
 const unique = () => `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 
 test("빈자리 안내, 학부모 수락, 원생 등록", async ({
@@ -71,7 +72,7 @@ test("빈자리 안내, 학부모 수락, 원생 등록", async ({
     ]) {
       await request.post(`${API_URL}/studio/academies/${academy.id}/students`, {
         headers,
-        data: { name, parentPhone: phone, classId: klass.id, monthlyFee: 200000 },
+        data: { name, parentPhone: phone, classId: klass.id, monthlyFee: 200000, startDate: STARTED },
       });
     }
     for (const [childName, parentPhone] of [

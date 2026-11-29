@@ -12,9 +12,20 @@ import { MineClassesQueryDto } from './dto/mine-classes-query.dto';
 export class ClassService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** 반 만들기·고치기는 원장과 관리자만(강사는 담당 반 배정만 받는다) */
+  private async canManage(userId: string, academyId: string, ownerId: string) {
+    if (ownerId === userId) return true;
+    const member = await this.prisma.academyMember.findUnique({
+      where: { academyId_userId: { academyId, userId } },
+      select: { role: true },
+    });
+    return member?.role === 'MANAGER' || member?.role === 'OWNER';
+  }
+
   async findMine(userId: string, query: MineClassesQueryDto) {
+    // 원장 학원 + 관리자(MANAGER)로 들어간 학원
     const ownedAcademies = await this.prisma.academy.findMany({
-      where: { ownerId: userId },
+      where: { OR: [{ ownerId: userId }, { members: { some: { userId, role: { in: ['OWNER', 'MANAGER'] } } } }] },
       select: { id: true },
     });
     const ownedAcademyIds = ownedAcademies.map((academy) => academy.id);
@@ -134,7 +145,7 @@ export class ClassService {
       throw new NotFoundException('학원을 찾을 수 없습니다.');
     }
 
-    if (academy.ownerId !== userId && dto.instructorId !== userId) {
+    if (!(await this.canManage(userId, academy.id, academy.ownerId))) {
       throw new ForbiddenException('수업 생성 권한이 없습니다.');
     }
 
@@ -165,10 +176,7 @@ export class ClassService {
       throw new NotFoundException('수업을 찾을 수 없습니다.');
     }
 
-    if (
-      classItem.academy.ownerId !== userId &&
-      classItem.instructorId !== userId
-    ) {
+    if (!(await this.canManage(userId, classItem.academyId, classItem.academy.ownerId))) {
       throw new ForbiddenException('수업 수정 권한이 없습니다.');
     }
 

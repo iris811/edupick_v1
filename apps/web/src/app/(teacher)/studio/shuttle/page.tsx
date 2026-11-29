@@ -602,7 +602,7 @@ function ShuttleBoard({ academy }: { academy: StudioAcademy }) {
 
 export default function StudioShuttlePage() {
   return (
-    <StudioPageShell title="차량" description="인솔 선생님이 승하차를 누르면 학부모에게 바로 알림이 가요(무료)." backHref="/studio">
+    <StudioPageShell title="차량" managerOnly description="인솔 선생님이 승하차를 누르면 학부모에게 바로 알림이 가요(무료)." backHref="/studio">
       {(academy) => <ShuttleBoard key={academy.id} academy={academy} />}
     </StudioPageShell>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Building2 } from "lucide-react";
+import { Building2, Lock } from "lucide-react";
 import { ButtonLink } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Feedback";
 import { EmptyState, PageHeader, Skeleton } from "@/components/ui/Layout";
@@ -10,7 +10,7 @@ import { LoginRequiredCard } from "@/components/auth/LoginRequiredCard";
 import { useAuth } from "@/lib/auth";
 import { isOperatorRole } from "@/lib/role-ui";
 import { useProtectedPage } from "@/lib/use-protected-page";
-import { type StudioAcademy, useMessagingStatus, useStudioAcademies } from "@/lib/studio";
+import { canManage, ROLE_LABEL, type StudioAcademy, useMessagingStatus, useStudioAcademies } from "@/lib/studio";
 
 interface StudioPageShellProps {
   title: string;
@@ -18,6 +18,8 @@ interface StudioPageShellProps {
   /** 뒤로가기 링크. 하단 탭으로 오가는 화면은 비워 둔다 */
   backHref?: string;
   action?: ReactNode;
+  /** 원장·관리자만 쓰는 화면(수납·차량·대기·설정). 강사에게는 안내만 보인다 */
+  managerOnly?: boolean;
   children: (academy: StudioAcademy) => ReactNode;
 }
 
@@ -25,7 +27,7 @@ interface StudioPageShellProps {
  * 강사 화면 공통 틀: 로그인·역할 확인, 학원 선택, 발송 모드 안내.
  * children은 선택된 학원이 있을 때만 그린다.
  */
-export function StudioPageShell({ title, description, backHref, action, children }: StudioPageShellProps) {
+export function StudioPageShell({ title, description, backHref, action, managerOnly, children }: StudioPageShellProps) {
   const { mounted, canUseProtectedApi } = useProtectedPage();
   const user = useAuth((state) => state.user);
   const isOperator = isOperatorRole(user?.role);
@@ -59,6 +61,16 @@ export function StudioPageShell({ title, description, backHref, action, children
         title="먼저 학원을 등록해 주세요"
         description="원생, 수납, 공지는 학원 단위로 관리해요. 이름, 분야, 주소만 넣으면 바로 시작할 수 있어요."
         action={<ButtonLink href="/studio/academies">학원 등록하기</ButtonLink>}
+      />
+    );
+  } else if (managerOnly && !canManage(academy)) {
+    body = (
+      <EmptyState
+        className="mt-5"
+        icon={<Lock size={22} />}
+        title="원장·관리자가 쓰는 화면이에요"
+        description={`${academy.name}에서 ${ROLE_LABEL[academy.myRole]}는 담당 반의 출결, 원생, 공지를 볼 수 있어요.`}
+        action={<ButtonLink href="/studio">홈으로</ButtonLink>}
       />
     );
   } else {

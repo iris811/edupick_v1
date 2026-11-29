@@ -19,8 +19,8 @@ const itemLabel = (invoice: Invoice) => {
 };
 
 /**
- * 보내지 못한 청구 안내·독촉을 한 사람씩 보여 주고, 그 자리에서 번호를 고쳐 다시 보낸다.
- * - 누가(원생·학부모·번호) 무엇을(항목·금액, 안내인지 독촉인지) 받는지, 왜 실패했는지를 줄마다 보여 준다.
+ * 보내지 못한 납부 안내·다시 안내를 한 사람씩 보여 주고, 그 자리에서 번호를 고쳐 다시 보낸다.
+ * - 누가(원생·학부모·번호) 무엇을(항목·금액, 처음 안내인지 다시 안내인지) 받는지, 왜 실패했는지를 줄마다 보여 준다.
  * - ‘메시지 보기’로 학부모가 받을 알림톡을 그대로 볼 수 있다.
  * - 체크한 사람에게만 다시 보낸다.
  */
@@ -88,7 +88,7 @@ export function FailedSendSheet({
                     <p className="text-[15px] font-semibold text-text-primary">
                       {invoice.student.name}
                       <span className="ml-1.5 text-sm font-normal text-text-secondary">
-                        {itemLabel(invoice)} {won(invoice.amount)} · {reminder ? "독촉" : "납부 안내"}
+                        {itemLabel(invoice)} {won(invoice.amount)} · {reminder ? "다시 안내(입금 확인 부탁)" : "납부 안내"}
                       </span>
                     </p>
                     <div className="mt-1 text-text-secondary">

@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useMemo, useState, type FormEvent, Suspense } from "react";
+import { startTransition, useMemo, useState, type FormEvent, Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Lock, Mail, MessageCircle, Phone, Sparkles, User } from "lucide-react";
 import { PublicHeader } from "@/components/navigation/PublicHeader";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { api } from "@/lib/api";
+import { rememberNext, takeNext } from "@/lib/next-path";
 import { useAuth } from "@/lib/auth";
 import { getRoleHomePath, parseRoleParam } from "@/lib/role-ui";
 
@@ -29,6 +30,10 @@ function SignupPageContent() {
   const searchParams = useSearchParams();
   const login = useAuth((state) => state.login);
   const requestedRole = parseRoleParam(searchParams.get("role"));
+  const nextParam = searchParams.get("next");
+  useEffect(() => {
+    rememberNext(nextParam);
+  }, [nextParam]);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -80,7 +85,7 @@ function SignupPageContent() {
       });
 
       startTransition(() => {
-        router.push(getRoleHomePath(response.user.role));
+        router.push(takeNext() ?? getRoleHomePath(response.user.role));
       });
     } catch (signupError) {
       setError(

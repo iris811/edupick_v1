@@ -43,7 +43,12 @@ import {
   SendBroadcastDto,
   UpdateInvoiceDto,
   UpdateRosterStudentDto,
+  CreateInviteDto,
+  UpdateMemberRoleDto,
+  MemberClassesDto,
+  PayDaySettingsDto,
 } from './dto/studio.dto';
+import { TeamService } from './team.service';
 import { StudioService } from './studio.service';
 import { AttendanceService } from './attendance.service';
 import { WaitlistService } from './waitlist.service';
@@ -67,6 +72,7 @@ export class StudioController {
     private readonly classChanges: ClassChangesService,
     private readonly publicJoin: PublicJoinService,
     private readonly bus: BusService,
+    private readonly team: TeamService,
   ) {}
 
   @Get('messaging/status')
@@ -87,8 +93,14 @@ export class StudioController {
     return this.studio.listAcademies(userId(req));
   }
 
+  @Patch('academies/:academyId/pay-day')
+  @ApiOperation({ summary: '납부일 방식(모두 같은 날 / 원생마다 수업 시작일)과 납부일 자동 안내' })
+  updatePayDay(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string, @Body() dto: PayDaySettingsDto) {
+    return this.studio.updatePayDay(userId(req), academyId, dto);
+  }
+
   @Patch('academies/:academyId/auto-remind')
-  @ApiOperation({ summary: '자동 독촉 설정(켜기, 기한 며칠 뒤, 매주 반복)' })
+  @ApiOperation({ summary: '미납 자동 안내 설정(켜기, 기한 며칠 뒤, 매주 반복)' })
   updateAutoRemind(
     @Req() req: Request,
     @Param('academyId', ParseUUIDPipe) academyId: string,
@@ -478,5 +490,54 @@ export class StudioController {
   @ApiOperation({ summary: '수업 변경 기록 지우기(보낸 공지는 그대로)' })
   removeClassChange(@Req() req: Request, @Param('changeId', ParseUUIDPipe) changeId: string) {
     return this.classChanges.remove(userId(req), changeId);
+  }
+
+  // ─── 선생님(팀) ───
+
+  @Get('academies/:academyId/team')
+  @ApiOperation({ summary: '학원 선생님(원장·관리자·강사)과 담당 반, 열린 초대 링크' })
+  listTeam(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string) {
+    return this.team.list(userId(req), academyId);
+  }
+
+  @Post('academies/:academyId/team-invites')
+  @ApiOperation({ summary: '선생님 초대 링크 만들기(7일, 한 번)' })
+  createInvite(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string, @Body() dto: CreateInviteDto) {
+    return this.team.createInvite(userId(req), academyId, dto.role);
+  }
+
+  @Delete('team-invites/:inviteId')
+  @ApiOperation({ summary: '초대 링크 지우기' })
+  revokeInvite(@Req() req: Request, @Param('inviteId', ParseUUIDPipe) inviteId: string) {
+    return this.team.revokeInvite(userId(req), inviteId);
+  }
+
+  @Post('team-invites/:code/accept')
+  @ApiOperation({ summary: '초대 링크로 학원에 들어가기(로그인한 선생님)' })
+  acceptInvite(@Req() req: Request, @Param('code') code: string) {
+    return this.team.accept(userId(req), code);
+  }
+
+  @Patch('team-members/:memberId')
+  @ApiOperation({ summary: '선생님 역할 바꾸기' })
+  updateMemberRole(@Req() req: Request, @Param('memberId', ParseUUIDPipe) memberId: string, @Body() dto: UpdateMemberRoleDto) {
+    return this.team.updateRole(userId(req), memberId, dto.role);
+  }
+
+  @Delete('team-members/:memberId')
+  @ApiOperation({ summary: '선생님 내보내기(본인이면 나가기)' })
+  removeMember(@Req() req: Request, @Param('memberId', ParseUUIDPipe) memberId: string) {
+    return this.team.remove(userId(req), memberId);
+  }
+
+  @Put('academies/:academyId/team/:teacherId/classes')
+  @ApiOperation({ summary: '선생님 담당 반 정하기' })
+  setMemberClasses(
+    @Req() req: Request,
+    @Param('academyId', ParseUUIDPipe) academyId: string,
+    @Param('teacherId', ParseUUIDPipe) teacherId: string,
+    @Body() dto: MemberClassesDto,
+  ) {
+    return this.team.setClasses(userId(req), academyId, teacherId, dto.classIds);
   }
 }

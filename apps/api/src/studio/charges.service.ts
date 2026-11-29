@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InvoiceStatus, Prisma, RosterStudentStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { AcademyAccessService } from './academy-access.service';
 import { CreateChargeDto } from './dto/studio.dto';
 import { invoiceInclude, newPayToken, parseDueDate, StudioService } from './studio.service';
 
@@ -17,19 +18,20 @@ function kstMonth(now = new Date()) {
 export class ChargesService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly access: AcademyAccessService,
     private readonly studio: StudioService,
   ) {}
 
   private async assertAcademy(userId: string, academyId: string) {
     const academy = await this.prisma.academy.findUnique({ where: { id: academyId }, select: { ownerId: true } });
     if (!academy) throw new NotFoundException('학원을 찾을 수 없습니다.');
-    if (academy.ownerId !== userId) throw new ForbiddenException('이 학원에 대한 권한이 없습니다.');
+    await this.access.assert(userId, academyId, 'MANAGER');
   }
 
   private async loadOwnedCharge(userId: string, chargeId: string) {
     const charge = await this.prisma.charge.findUnique({ where: { id: chargeId }, include: { academy: { select: { ownerId: true } } } });
     if (!charge) throw new NotFoundException('추가 청구를 찾을 수 없습니다.');
-    if (charge.academy.ownerId !== userId) throw new ForbiddenException('권한이 없습니다.');
+    await this.access.assert(userId, charge.academyId, 'MANAGER');
     return charge;
   }
 

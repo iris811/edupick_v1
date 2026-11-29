@@ -140,7 +140,7 @@ export default function AdminPilotPage() {
         </div>
       </header>
 
-      {/* 조작은 한 줄에: 월 이동, 테스트 계정 포함, 자동 독촉 실행 */}
+      {/* 조작은 한 줄에: 월 이동, 테스트 계정 포함, 미납 자동 안내 실행 */}
       <div className="mt-5 flex flex-wrap items-center gap-2">
         <div className="flex items-center rounded-xl bg-surface shadow-card">
           <IconButton aria-label="이전 달" onClick={() => setMonth(shiftMonth(month, -1))}>
@@ -155,13 +155,13 @@ export default function AdminPilotPage() {
           테스트 계정 포함
         </FilterChip>
         <Button variant="outline" size="sm" className="ml-auto" onClick={() => setConfirmRun(true)}>
-          <Timer size={16} /> 자동 독촉 지금 실행
+          <Timer size={16} /> 미납 자동 안내 지금 실행
         </Button>
       </div>
 
       {runReminders.data ? (
         <Notice tone="success" className="mt-4" onClose={() => runReminders.reset()}>
-          자동 독촉 대상 {runReminders.data.checked}건 확인, {runReminders.data.sent}건 보냈어요.
+          미납 자동 안내 대상 {runReminders.data.checked}건 확인, {runReminders.data.sent}건 보냈어요.
         </Notice>
       ) : null}
       {runReminders.error instanceof Error ? <Notice tone="danger" className="mt-4">{runReminders.error.message}</Notice> : null}
@@ -204,8 +204,8 @@ export default function AdminPilotPage() {
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <StatTile label="이달 청구 보낸 강사" value={`${t.sentThisMonth}명`} sub={`전체 ${t.teachers}명 중`} />
               <StatTile label="최근 7일 활동 강사" value={`${t.activeLast7Days}명`} sub="문자 발송 또는 입금 확인" />
-              <StatTile label="독촉" value={`${t.manualReminders + t.autoReminders}건`} sub={`직접 ${t.manualReminders} · 자동 ${t.autoReminders}`} />
-              <StatTile label="자동 독촉 켠 강사" value={`${t.autoRemindOn}명`} sub={`전체 ${t.teachers}명 중`} />
+              <StatTile label="다시 안내" value={`${t.manualReminders + t.autoReminders}건`} sub={`직접 ${t.manualReminders} · 자동 ${t.autoReminders}`} />
+              <StatTile label="미납 자동 안내 켠 강사" value={`${t.autoRemindOn}명`} sub={`전체 ${t.teachers}명 중`} />
             </div>
           </Section>
 
@@ -231,7 +231,7 @@ export default function AdminPilotPage() {
                           ["완납률", pct(row.paidRate)],
                           ["링크 알림", pct(row.linkRate)],
                           ["완납까지", days(row.medianDaysToPaid)],
-                          ["독촉", `${row.manualReminders}·${row.autoReminders}`],
+                          ["다시 안내", `${row.manualReminders}·${row.autoReminders}`],
                           ["재원생", `${row.activeStudents}명`],
                         ].map(([k, v]) => (
                           <div key={k} className="rounded-xl bg-surface-muted py-2">
@@ -242,7 +242,7 @@ export default function AdminPilotPage() {
                       </dl>
                       <p className="mt-2 text-xs text-text-tertiary">
                         {row.sentLastMonth && row.sentThisMonth ? "두 달 연속 청구 · " : ""}
-                        자동 독촉 {row.autoRemindEnabled ? "켜짐" : "꺼짐"} · 공지 {row.broadcasts}건
+                        미납 자동 안내 {row.autoRemindEnabled ? "켜짐" : "꺼짐"} · 공지 {row.broadcasts}건
                       </p>
                     </li>
                   ))}
@@ -253,7 +253,7 @@ export default function AdminPilotPage() {
                   <table className="w-full text-sm">
                     <thead className="bg-surface-muted text-left text-xs text-text-tertiary">
                       <tr>
-                        {["학원 · 강사", "재원생", "청구 보냄/전체", "완납률", "링크 알림", "완납까지", "독촉 직접·자동", "연속", "자동 독촉", "최근 활동"].map((h) => (
+                        {["학원 · 강사", "재원생", "청구 보냄/전체", "완납률", "링크 알림", "완납까지", "다시 안내 직접·자동", "연속", "미납 자동 안내", "최근 활동"].map((h) => (
                           <th key={h} scope="col" className={cn("px-4 py-3 font-medium", h !== "학원 · 강사" && "text-right")}>{h}</th>
                         ))}
                       </tr>
@@ -294,7 +294,7 @@ export default function AdminPilotPage() {
 
       <ConfirmSheet
         open={confirmRun}
-        title="자동 독촉을 지금 실행할까요?"
+        title="미납 자동 안내을 지금 실행할까요?"
         description="매일 오전 10시 작업과 같은 규칙으로, 지금 보낼 대상에게만 문자가 나가요."
         confirmLabel="실행"
         busy={runReminders.isPending}

@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ClassChangeType, ClassStatus, RosterStudentStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { AcademyAccessService } from './academy-access.service';
 import { CreateClassChangeDto } from './dto/studio.dto';
 import { classChangeMessage } from '../messaging/message-templates';
 import { classChangeNotice, classChangeParts, dayOfWeekOf } from './class-change';
@@ -19,23 +20,25 @@ const shiftDate = (date: string, days: number) =>
 export class ClassChangesService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly access: AcademyAccessService,
     private readonly studio: StudioService,
   ) {}
 
   private async assertAcademy(userId: string, academyId: string) {
     const academy = await this.prisma.academy.findUnique({ where: { id: academyId }, select: { ownerId: true, name: true } });
     if (!academy) throw new NotFoundException('학원을 찾을 수 없습니다.');
-    if (academy.ownerId !== userId) throw new ForbiddenException('이 학원에 대한 권한이 없습니다.');
-    return academy;
+    // 강사도 담당 반의 휴강·변경은 알릴 수 있다
+    const access = await this.access.assert(userId, academyId, 'TEACHER');
+    return { ...academy, access };
   }
 
   /** 그날 수업이 있는 반(시간표 요일 기준)과 이미 등록한 변경, 최근 쓴 장소 */
   async day(userId: string, academyId: string, date: string) {
-    await this.assertAcademy(userId, academyId);
+    const { access } = await this.assertAcademy(userId, academyId);
     const dow = dayOfWeekOf(date);
     const [classes, changes, active, venues] = await Promise.all([
       this.prisma.class.findMany({
-        where: { academyId, status: { not: ClassStatus.CLOSED } },
+        where: { academyId, status: { not: ClassStatus.CLOSED }, ...(access.classIds ? { id: { in: access.classIds } } : {}) },
         select: {
           id: true,
           name: true,
@@ -88,6 +91,7 @@ export class ClassChangesService {
       select: { id: true, name: true, schedules: { select: { dayOfWeek: true, startTime: true }, orderBy: { startTime: 'asc' } } },
     });
     if (classes.length !== ids.length) throw new BadRequestException('해당 학원의 반이 아닌 것이 있어요.');
+    for (const id of ids) this.access.assertClass(academy.access, id);
 
     const dow = dayOfWeekOf(dto.date);
     const today = kstToday();
@@ -155,10 +159,10 @@ export class ClassChangesService {
 
   /** 최근·다가오는 수업 변경(앞뒤 30일) */
   async list(userId: string, academyId: string) {
-    await this.assertAcademy(userId, academyId);
+    const { access } = await this.assertAcademy(userId, academyId);
     const today = kstToday();
     return this.prisma.classChange.findMany({
-      where: { academyId, date: { gte: shiftDate(today, -30), lte: shiftDate(today, 30) } },
+      where: { academyId, ...this.access.classFilter(access), date: { gte: shiftDate(today, -30), lte: shiftDate(today, 30) } },
       orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
       include: { class: { select: { id: true, name: true } } },
     });
@@ -171,7 +175,8 @@ export class ClassChangesService {
       include: { academy: { select: { ownerId: true } } },
     });
     if (!change) throw new NotFoundException('수업 변경을 찾을 수 없습니다.');
-    if (change.academy.ownerId !== userId) throw new ForbiddenException('권한이 없습니다.');
+    const access = await this.access.assert(userId, change.academyId, 'TEACHER');
+    this.access.assertClass(access, change.classId);
     await this.prisma.classChange.delete({ where: { id: changeId } });
     return { ok: true };
   }

@@ -91,7 +91,7 @@ function EnrollSheet({ entry, academyId, academyName, onClose, onDone }: { entry
   const enroll = useMutation({
     mutationFn: () =>
       api.post<{ cancelledOthers: number; confirmSent: boolean; confirmError: string | null }>(`/studio/waitlist/${entry!.id}/enroll`, {
-        startDate: startDate || undefined,
+        startDate,
         monthlyFee: fee.trim() ? Number(fee.replace(/[^\d]/g, "")) : undefined,
       }),
     onSuccess: (data) => {
@@ -111,8 +111,8 @@ function EnrollSheet({ entry, academyId, academyName, onClose, onDone }: { entry
     <Sheet open={entry !== null} onClose={onClose} title={entry ? `${entry.childName} 학생 원생으로 등록` : ""} description={entry?.slot}>
       {entry ? (
         <div className="space-y-4">
-          <Field label="첫 수업일" hint="이번 달 중간이면 첫 달 수강료가 일할 계산돼요.">
-            <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+          <Field label="수업 시작일" hint="납부일과 첫 달 수강료의 기준이에요.">
+            <Input type="date" aria-label="수업 시작일" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
           </Field>
           <Field label="월 수강료" optional hint={`비우면 반 수강료 ${won(entry.class.monthlyFee)}`}>
             <Input inputMode="numeric" value={fee} onChange={(e) => setFee(e.target.value)} placeholder={String(entry.class.monthlyFee)} />
@@ -128,8 +128,8 @@ function EnrollSheet({ entry, academyId, academyName, onClose, onDone }: { entry
             caption={`${entry.parentName ?? "학부모"} ${formatPhone(entry.parentPhone)}에게 가는 카카오톡`}
           />
           {enroll.error ? <Notice tone="danger">{errorText(enroll.error, "등록하지 못했어요.")}</Notice> : null}
-          <Button size="lg" className="w-full" disabled={enroll.isPending} onClick={() => enroll.mutate()}>
-            {enroll.isPending ? "등록하는 중…" : "등록하고 확정 안내 보내기"}
+          <Button size="lg" className="w-full" disabled={enroll.isPending || !startDate} onClick={() => enroll.mutate()}>
+            {enroll.isPending ? "등록하는 중…" : !startDate ? "수업 시작일을 넣어 주세요" : "등록하고 확정 안내 보내기"}
           </Button>
         </div>
       ) : null}
@@ -681,7 +681,7 @@ function WaitlistBoard({ academy }: { academy: StudioAcademy }) {
 
 export default function StudioWaitlistPage() {
   return (
-    <StudioPageShell title="타임·대기자" description="빈자리가 생기면 대기자에게 한 번에(선착순) 또는 순번대로 한 명씩 알려요." backHref="/studio">
+    <StudioPageShell title="타임·대기자" managerOnly description="빈자리가 생기면 대기자에게 한 번에(선착순) 또는 순번대로 한 명씩 알려요." backHref="/studio">
       {(academy) => <WaitlistBoard key={academy.id} academy={academy} />}
     </StudioPageShell>
   );

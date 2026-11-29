@@ -1,8 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-/** 우천 휴강: 홈에서 ‘휴강·장소 변경 알리기’ → 오늘 수업 있는 반에 공지 → 출결에 ‘휴강’ 표시 */
+/** 우천 휴강: 홈에서 ‘휴강·수업 변경 알리기’ → 오늘 수업 있는 반에 공지 → 출결에 ‘휴강’ 표시 */
 
 const API_URL = process.env.E2E_API_URL ?? "http://localhost:4000/v1";
+const STARTED = new Date(Date.now() + 9 * 3600e3 - 40 * 86400e3).toISOString().slice(0, 10); // 지난달(정가, 이번 달 청구 대상)
 const unique = () => `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 const DOW = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
@@ -26,7 +27,7 @@ test("우천 휴강 공지와 출결 휴강 표시", async ({ page, request }) =
     })
   ).json();
   for (const [name, phone] of [["김가온", "010-0000-0901"], ["이나래", "010-0000-0902"]]) {
-    await request.post(`${API_URL}/studio/academies/${academy.id}/students`, { headers, data: { name, parentPhone: phone, classId: klass.id } });
+    await request.post(`${API_URL}/studio/academies/${academy.id}/students`, { headers, data: { name, parentPhone: phone, classId: klass.id, startDate: STARTED } });
   }
 
   await page.goto("/login");
@@ -35,7 +36,7 @@ test("우천 휴강 공지와 출결 휴강 표시", async ({ page, request }) =
   await page.getByRole("button", { name: "이메일로 로그인" }).click();
   await expect(page).toHaveURL(/\/studio$/);
 
-  await page.getByRole("link", { name: /휴강·장소 변경 알리기/ }).click();
+  await page.getByRole("link", { name: /휴강·수업 변경 알리기/ }).click();
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByText("16:00 U9 저학년")).toBeVisible();
   await expect(sheet.getByText("알림톡 도착")).toBeVisible();

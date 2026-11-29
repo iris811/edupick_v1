@@ -6,6 +6,7 @@ import { expect, test } from "@playwright/test";
  */
 
 const API_URL = process.env.E2E_API_URL ?? "http://localhost:4000/v1";
+const STARTED = new Date(Date.now() + 9 * 3600e3 - 40 * 86400e3).toISOString().slice(0, 10); // 지난달(정가, 이번 달 청구 대상)
 const unique = () => `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 const DOW = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
@@ -27,7 +28,7 @@ test("타임표와 순번대로 빈자리 안내", async ({ page, browser, reque
       data: { academyId: academy.id, name: "초급 A", subject: "수영", maxStudents: 2, monthlyFee: 200000, schedules: [{ dayOfWeek: dow, startTime: "14:00", endTime: "14:50" }] },
     })
   ).json();
-  await request.post(`${API_URL}/studio/academies/${academy.id}/students`, { headers, data: { name: "재원생", parentPhone: "010-0000-0971", classId: klass.id } });
+  await request.post(`${API_URL}/studio/academies/${academy.id}/students`, { headers, data: { name: "재원생", parentPhone: "010-0000-0971", classId: klass.id, startDate: STARTED } });
   for (const [childName, parentPhone] of [["이서아", "010-0000-0981"], ["박도윤", "010-0000-0982"], ["최하준", "010-0000-0983"]]) {
     await request.post(`${API_URL}/studio/academies/${academy.id}/waitlist`, { headers, data: { classId: klass.id, childName, parentPhone } });
   }

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { BusDirection, BusEventType, ClassChangeType, RosterStudentStatus } from '@prisma/client';
 import { createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { AcademyAccessService } from './academy-access.service';
 import { BusEventDto, BusFinishDto, BusRouteDto, PushSubscribeDto, ShuttleNotifyDto, VehicleDto } from './dto/studio.dto';
 import { busPushText, kstToday, runsOn, stillOnBoard } from './bus';
 import { PushService } from './push.service';
@@ -34,6 +35,7 @@ function checkPin(pin: string, stored: string) {
 export class BusService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly access: AcademyAccessService,
     private readonly config: ConfigService,
     private readonly push: PushService,
   ) {}
@@ -51,21 +53,21 @@ export class BusService {
   private async assertAcademy(userId: string, academyId: string) {
     const academy = await this.prisma.academy.findUnique({ where: { id: academyId }, select: { id: true, ownerId: true } });
     if (!academy) throw new NotFoundException('학원을 찾을 수 없습니다.');
-    if (academy.ownerId !== userId) throw new ForbiddenException('이 학원에 대한 권한이 없습니다.');
+    await this.access.assert(userId, academyId, 'MANAGER');
     return academy;
   }
 
   private async ownedVehicle(userId: string, vehicleId: string) {
     const vehicle = await this.prisma.vehicle.findUnique({ where: { id: vehicleId }, include: { academy: { select: { ownerId: true } } } });
     if (!vehicle) throw new NotFoundException('차량을 찾을 수 없습니다.');
-    if (vehicle.academy.ownerId !== userId) throw new ForbiddenException('권한이 없습니다.');
+    await this.access.assert(userId, vehicle.academyId, 'MANAGER');
     return vehicle;
   }
 
   private async ownedRoute(userId: string, routeId: string) {
     const route = await this.prisma.busRoute.findUnique({ where: { id: routeId }, include: { academy: { select: { ownerId: true } } } });
     if (!route) throw new NotFoundException('노선을 찾을 수 없습니다.');
-    if (route.academy.ownerId !== userId) throw new ForbiddenException('권한이 없습니다.');
+    await this.access.assert(userId, route.academyId, 'MANAGER');
     return route;
   }
 
@@ -225,7 +227,7 @@ export class BusService {
   async studentLink(userId: string, studentId: string) {
     const student = await this.prisma.rosterStudent.findUnique({ where: { id: studentId }, include: { academy: { select: { ownerId: true } } } });
     if (!student) throw new NotFoundException('원생을 찾을 수 없습니다.');
-    if (student.academy.ownerId !== userId) throw new ForbiddenException('권한이 없습니다.');
+    await this.access.assert(userId, student.academyId, 'MANAGER');
     let token = student.shuttleToken;
     if (!token) {
       token = newToken();

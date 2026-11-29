@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useMemo, useState, type FormEvent, Suspense } from "react";
+import { startTransition, useMemo, useState, type FormEvent, Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Lock, Mail, MessageCircle, Sparkles } from "lucide-react";
 import { PublicHeader } from "@/components/navigation/PublicHeader";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { api } from "@/lib/api";
+import { rememberNext, takeNext } from "@/lib/next-path";
 import { useAuth } from "@/lib/auth";
 import { getRoleHomePath, parseRoleParam } from "@/lib/role-ui";
 
@@ -29,6 +30,10 @@ function LoginPageContent() {
   const searchParams = useSearchParams();
   const login = useAuth((state) => state.login);
   const requestedRole = parseRoleParam(searchParams.get("role"));
+  const nextParam = searchParams.get("next");
+  useEffect(() => {
+    rememberNext(nextParam);
+  }, [nextParam]);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -42,7 +47,7 @@ function LoginPageContent() {
             titleFirstLine: "로그인하고",
             titleSecondLine: "이달 수납을 확인하세요",
             description:
-              "원생 명단, 청구와 입금 확인, 미납 독촉, 공지 발송을 한 곳에서 이어서 처리할 수 있습니다",
+              "원생 명단, 청구와 입금 확인, 미납 안내, 공지 발송을 한 곳에서 이어서 처리할 수 있습니다",
             primaryActionLabel: "강사 로그인",
             secondaryActionLabel: "강사 회원가입",
           }
@@ -91,7 +96,7 @@ function LoginPageContent() {
       });
 
       startTransition(() => {
-        router.push(getRoleHomePath(response.user.role));
+        router.push(takeNext() ?? getRoleHomePath(response.user.role));
       });
     } catch (loginError) {
       setError(

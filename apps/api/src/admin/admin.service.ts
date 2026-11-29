@@ -33,6 +33,10 @@ export class AdminService {
     return this.studio.runAutoReminders();
   }
 
+  runAutoInvoices() {
+    return this.studio.runAutoInvoices();
+  }
+
   async pilotMetrics(month: string, includeTest: boolean) {
     if (!MONTH_PATTERN.test(month)) throw new BadRequestException('month는 YYYY-MM 형식이어야 합니다.');
     const prevMonth = shiftMonth(month, -1);

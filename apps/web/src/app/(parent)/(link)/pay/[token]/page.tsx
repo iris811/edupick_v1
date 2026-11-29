@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bus, Check, CircleCheck, Copy, Phone, SearchX } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -65,6 +65,11 @@ export default function PayPage({ params }: { params: Promise<{ token: string }>
   });
   const [depositor, setDepositor] = useState("");
   const [copied, setCopied] = useState(false);
+  // 입금자명은 학생 이름이 기본(학원이 통장에서 누구 돈인지 바로 알 수 있게)
+  const studentName = invoice.data?.studentName;
+  useEffect(() => {
+    if (studentName) setDepositor((current) => current || studentName);
+  }, [studentName]);
 
   const report = useMutation({
     mutationFn: () =>
@@ -157,7 +162,7 @@ export default function PayPage({ params }: { params: Promise<{ token: string }>
                       {copied ? <Check size={18} /> : <Copy size={18} />}
                       {copied ? "복사했어요" : "계좌번호 복사"}
                     </Button>
-                    <p className="mt-3 text-xs leading-5 text-text-tertiary">입금자명은 학부모님이나 학생 이름으로 해 주세요.</p>
+                    <p className="mt-3 text-sm leading-6 text-text-secondary">입금자명은 <b className="text-text-primary">학생 이름({data.studentName})</b>으로 해 주세요.</p>
                   </>
                 ) : (
                   <p className="mt-2 text-sm text-text-secondary">계좌 정보가 아직 없어요. 학원에 문의해 주세요.</p>
@@ -171,9 +176,9 @@ export default function PayPage({ params }: { params: Promise<{ token: string }>
               ) : (
                 <Card className="mt-3">
                   <p className="text-base font-semibold text-text-primary">입금하셨나요?</p>
-                  <p className="mt-1 text-sm text-text-secondary">입금자명을 적고 아래 버튼을 누르면 학원에 바로 알려 드려요.</p>
+                  <p className="mt-1 text-sm text-text-secondary">입금자명을 확인하고 아래 버튼을 누르면 학원에 바로 알려 드려요. 다른 이름으로 보냈다면 그 이름으로 고쳐 주세요.</p>
                   <Field label="입금자명" className="mt-4">
-                    <Input placeholder="예: 김지은" maxLength={30} value={depositor} onChange={(e) => setDepositor(e.target.value)} />
+                    <Input placeholder={`예: ${data.studentName}`} maxLength={30} value={depositor} onChange={(e) => setDepositor(e.target.value)} />
                   </Field>
                   {report.error instanceof Error ? (
                     <Notice tone="danger" className="mt-3">

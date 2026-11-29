@@ -34,7 +34,7 @@ export class AcademyService {
 
   async findMine(userId: string) {
     const academies = await this.prisma.academy.findMany({
-      where: { ownerId: userId },
+      where: { OR: [{ ownerId: userId }, { members: { some: { userId, role: { in: ['OWNER', 'MANAGER'] } } } }] },
       include: {
         classes: {
           include: {
@@ -386,7 +386,11 @@ export class AcademyService {
       throw new NotFoundException('학원을 찾을 수 없습니다.');
     }
 
-    if (academy.ownerId !== userId) {
+    const member = await this.prisma.academyMember.findUnique({
+      where: { academyId_userId: { academyId, userId } },
+      select: { role: true },
+    });
+    if (academy.ownerId !== userId && member?.role !== 'MANAGER') {
       throw new ForbiddenException('학원 수정 권한이 없습니다.');
     }
 

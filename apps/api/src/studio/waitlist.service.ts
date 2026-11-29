@@ -10,6 +10,7 @@ import {
 } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { AcademyAccessService } from './academy-access.service';
 import { MessagingService } from '../messaging/messaging.service';
 import { enrollConfirmMessage, seatOfferMessage } from '../messaging/message-templates';
 import { friendlySendError, normalizePhone } from '../messaging/messaging.types';
@@ -35,13 +36,14 @@ export class WaitlistService {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly access: AcademyAccessService,
     private readonly messaging: MessagingService,
   ) {}
 
   private async assertAcademy(userId: string, academyId: string) {
     const academy = await this.prisma.academy.findUnique({ where: { id: academyId }, select: { id: true, name: true, ownerId: true } });
     if (!academy) throw new NotFoundException('학원을 찾을 수 없습니다.');
-    if (academy.ownerId !== userId) throw new ForbiddenException('이 학원에 대한 권한이 없습니다.');
+    await this.access.assert(userId, academyId, 'MANAGER');
     return academy;
   }
 
@@ -51,7 +53,7 @@ export class WaitlistService {
       include: { academy: { select: { id: true, name: true, ownerId: true } }, schedules: scheduleSelect },
     });
     if (!klass) throw new NotFoundException('반을 찾을 수 없습니다.');
-    if (klass.academy.ownerId !== userId) throw new ForbiddenException('권한이 없습니다.');
+    await this.access.assert(userId, klass.academyId, 'MANAGER');
     return klass;
   }
 
@@ -61,7 +63,7 @@ export class WaitlistService {
       include: { academy: { select: { ownerId: true, name: true } }, class: { include: { schedules: scheduleSelect } } },
     });
     if (!entry) throw new NotFoundException('대기자를 찾을 수 없습니다.');
-    if (entry.academy.ownerId !== userId) throw new ForbiddenException('권한이 없습니다.');
+    await this.access.assert(userId, entry.academyId, 'MANAGER');
     return entry;
   }
 
@@ -446,7 +448,7 @@ export class WaitlistService {
   async closeOffer(userId: string, offerId: string) {
     const offer = await this.prisma.seatOffer.findUnique({ where: { id: offerId }, include: { academy: { select: { ownerId: true } } } });
     if (!offer) throw new NotFoundException('안내를 찾을 수 없습니다.');
-    if (offer.academy.ownerId !== userId) throw new ForbiddenException('권한이 없습니다.');
+    await this.access.assert(userId, offer.academyId, 'MANAGER');
     if (offer.status !== SeatOfferStatus.OPEN) return { status: offer.status };
     await this.prisma.seatOffer.update({ where: { id: offerId }, data: { status: SeatOfferStatus.CLOSED, closedAt: new Date() } });
     return { status: SeatOfferStatus.CLOSED };
@@ -469,7 +471,7 @@ export class WaitlistService {
     if (entry.status === WaitlistStatus.ENROLLED) throw new BadRequestException('이미 원생으로 등록됐어요.');
     if (entry.status === WaitlistStatus.CANCELLED) throw new BadRequestException('대기에서 빠진 아이예요.');
 
-    const startDate = dto.startDate ? new Date(`${dto.startDate}T00:00:00+09:00`) : null;
+    const startDate = new Date(`${dto.startDate}T00:00:00+09:00`);
     const { student, cancelledOthers } = await this.prisma.$transaction(async (tx) => {
       const student = await tx.rosterStudent.create({
         data: {

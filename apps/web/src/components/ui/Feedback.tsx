@@ -170,7 +170,7 @@ interface ConfirmSheetProps {
   onClose: () => void;
 }
 
-/** 지우기·취소·대량 발송 전 확인. 대상과 수를 제목에 쓴다 (예: “미납 3명에게 독촉을 보낼까요?”) */
+/** 지우기·취소·대량 발송 전 확인. 대상과 수를 제목에 쓴다 (예: “미납 3명에게 다시 안내할까요?”) */
 export function ConfirmSheet({
   open,
   title,

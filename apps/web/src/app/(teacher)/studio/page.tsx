@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, BellRing, Bus, CalendarCheck, Check, ChevronRight, CloudRain, Megaphone, ReceiptText, UserPlus, UserRound, Users, WalletCards } from "lucide-react";
+import { AlertTriangle, BellRing, Bus, CalendarCheck, CalendarX2, Check, ChevronRight, ClipboardList, Megaphone, ReceiptText, UserPlus, UserRound, Users, UsersRound, WalletCards } from "lucide-react";
 import { BankAccountSheet } from "@/components/teacher/BankAccountSheet";
 import { StudioPageShell } from "@/components/teacher/StudioPageShell";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Section, Skeleton } from "@/components/ui/Layout";
 import { api } from "@/lib/api";
-import { type AcceptedWaitlistEntry, currentMonth, type InvoiceBoard, monthLabel, type SeatSlot, type StudioAcademy, won } from "@/lib/studio";
+import { type AcceptedWaitlistEntry, canManage, currentMonth, type InvoiceBoard, monthLabel, ROLE_LABEL, type SeatSlot, type StudioAcademy, won } from "@/lib/studio";
 import { cn } from "@/lib/utils";
 
 interface SetupStep {
@@ -239,18 +239,20 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
                   description="수강료를 넣어야 청구할 수 있어요."
                 />
               ) : null}
-              {summary.unpaidCount > 0 ? (
+              {summary.overdueCount > 0 ? (
                 <TodoRow
                   href="/studio/billing"
                   tone="danger"
                   icon={<BellRing size={20} />}
-                  title={`미납 ${summary.unpaidCount}명`}
-                  description={academy.autoRemindEnabled ? "자동 독촉이 켜져 있어요. 직접 보낼 수도 있어요." : "한 번에 독촉을 보내거나 자동 독촉을 켤 수 있어요."}
+                  title={`납부일 지난 미납 ${summary.overdueCount}명`}
+                  description={academy.autoRemindEnabled ? "미납 자동 안내가 켜져 있어요. 직접 다시 안내할 수도 있어요." : "납부일이 지났어요. 한 번에 다시 안내하거나 자동 안내를 켤 수 있어요."}
                 />
               ) : null}
-              {summary.reportedCount === 0 && notBilled === 0 && noFee === 0 && summary.unpaidCount === 0 && summary.failedCount === 0 && acceptedCount === 0 && seatsToOffer.length === 0 && newApplications === 0 && (board.data?.extras.failedCount ?? 0) + (board.data?.extras.reportedCount ?? 0) === 0 ? (
+              {summary.reportedCount === 0 && notBilled === 0 && noFee === 0 && summary.overdueCount === 0 && summary.failedCount === 0 && acceptedCount === 0 && seatsToOffer.length === 0 && newApplications === 0 && (board.data?.extras.failedCount ?? 0) + (board.data?.extras.reportedCount ?? 0) === 0 ? (
                 <p className="rounded-2xl bg-surface px-4 py-6 text-center text-sm text-text-secondary shadow-card">
-                  밀린 일이 없어요. 이번 달 수강료를 모두 받았어요.
+                  {summary.unpaidCount > 0
+                    ? `밀린 일이 없어요. 납부일을 기다리는 원생이 ${summary.unpaidCount}명 있어요.`
+                    : "밀린 일이 없어요. 이번 달 수강료를 모두 받았어요."}
                 </p>
               ) : null}
             </div>
@@ -263,12 +265,42 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
           <TodoRow href="/studio/attendance" tone="info" icon={<CalendarCheck size={20} />} title="오늘 출결 체크하기" description="결석한 원생은 학부모에게 바로 알릴 수 있어요" />
           <TodoRow href="/studio/shuttle" tone="info" icon={<Bus size={20} />} title="차량 운행·승하차 알림" description="인솔 선생님이 누르면 학부모에게 바로(무료)" />
           <TodoRow href="/studio/waitlist" tone="info" icon={<Users size={20} />} title="타임·대기자 관리" description="빈자리가 생기면 대기자에게 한 번에 알려요" />
-          <TodoRow href="/studio/notice?change=1" tone="info" icon={<CloudRain size={20} />} title="휴강·장소 변경 알리기" description="우천·폭설 때 그날 수업 있는 반에 바로" />
-          <TodoRow href="/studio/notice" tone="info" icon={<Megaphone size={20} />} title="공지 보내기" description="휴강, 준비물, 행사 안내를 학부모 휴대폰으로" />
+          <TodoRow href="/studio/notice?change=1" tone="info" icon={<CalendarX2 size={20} />} title="휴강·수업 변경 알리기" description="그날 수업이 있는 반 학부모에게 바로 알려요" />
+          <TodoRow href="/studio/notice" tone="info" icon={<Megaphone size={20} />} title="공지 보내기" description="준비물, 행사, 학원 소식을 학부모 휴대폰으로" />
+          <TodoRow href="/studio/team" tone="info" icon={<UsersRound size={20} />} title="선생님 초대·담당 반" description="원장·관리자·강사가 같은 학원을 함께 써요" />
         </div>
       </Section>
 
       <BankAccountSheet key={`${academy.id}-${bankOpen}`} academy={academy} open={bankOpen} onClose={() => setBankOpen(false)} />
+    </>
+  );
+}
+
+/** 강사 홈: 담당 반과 강사가 쓰는 화면만(수납·차량·대기는 원장·관리자) */
+function TeacherHome({ academy }: { academy: StudioAcademy }) {
+  return (
+    <>
+      <Card className="mt-5">
+        <p className="text-sm text-text-secondary">
+          {academy.name} · {ROLE_LABEL[academy.myRole]}
+        </p>
+        <p className="mt-1 text-lg font-bold text-text-primary">
+          {academy.classes.length ? `담당 반 ${academy.classes.length}개` : "아직 담당 반이 없어요"}
+        </p>
+        {academy.classes.length ? (
+          <p className="mt-1 text-sm text-text-secondary">{academy.classes.map((item) => item.name).join(", ")}</p>
+        ) : (
+          <p className="mt-1 text-sm leading-6 text-text-secondary">원장님이 ‘선생님 초대·담당 반’에서 반을 정해 주면 그 반 원생의 출결과 공지를 쓸 수 있어요.</p>
+        )}
+      </Card>
+      <Section title="바로 가기">
+        <div className="space-y-2">
+          <TodoRow href="/studio/attendance" tone="info" icon={<CalendarCheck size={20} />} title="오늘 출결 체크하기" description="결석한 원생은 학부모에게 바로 알릴 수 있어요" />
+          <TodoRow href="/studio/roster" tone="info" icon={<ClipboardList size={20} />} title="담당 반 원생 보기" description="이름, 반, 학부모 연락처를 확인해요" />
+          <TodoRow href="/studio/notice?change=1" tone="info" icon={<CalendarX2 size={20} />} title="휴강·수업 변경 알리기" description="담당 반 학부모에게 바로 알려요" />
+          <TodoRow href="/studio/notice" tone="info" icon={<Megaphone size={20} />} title="공지 보내기" description="담당 반 학부모에게 준비물, 행사 안내를" />
+        </div>
+      </Section>
     </>
   );
 }
@@ -288,7 +320,7 @@ export default function StudioPage() {
         </Link>
       }
     >
-      {(academy) => <StudioHome key={academy.id} academy={academy} />}
+      {(academy) => (canManage(academy) ? <StudioHome key={academy.id} academy={academy} /> : <TeacherHome key={academy.id} academy={academy} />)}
     </StudioPageShell>
   );
 }

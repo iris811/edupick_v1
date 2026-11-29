@@ -22,4 +22,10 @@ export class AdminController {
   runAutoReminders() {
     return this.admin.runAutoReminders();
   }
+
+  @Post('auto-invoice/run')
+  @ApiOperation({ summary: '납부일 자동 안내를 지금 한 번 실행(매일 10시 작업과 같은 규칙)' })
+  runAutoInvoices() {
+    return this.admin.runAutoInvoices();
+  }
 }

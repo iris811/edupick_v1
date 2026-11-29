@@ -12,7 +12,21 @@ import { FilterChip } from "@/components/ui/FilterChip";
 import { ClassFilter } from "@/components/teacher/ClassFilter";
 import { EmptyState, Skeleton, StickyActionBar } from "@/components/ui/Layout";
 import { api } from "@/lib/api";
-import { currentMonth, formatPhone, monthLabel, type RosterStatus, type RosterStudent, type SeatSlot, type StudioAcademy, won } from "@/lib/studio";
+import {
+  canManage,
+  currentMonth,
+  formatPhone,
+  monthLabel,
+  parseStartDate,
+  payDayLabel,
+  type RosterStatus,
+  type RosterStudent,
+  type SeatSlot,
+  studentPayDay,
+  type StudioAcademy,
+  todayKst,
+  won,
+} from "@/lib/studio";
 
 interface CreateResult {
   created: number;
@@ -22,13 +36,26 @@ interface CreateResult {
 interface StudentInput {
   name: string;
   parentPhone: string;
-  parentName?: string;
   monthlyFee?: number;
   classId?: string;
-  startDate?: string;
+  startDate: string;
 }
 
-const START_DATE_HINT = "이번 달 중간에 시작했다면 넣어 주세요. 첫 달 수강료를 남은 날만큼 계산해요.";
+/** 붙여 넣은 한 줄(수업 시작일을 못 읽으면 startDate가 null) */
+interface PastedRow extends Omit<StudentInput, "startDate"> {
+  line: number;
+  startDate: string | null;
+  rawStartDate: string;
+}
+
+/** 시작일과 학원 방식으로 정해지는 납부일 안내 */
+function payDayHint(academy: StudioAcademy, startDate: string) {
+  if (!startDate) return "납부일과 첫 달 수강료의 기준이에요.";
+  const day = studentPayDay({ payDay: null, startDate: `${startDate}T00:00:00+09:00` }, academy);
+  return academy.payDayMode === "START_DAY"
+    ? `납부일은 ${payDayLabel(day)}이에요(수업 시작일 기준).`
+    : `첫 달은 시작일부터 계산하고, 다음 달부터 ${payDayLabel(day)}에 내요.`;
+}
 
 const statusLabel: Record<RosterStatus, string> = { ACTIVE: "재원", PAUSED: "휴원", LEFT: "퇴원" };
 
@@ -37,16 +64,20 @@ const toFee = (value: string) => {
   return fee > 0 ? fee : undefined;
 };
 
-/** 엑셀/구글시트에서 복사한 행: 이름, 연락처, 학부모명(선택), 수강료(선택) */
-function parsePasted(text: string, classId?: string): StudentInput[] {
+/** 엑셀/구글시트에서 복사한 행: 이름, 학부모 휴대폰, 수업 시작일(필수), 월 수강료(선택) */
+function parsePasted(text: string, classId?: string): PastedRow[] {
+  const today = todayKst();
   return text
     .split(/\r?\n/)
-    .map((line) => line.split(/\t|,/).map((cell) => cell.trim()))
-    .filter((cells) => cells[0] && cells[1] && !/이름|원생/.test(cells[0]))
-    .map(([name, parentPhone, parentName, fee]) => ({
+    .map((line) => line.split(/\t/).map((cell) => cell.trim()))
+    .map((cells, index) => ({ cells, line: index + 1 }))
+    .filter(({ cells }) => cells[0] && cells[1] && !/이름|원생/.test(cells[0]))
+    .map(({ cells: [name, parentPhone, start = "", fee], line }) => ({
+      line,
       name,
       parentPhone,
-      parentName: parentName || undefined,
+      rawStartDate: start,
+      startDate: parseStartDate(start, today),
       monthlyFee: fee ? toFee(fee) : undefined,
       classId,
     }));
@@ -71,10 +102,11 @@ function ClassSelect({ academy, value, onChange, emptyLabel }: { academy: Studio
 /** 원생 추가 시트: 한 명씩 / 엑셀 붙여넣기 */
 function AddStudentsSheet({ academy, open, onClose, onCreated }: { academy: StudioAcademy; open: boolean; onClose: () => void; onCreated: (result: CreateResult) => void }) {
   const [mode, setMode] = useState<"single" | "bulk">("single");
-  const [form, setForm] = useState({ name: "", parentPhone: "", parentName: "", monthlyFee: "", classId: "", startDate: "" });
+  const [form, setForm] = useState({ name: "", parentPhone: "", monthlyFee: "", classId: "", startDate: "" });
   const [pasted, setPasted] = useState("");
   const [bulkClassId, setBulkClassId] = useState("");
   const rows = useMemo(() => parsePasted(pasted, bulkClassId || undefined), [pasted, bulkClassId]);
+  const badRows = rows.filter((row) => !row.startDate);
 
   const create = useMutation({
     mutationFn: (students: StudentInput[]) =>
@@ -82,7 +114,7 @@ function AddStudentsSheet({ academy, open, onClose, onCreated }: { academy: Stud
     onSuccess: (data) => {
       onCreated(data);
       if (data.failed.length === 0) {
-        setForm({ name: "", parentPhone: "", parentName: "", monthlyFee: "", classId: form.classId, startDate: "" });
+        setForm({ name: "", parentPhone: "", monthlyFee: "", classId: form.classId, startDate: "" });
         setPasted("");
         onClose();
       }
@@ -109,52 +141,77 @@ function AddStudentsSheet({ academy, open, onClose, onCreated }: { academy: Stud
             <Field label="학부모 휴대폰" hint="수강료 안내와 공지가 이 번호로 가요.">
               <Input inputMode="tel" placeholder="010-0000-0000" value={form.parentPhone} onChange={(e) => setForm({ ...form, parentPhone: e.target.value })} />
             </Field>
-            <Field label="학부모 이름" optional>
-              <Input value={form.parentName} onChange={(e) => setForm({ ...form, parentName: e.target.value })} />
+            <Field label="수업 시작일" hint={payDayHint(academy, form.startDate)}>
+              <Input type="date" aria-label="수업 시작일" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
             </Field>
             <ClassSelect academy={academy} value={form.classId} onChange={(classId) => setForm({ ...form, classId })} emptyLabel="반 없음" />
             <Field label="월 수강료" optional={Boolean(form.classId)} hint={form.classId ? "비우면 반 수강료로 청구해요." : "청구서에 이 금액이 들어가요."}>
               <Input inputMode="numeric" placeholder="예: 180000" value={form.monthlyFee} onChange={(e) => setForm({ ...form, monthlyFee: e.target.value })} />
             </Field>
-            <Field label="수업 시작일" optional hint={START_DATE_HINT}>
-              <Input type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
-            </Field>
             <Button
               size="lg"
               className="w-full"
-              disabled={!form.name.trim() || !form.parentPhone.trim() || create.isPending}
+              disabled={!form.name.trim() || !form.parentPhone.trim() || !form.startDate || create.isPending}
               onClick={() =>
                 create.mutate([
                   {
                     name: form.name.trim(),
                     parentPhone: form.parentPhone,
-                    parentName: form.parentName.trim() || undefined,
                     monthlyFee: toFee(form.monthlyFee),
                     classId: form.classId || undefined,
-                    startDate: form.startDate || undefined,
+                    startDate: form.startDate,
                   },
                 ])
               }
             >
-              {create.isPending ? "등록 중…" : "등록하기"}
+              {create.isPending ? "등록 중…" : !form.startDate && form.name.trim() ? "수업 시작일을 넣어 주세요" : "등록하기"}
             </Button>
           </>
         ) : (
           <>
             <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm leading-6 text-text-secondary">
-              엑셀이나 구글시트에서 <b className="text-text-primary">이름 · 학부모 휴대폰 · 학부모 이름 · 월 수강료</b> 순서의 열을 복사해 붙여넣으세요. 학부모 이름과 수강료는 비워도 돼요.
+              엑셀이나 구글시트에서 <b className="text-text-primary">이름 · 학부모 휴대폰 · 수업 시작일 · 월 수강료</b> 순서의 열을 복사해 붙여넣으세요.
+              수업 시작일은 꼭 넣어 주세요(납부일의 기준이에요). 월 수강료는 비워도 돼요(반 수강료로 청구).
             </p>
             <Field label="붙여넣기">
               <Textarea
                 className="min-h-40 font-mono text-sm"
-                placeholder={"김하린\t010-1111-2222\t김지은\t180000\n이서연\t010-3333-4444"}
+                placeholder={"김하린\t010-1111-2222\t2026-11-28\t180000\n이서연\t010-3333-4444\t2026.12.3"}
                 value={pasted}
                 onChange={(e) => setPasted(e.target.value)}
               />
             </Field>
+            {rows.length > 0 ? (
+              <ul className="max-h-48 divide-y divide-line overflow-y-auto rounded-xl border border-line text-sm">
+                {rows.map((row) => (
+                  <li key={row.line} className="flex items-center gap-2 px-3 py-2">
+                    <span className="min-w-0 flex-1 truncate font-medium text-text-primary">{row.name}</span>
+                    {row.startDate ? (
+                      <span className="shrink-0 tabular-nums text-text-secondary">
+                        {Number(row.startDate.slice(5, 7))}/{Number(row.startDate.slice(8, 10))} 시작
+                        {row.monthlyFee ? ` · ${won(row.monthlyFee)}` : ""}
+                      </span>
+                    ) : (
+                      <span className="shrink-0 font-medium text-danger">{row.rawStartDate ? `시작일 ‘${row.rawStartDate}’ 확인` : "시작일 없음"}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {badRows.length > 0 ? (
+              <Notice tone="warning">
+                수업 시작일이 없거나 읽을 수 없는 줄이 {badRows.length}개 있어요({badRows.map((row) => `${row.line}행 ${row.name}`).slice(0, 3).join(", ")}
+                {badRows.length > 3 ? " 외" : ""}). 2026-11-28, 2026.11.28, 11/28처럼 넣어 주세요.
+              </Notice>
+            ) : null}
             <ClassSelect academy={academy} value={bulkClassId} onChange={setBulkClassId} emptyLabel="반 지정 안 함" />
-            <Button size="lg" className="w-full" disabled={rows.length === 0 || create.isPending} onClick={() => create.mutate(rows)}>
-              {create.isPending ? "등록 중…" : rows.length > 0 ? `${rows.length}명 등록하기` : "명단을 붙여넣어 주세요"}
+            <Button
+              size="lg"
+              className="w-full"
+              disabled={rows.length === 0 || badRows.length > 0 || create.isPending}
+              onClick={() => create.mutate(rows.map(({ line: _line, rawStartDate: _raw, ...row }) => ({ ...row, startDate: row.startDate! })))}
+            >
+              {create.isPending ? "등록 중…" : badRows.length > 0 ? "수업 시작일을 확인해 주세요" : rows.length > 0 ? `${rows.length}명 등록하기` : "명단을 붙여넣어 주세요"}
             </Button>
           </>
         )}
@@ -217,8 +274,10 @@ function EditStudentSheet({
     monthlyFee: student.monthlyFee ? String(student.monthlyFee) : "",
     memo: student.memo ?? "",
     status: student.status,
-    startDate: student.startDate ? student.startDate.slice(0, 10) : "",
+    startDate: student.startDate ? new Date(new Date(student.startDate).getTime() + 9 * 3600_000).toISOString().slice(0, 10) : "",
+    payDay: student.payDay ? String(student.payDay) : "",
   });
+  const readOnly = !canManage(academy);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const month = currentMonth();
   const attendance = useQuery({
@@ -232,12 +291,13 @@ function EditStudentSheet({
       api.patch(`/studio/students/${student.id}`, {
         name: form.name.trim(),
         parentPhone: form.parentPhone,
-        parentName: form.parentName.trim(),
+        ...(student.parentName != null ? { parentName: form.parentName.trim() } : {}),
         classId: form.classId || null,
         monthlyFee: toFee(form.monthlyFee) ?? null,
         memo: form.memo,
         status: form.status,
-        startDate: form.startDate || null,
+        startDate: form.startDate || undefined,
+        payDay: form.payDay ? Number(form.payDay) : null,
       }),
     onSuccess: async () => {
       onChanged();
@@ -268,7 +328,7 @@ function EditStudentSheet({
     <>
       <Sheet open onClose={onClose} title={`${student.name} 정보`}>
         <div className="space-y-4">
-          <ShuttleLinkRow studentId={student.id} />
+          {readOnly ? <Notice tone="info">원생 정보는 원장·관리자가 바꿀 수 있어요.</Notice> : <ShuttleLinkRow studentId={student.id} />}
           {attendance.data ? (
             <div className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-text-secondary">
               {monthLabel(month)} 출결 · 출석 <b className="text-success">{attendance.data.present}</b> · 지각{" "}
@@ -285,6 +345,7 @@ function EditStudentSheet({
               ) : null}
             </div>
           ) : null}
+          <fieldset disabled={readOnly} className="space-y-4">
           <Field label="상태">
             <SegmentedTabs<RosterStatus>
               ariaLabel="원생 상태"
@@ -303,26 +364,45 @@ function EditStudentSheet({
           <Field label="학부모 휴대폰">
             <Input inputMode="tel" value={form.parentPhone} onChange={(e) => setForm({ ...form, parentPhone: e.target.value })} />
           </Field>
-          <Field label="학부모 이름" optional>
-            <Input value={form.parentName} onChange={(e) => setForm({ ...form, parentName: e.target.value })} />
-          </Field>
+          {student.parentName ? (
+            <Field label="학부모 이름" optional>
+              <Input value={form.parentName} onChange={(e) => setForm({ ...form, parentName: e.target.value })} />
+            </Field>
+          ) : null}
           <ClassSelect academy={academy} value={form.classId} onChange={(classId) => setForm({ ...form, classId })} emptyLabel="반 없음" />
           <Field label="월 수강료" optional={Boolean(form.classId)} hint={form.classId ? "비우면 반 수강료로 청구해요." : undefined}>
             <Input inputMode="numeric" value={form.monthlyFee} onChange={(e) => setForm({ ...form, monthlyFee: e.target.value })} />
           </Field>
-          <Field label="수업 시작일" optional hint={START_DATE_HINT}>
-            <Input type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
+          <Field label="수업 시작일" hint={student.startDate ? undefined : "예전에 시작일 없이 등록했어요. 넣어 주세요."}>
+            <Input type="date" aria-label="수업 시작일" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
+          </Field>
+          <Field label="납부일" hint="학원 방식과 다르게 내는 원생만 바꿔 주세요.">
+            <Select value={form.payDay} onChange={(e) => setForm({ ...form, payDay: e.target.value })} aria-label="납부일">
+              <option value="">
+                학원 방식대로 ({payDayLabel(studentPayDay({ payDay: null, startDate: form.startDate ? `${form.startDate}T00:00:00+09:00` : null }, academy))})
+              </option>
+              {Array.from({ length: 31 }, (_, index) => index + 1).map((day) => (
+                <option key={day} value={String(day)}>
+                  {payDayLabel(day)}
+                </option>
+              ))}
+            </Select>
           </Field>
           <Field label="메모" optional>
             <Textarea className="min-h-20" value={form.memo} onChange={(e) => setForm({ ...form, memo: e.target.value })} />
           </Field>
+          </fieldset>
           {save.error instanceof Error ? <Notice tone="danger">{save.error.message}</Notice> : null}
-          <Button size="lg" className="w-full" disabled={!form.name.trim() || save.isPending} onClick={() => save.mutate()}>
-            {save.isPending ? "저장 중…" : "저장하기"}
-          </Button>
-          <Button variant="ghost" className="w-full text-danger" onClick={() => setConfirmDelete(true)}>
-            원생 삭제
-          </Button>
+          {readOnly ? null : (
+            <>
+              <Button size="lg" className="w-full" disabled={!form.name.trim() || !form.startDate || save.isPending} onClick={() => save.mutate()}>
+                {save.isPending ? "저장 중…" : !form.startDate ? "수업 시작일을 넣어 주세요" : "저장하기"}
+              </Button>
+              <Button variant="ghost" className="w-full text-danger" onClick={() => setConfirmDelete(true)}>
+                원생 삭제
+              </Button>
+            </>
+          )}
         </div>
       </Sheet>
       <ConfirmSheet
@@ -431,9 +511,13 @@ function RosterBoard({ academy }: { academy: StudioAcademy }) {
         {!students.isLoading && all.length === 0 ? (
           <EmptyState
             icon={<UsersRound size={22} />}
-            title="아직 등록된 원생이 없어요"
-            description="이름과 학부모 휴대폰만 있으면 돼요. 쓰던 엑셀 명단을 붙여넣어도 돼요."
-            action={<Button onClick={() => setAdding(true)}>원생 추가하기</Button>}
+            title={canManage(academy) ? "아직 등록된 원생이 없어요" : "담당 반 원생이 없어요"}
+            description={
+              canManage(academy)
+                ? "이름, 학부모 휴대폰, 수업 시작일만 있으면 돼요. 쓰던 엑셀 명단을 붙여넣어도 돼요."
+                : "원장님이 반을 배정하고 원생을 그 반에 넣으면 여기에 보여요."
+            }
+            action={canManage(academy) ? <Button onClick={() => setAdding(true)}>원생 추가하기</Button> : undefined}
           />
         ) : null}
         {!students.isLoading && all.length > 0 && list.length === 0 ? (
@@ -455,6 +539,7 @@ function RosterBoard({ academy }: { academy: StudioAcademy }) {
                   <span className="mt-0.5 block truncate text-sm text-text-secondary">
                     {student.class?.name ?? "반 없음"} ·{" "}
                     {student.effectiveFee == null ? <span className="font-medium text-warning">수강료 없음</span> : `월 ${won(student.effectiveFee)}`}
+                    {student.startDate ? ` · ${payDayLabel(studentPayDay(student, academy))} 납부` : <span className="font-medium text-warning"> · 시작일 없음</span>}
                   </span>
                   <span className="mt-0.5 block truncate text-xs text-text-tertiary">
                     {student.parentName ? `${student.parentName} · ` : ""}
@@ -475,7 +560,7 @@ function RosterBoard({ academy }: { academy: StudioAcademy }) {
         </ul>
       </div>
 
-      {all.length > 0 ? (
+      {all.length > 0 && canManage(academy) ? (
         <>
           <div className="h-24" aria-hidden="true" />
           <StickyActionBar>

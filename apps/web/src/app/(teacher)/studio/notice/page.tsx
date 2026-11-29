@@ -13,7 +13,7 @@ import { ConfirmSheet, Notice, Sheet } from "@/components/ui/Feedback";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { Section, StickyActionBar } from "@/components/ui/Layout";
 import { api } from "@/lib/api";
-import { formatPhone, shortDate, type StudioAcademy } from "@/lib/studio";
+import { canManage, formatPhone, shortDate, type StudioAcademy } from "@/lib/studio";
 
 interface BroadcastItem {
   id: string;
@@ -117,7 +117,9 @@ function NoticeBoard({ academy }: { academy: StudioAcademy }) {
 
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
-  const [classId, setClassId] = useState("");
+  // 강사는 담당 반에만 보낸다(전체 공지는 원장·관리자)
+  const teacher = !canManage(academy);
+  const [classId, setClassId] = useState(teacher ? (academy.classes[0]?.id ?? "") : "");
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<BroadcastResult | null>(null);
   const [failuresOf, setFailuresOf] = useState<BroadcastItem | null>(null);
@@ -205,10 +207,13 @@ function NoticeBoard({ academy }: { academy: StudioAcademy }) {
       ) : null}
 
       <Card className="mt-4 space-y-4">
+        {teacher && academy.classes.length === 0 ? (
+          <Notice tone="warning">담당 반이 아직 없어 공지를 보낼 수 없어요. 원장님께 반 배정을 부탁해 주세요.</Notice>
+        ) : null}
         {academy.classes.length > 0 ? (
           <Field label="받는 사람">
             <Select value={classId} onChange={(e) => setClassId(e.target.value)}>
-              <option value="">재원생 전체 ({academy.activeStudentCount}명)</option>
+              {teacher ? null : <option value="">재원생 전체 ({academy.activeStudentCount}명)</option>}
               {academy.classes.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.name}만

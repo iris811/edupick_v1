@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState, startTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
+import { takeNext } from "@/lib/next-path";
 import { useAuth } from "@/lib/auth";
 import { getRoleHomePath, parseRoleParam } from "@/lib/role-ui";
 
@@ -78,7 +79,7 @@ function KakaoCallbackContent() {
         });
 
         startTransition(() => {
-          router.replace(getRoleHomePath(response.user.role));
+          router.replace(takeNext() ?? getRoleHomePath(response.user.role));
         });
       } catch (loginError) {
         if (cancelled) {

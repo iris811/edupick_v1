@@ -17,6 +17,7 @@ import {
   DayOfWeek,
   DiscountType,
   InvoicePaidMethod,
+  PayDayMode,
   InvoiceStatus,
   MessageChannel,
   MessageKind,
@@ -93,6 +94,8 @@ interface Profile {
   bank: { bankName: string; bankAccount: string; bankHolder: string };
   sibling: { type: DiscountType; value: number } | null;
   autoRemind: boolean;
+  /** 원생마다 수업 시작일에 내는 학원(태권도·발레 예시). 없으면 매달 10일 */
+  payDayMode?: PayDayMode;
   classes: ClassSpec[];
   extras: ExtraSpec[];
   notices: NoticeSpec[];
@@ -212,6 +215,7 @@ const PROFILES: Profile[] = [
     bank: { bankName: '우리은행', bankAccount: '0000-000-110303', bankHolder: '최강민(한빛태권도)' },
     sibling: { type: DiscountType.PERCENT, value: 10 },
     autoRemind: true,
+    payDayMode: PayDayMode.START_DAY,
     classes: [
       { name: '유치부', subject: '태권도', ageGroup: '5~7세', capacity: 30, fee: 150000, days: WEEKDAYS, start: '14:00', end: '14:50', fill: 26 },
       { name: '초등 1부', subject: '태권도', ageGroup: '초1~2', capacity: 30, fee: 150000, days: WEEKDAYS, start: '15:00', end: '15:50', waiting: 3 },
@@ -287,6 +291,7 @@ const PROFILES: Profile[] = [
     bank: { bankName: '카카오뱅크', bankAccount: '0000-00-1105055', bankHolder: '한지민(라온발레)' },
     sibling: { type: DiscountType.PERCENT, value: 10 },
     autoRemind: true,
+    payDayMode: PayDayMode.START_DAY,
     classes: [
       { name: '유아 발레', subject: '발레', ageGroup: '5~6세', capacity: 10, fee: 170000, days: TT, start: '16:00', end: '16:50', waiting: 4 },
       { name: '초등 기초', subject: '발레', ageGroup: '초1~2', capacity: 12, fee: 180000, days: MW, start: '17:00', end: '18:00', fill: 11 },
@@ -441,6 +446,11 @@ async function seedProfile(prisma: PrismaClient, profile: Profile, password: str
       joinCode: randomBytes(5).toString('hex').slice(0, 8),
       autoRemindEnabled: profile.autoRemind,
       autoRemindDaysAfterDue: 3,
+      payDayMode: profile.payDayMode ?? PayDayMode.FIXED,
+      payDay: 10,
+      // 시작일에 내는 학원은 납부일 3일 전 자동 안내를 켜 둔다(‘납부 전’ 상태 시연)
+      autoInvoiceEnabled: profile.payDayMode === PayDayMode.START_DAY,
+      autoInvoiceDaysBefore: profile.payDayMode === PayDayMode.START_DAY ? 3 : 0,
       siblingDiscountType: profile.sibling?.type ?? null,
       siblingDiscountValue: profile.sibling?.value ?? 0,
       monthlyFeeMin: Math.min(...profile.classes.map((c) => c.fee)),
@@ -500,6 +510,7 @@ async function seedProfile(prisma: PrismaClient, profile: Profile, password: str
     if (!opts.forcePhone && families.length > 4 && chance(0.12)) fam = pick(families);
     else fam = newFamily(pick(SURNAMES), opts.forcePhone);
     const daysAgo = opts.daysAgo ?? 40 + Math.floor(r() * 480);
+    const createdAt = new Date(now.getTime() - daysAgo * DAY_MS);
     const student: Student = {
       id: randomUUID(),
       classId: classIds.get(spec.name)!,
@@ -509,8 +520,9 @@ async function seedProfile(prisma: PrismaClient, profile: Profile, password: str
       parentPhone: fam.phone,
       fatherName: fam.fatherName,
       status,
-      createdAt: new Date(now.getTime() - daysAgo * DAY_MS),
-      startDate: null,
+      createdAt,
+      // 수업 시작일은 필수: 등록한 날을 시작일로(시작일 방식 학원은 이 날짜가 매달 납부일)
+      startDate: at(kstDate(createdAt), '00:00'),
       memo: chance(0.08) ? pick(profile.memos) : null,
       fee: spec.fee,
     };
@@ -555,7 +567,7 @@ async function seedProfile(prisma: PrismaClient, profile: Profile, password: str
       academyId: academy.id,
       classId: s.classId,
       name: s.name,
-      parentName: s.parentName,
+      parentName: null,
       parentPhone: s.parentPhone,
       monthlyFee: null,
       memo: s.memo,
@@ -567,6 +579,7 @@ async function seedProfile(prisma: PrismaClient, profile: Profile, password: str
 
   // 청구(지난 2달 + 이번 달)
   const discount = { type: profile.sibling?.type ?? null, value: profile.sibling?.value ?? 0 };
+  const payDays = { payDayMode: profile.payDayMode ?? PayDayMode.FIXED, payDay: 10 };
   const invoiceRows: Prisma.InvoiceCreateManyInput[] = [];
   const logRows: Prisma.MessageLogCreateManyInput[] = [];
   const byId = new Map(students.map((s) => [s.id, s]));
@@ -586,19 +599,32 @@ async function seedProfile(prisma: PrismaClient, profile: Profile, password: str
       eligible.map((s) => ({ id: s.id, name: s.name, parentPhone: s.parentPhone, createdAt: s.createdAt, startDate: s.startDate, fee: s.fee })),
       m,
       discount,
+      new Map(),
+      undefined,
+      payDays,
     );
-    const due = `${m}-10`;
     const lateIndex = new Set<number>(offset === -1 ? [5, 21] : []);
     drafts.forEach((draft, index) => {
       const s = byId.get(draft.studentId)!;
-      const sentDate = s.startDate && monthOf(kstDate(s.startDate)) === m ? kstDate(new Date(s.startDate.getTime() - DAY_MS)) : `${m}-01`;
+      const due = draft.dueDate;
+      const startDay = payDays.payDayMode === PayDayMode.START_DAY;
+      // 고정일 학원은 1일에 한 번에, 시작일 학원은 납부일 3일 전 자동 안내(오늘보다 늦으면 아직 안 보냄 → 청구 안 함)
+      let sentDate = s.startDate && monthOf(kstDate(s.startDate)) === m ? kstDate(new Date(s.startDate.getTime() - DAY_MS)) : `${m}-01`;
+      if (startDay) sentDate = addDays(due, -3) < `${m}-01` ? `${m}-01` : addDays(due, -3);
+      if (offset === 0 && sentDate > today) return;
       const sentAt = at(sentDate, '10:05');
+      // 납부일이 아직 안 온 이번 달 청구서(‘납부 전’)
+      const beforeDue = offset === 0 && due >= today;
       const payToken = token();
       const failed = s.parentPhone === '01000009999' && offset === 0;
       let status: InvoiceStatus = InvoiceStatus.PAID;
       if (offset === 0) {
         const roll = r();
-        status = failed ? InvoiceStatus.UNPAID : roll < 0.74 ? InvoiceStatus.PAID : roll < 0.81 ? InvoiceStatus.REPORTED : InvoiceStatus.UNPAID;
+        status = failed
+          ? InvoiceStatus.UNPAID
+          : beforeDue
+            ? roll < 0.3 ? InvoiceStatus.PAID : roll < 0.4 ? InvoiceStatus.REPORTED : InvoiceStatus.UNPAID
+            : roll < 0.74 ? InvoiceStatus.PAID : roll < 0.81 ? InvoiceStatus.REPORTED : InvoiceStatus.UNPAID;
       } else if (lateIndex.has(index) && s.status === RosterStudentStatus.ACTIVE) {
         status = InvoiceStatus.UNPAID;
       }
@@ -613,7 +639,8 @@ async function seedProfile(prisma: PrismaClient, profile: Profile, password: str
       // 이번 달 입금 알림 중 첫 건은 아빠 이름으로 입금(‘이름 다름’ 시연)
       const mismatch = status === InvoiceStatus.REPORTED && !mismatchUsed;
       if (mismatch) mismatchUsed = true;
-      const depositor = status === InvoiceStatus.PAID ? (chance(0.85) ? s.parentName : s.name) : mismatch ? s.fatherName : s.parentName;
+      // 입금자명은 대부분 학생 이름(안내대로), 가끔 학부모 이름
+      const depositor = mismatch ? s.fatherName : chance(0.85) ? s.name : s.parentName;
       const id = randomUUID();
       invoiceRows.push({
         id,

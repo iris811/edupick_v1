@@ -6,6 +6,7 @@ import { expect, test } from "@playwright/test";
  */
 
 const API_URL = process.env.E2E_API_URL ?? "http://localhost:4000/v1";
+const STARTED = new Date(Date.now() + 9 * 3600e3 - 40 * 86400e3).toISOString().slice(0, 10); // 지난달(정가, 이번 달 청구 대상)
 const unique = () => `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 const DOW = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
@@ -21,7 +22,7 @@ test("차량 운행과 학부모 승하차 현황", async ({ page, browser, requ
     await request.post(`${API_URL}/academies`, { headers, data: { name: "해오름 FC", address: "서울 서초구 서초대로 1", categories: ["축구"] } })
   ).json();
   for (const [name, phone] of [["김가온", "010-0000-0891"], ["이나래", "010-0000-0892"]]) {
-    await request.post(`${API_URL}/studio/academies/${academy.id}/students`, { headers, data: { name, parentPhone: phone } });
+    await request.post(`${API_URL}/studio/academies/${academy.id}/students`, { headers, data: { name, parentPhone: phone, startDate: STARTED } });
   }
   const roster = await (await request.get(`${API_URL}/studio/academies/${academy.id}/students`, { headers })).json();
   const idOf = (name: string) => roster.find((s: { name: string }) => s.name === name).id as string;

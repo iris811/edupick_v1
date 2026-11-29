@@ -4,6 +4,7 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BellRing,
+  CalendarDays,
   ChevronLeft,
   ChevronRight,
   Landmark,
@@ -13,7 +14,8 @@ import {
   Send,
   Timer,
 } from "lucide-react";
-import { failedSend, InvoiceActionsSheet, InvoiceRow, sendToast, toAmount, updateToast } from "@/components/teacher/InvoiceRow";
+import { dueState, failedSend, InvoiceActionsSheet, InvoiceRow, overdue, sendToast, toAmount, updateToast } from "@/components/teacher/InvoiceRow";
+import { describeAutoInvoice, PayDaySheet } from "@/components/teacher/PayDaySheet";
 import { ExtraChargesBoard } from "@/components/teacher/ExtraCharges";
 import { FailedSendSheet } from "@/components/teacher/FailedSendSheet";
 import { KakaoPreview } from "@/components/teacher/KakaoPreview";
@@ -30,6 +32,7 @@ import { EmptyState, Section, Skeleton, StickyActionBar } from "@/components/ui/
 import { api } from "@/lib/api";
 import {
   currentMonth,
+  describePayDay,
   describeSiblingDiscount,
   type Invoice,
   type InvoiceBoard,
@@ -45,7 +48,8 @@ import {
 } from "@/lib/studio";
 import { cn } from "@/lib/utils";
 
-type Tab = "REPORTED" | "UNPAID" | "PAID" | "ALL";
+/** 미납: 납부일이 지났거나 아직 못 보낸 것(할 일) · 납부 전: 안내를 보냈고 납부일을 기다리는 것 */
+type Tab = "REPORTED" | "DUE" | "WAITING" | "PAID";
 type SendJob = { ids: string[]; mode: "send" | "remind" };
 type Pending =
   | { kind: "send"; ids: string[] }
@@ -60,8 +64,6 @@ function BillSheet({
   month,
   open,
   busy,
-  dueDate,
-  setDueDate,
   onClose,
   onGenerate,
 }: {
@@ -69,8 +71,6 @@ function BillSheet({
   month: string;
   open: boolean;
   busy: boolean;
-  dueDate: string;
-  setDueDate: (value: string) => void;
   onClose: () => void;
   onGenerate: (send: boolean, overrides: Array<{ studentId: string; amount: number }>) => void;
 }) {
@@ -149,11 +149,10 @@ function BillSheet({
                         </button>
                       )}
                     </div>
-                    {notes.length ? (
-                      <p className="mt-0.5 text-xs text-text-tertiary">
-                        {notes.join(" · ")} (정가 {won(draft.baseAmount)})
-                      </p>
-                    ) : null}
+                    <p className="mt-0.5 text-xs text-text-tertiary">
+                      납부일 {shortDay(draft.dueDate)}
+                      {notes.length ? ` · ${notes.join(" · ")} (정가 ${won(draft.baseAmount)})` : ""}
+                    </p>
                   </li>
                 );
               })}
@@ -167,9 +166,9 @@ function BillSheet({
             {preview.data.notStarted.length ? `다음 달부터 수업이라 이번 달에는 청구하지 않아요: ${preview.data.notStarted.join(", ")}` : ""}
           </Notice>
         ) : null}
-        <Field label="납부기한" optional hint="안내 메시지에 함께 적혀요. 자동 독촉은 납부기한이 있는 청구서에만 가요.">
-          <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-        </Field>
+        <p className="text-sm leading-6 text-text-secondary">
+          납부일은 <b className="text-text-primary">{describePayDay(academy)}</b> 기준이에요. 바꾸려면 수납 화면의 ‘납부일’에서 바꿔 주세요.
+        </p>
         {drafts[0] ? (
           <KakaoPreview
             code="INVOICE"
@@ -178,7 +177,7 @@ function BillSheet({
               studentName: drafts[0].name,
               billingMonth: month,
               amount: amountOf(drafts[0].studentId, drafts[0].amount),
-              dueDate: dueDate || null,
+              dueDate: drafts[0].dueDate,
             })}
             caption={`예: ${drafts[0].name} 학부모가 받을 카카오톡`}
           />
@@ -202,7 +201,7 @@ function ConfirmList({ academyName, invoices, reminder }: { academyName: string;
       <span className="block">
         받는 원생: {invoices.slice(0, 10).map((invoice) => invoice.student.name).join(", ")}
         {invoices.length > 10 ? ` 외 ${invoices.length - 10}명` : ""}
-        {reminder ? " · 입금 알림을 보낸 학부모에게는 가지 않아요." : ""}
+        {reminder ? " · ‘입금했어요’를 누른 학부모에게는 가지 않아요." : ""}
       </span>
       {first ? (
         <KakaoPreview
@@ -222,16 +221,9 @@ function ConfirmList({ academyName, invoices, reminder }: { academyName: string;
   );
 }
 
-/** 납부기한 기본값: 그 달 10일. 이미 지났으면(이번 달 늦게 보낼 때) 오늘부터 7일 뒤 */
-function defaultDueDate(month: string) {
-  const tenth = `${month}-10`;
-  const today = todayKst();
-  if (tenth >= today) return tenth;
-  return shiftDate(today, 7);
-}
-
 const shortDay = (value: string) => {
-  const kst = new Date(new Date(value).getTime() + 9 * 3600_000);
+  // 'YYYY-MM-DD'(납부일)은 그대로, 시각이 있으면 한국 시간으로
+  const kst = value.length === 10 ? new Date(`${value}T00:00:00Z`) : new Date(new Date(value).getTime() + 9 * 3600_000);
   return `${kst.getUTCMonth() + 1}월 ${kst.getUTCDate()}일`;
 };
 
@@ -268,8 +260,8 @@ function NotBilledSection({
             <ul className="mt-1.5 space-y-0.5 text-sm text-text-secondary">
               {billable.slice(0, 6).map((student) => (
                 <li key={student.id}>
-                  {student.name} · 월 {won(student.fee)}
-                  {student.startDate && student.startDate.slice(0, 7) === month ? ` · ${shortDay(student.startDate)} 시작(일할 계산)` : ""}
+                  {student.name} · 월 {won(student.fee)} · 납부일 {shortDay(student.dueDate)}
+                  {student.startDate && shortDay(student.startDate) === shortDay(student.dueDate) && student.dueDate.slice(0, 7) === month ? " (수업 시작일)" : ""}
                 </li>
               ))}
               {billable.length > 6 ? <li>외 {billable.length - 6}명</li> : null}
@@ -344,9 +336,7 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
   const queryClient = useQueryClient();
   const [month, setMonth] = useState(currentMonth());
   const [tab, setTab] = useState<Tab | null>(null);
-  // 납부기한 기본값은 매달 10일. 자동 독촉은 기한이 있는 청구서에만 간다
-  const [dueDate, setDueDate] = useState(defaultDueDate(currentMonth()));
-  const [sheet, setSheet] = useState<"bank" | "auto" | "sibling" | "bill" | null>(null);
+  const [sheet, setSheet] = useState<"bank" | "auto" | "sibling" | "bill" | "payday" | null>(null);
   const [autoOpened, setAutoOpened] = useState(false);
   const [moreFor, setMoreFor] = useState<Invoice | null>(null);
   const [pending, setPending] = useState<Pending>(null);
@@ -371,7 +361,7 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
     mutationFn: ({ send, overrides }: { send: boolean; overrides: Array<{ studentId: string; amount: number }> }) =>
       api.post<{ created: number; alreadyExists: number; skippedNoFee: string[]; notStarted: string[]; send: SendResult | null }>(
         `/studio/academies/${academy.id}/invoices/generate`,
-        { month, dueDate: dueDate || undefined, send, overrides }
+        { month, send, overrides }
       ),
     onSuccess: (data) => {
       const parts = data.send
@@ -381,7 +371,7 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
       if (data.skippedNoFee.length) parts.push(`수강료가 없어 빠짐: ${data.skippedNoFee.join(", ")}.`);
       setToast({ tone: data.send?.failed.length ? "warning" : "success", text: parts.join(" ") });
       setSheet(null);
-      setTab("UNPAID");
+      setTab(null);
       refresh();
     },
     onError,
@@ -398,7 +388,7 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
       }
       const onlyRemind = jobs.every((job) => job.mode === "remind" || job.ids.length === 0);
       const onlySend = jobs.every((job) => job.mode === "send" || job.ids.length === 0);
-      const kind = onlyRemind ? ("독촉" as const) : onlySend ? ("납부 안내" as const) : ("안내" as const);
+      const kind = onlyRemind ? ("다시 안내" as const) : onlySend ? ("납부 안내" as const) : ("안내" as const);
       return { sent: merged, kind, ids: jobs.flatMap((job) => job.ids) };
     },
     onSuccess: ({ sent, kind, ids }) => {
@@ -441,7 +431,10 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
   const paid = invoices.filter((invoice) => invoice.status === "PAID");
   const failed = unpaid.filter(failedSend);
   const unsent = unpaid.filter((invoice) => !invoice.sentAt && !invoice.lastSendFailedAt);
-  const remindable = unpaid.filter((invoice) => invoice.sentAt && !invoice.lastSendFailedAt);
+  // 다시 안내는 납부일이 지난 미납에만
+  const remindable = unpaid.filter(overdue);
+  const due = unpaid.filter((invoice) => dueState(invoice) !== "BEFORE_DUE");
+  const waiting = unpaid.filter((invoice) => dueState(invoice) === "BEFORE_DUE");
   const notBilled = data?.notBilled ?? [];
   // 수강료가 있고 이번 달 안에 수업을 시작한 원생만 청구한다
   const billable = notBilled.filter((student) => student.fee != null && !student.startsLater);
@@ -455,8 +448,8 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
     if (new URLSearchParams(window.location.search).get("bill") === "1" && billable.length > 0 && hasBank) setSheet("bill");
   }, [autoOpened, board.data, billable.length, hasBank]);
 
-  const activeTab: Tab = tab ?? (reported.length > 0 ? "REPORTED" : unpaid.length > 0 ? "UNPAID" : "ALL");
-  const visible = activeTab === "ALL" ? invoices : invoices.filter((invoice) => invoice.status === activeTab);
+  const activeTab: Tab = tab ?? (reported.length > 0 ? "REPORTED" : due.length > 0 ? "DUE" : waiting.length > 0 ? "WAITING" : "PAID");
+  const visible = activeTab === "REPORTED" ? reported : activeTab === "DUE" ? due : activeTab === "WAITING" ? waiting : paid;
   const paidRatio = summary && summary.totalAmount > 0 ? summary.paidAmount / summary.totalAmount : 0;
 
   const retryJobs = (list: Invoice[]): SendJob[] => [
@@ -481,7 +474,7 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
     primaryAction = { label: `안 보낸 청구 ${unsent.length}건 보내기`, icon: <Send size={18} />, onClick: () => setPending({ kind: "send", ids: unsent.map((i) => i.id) }) };
   } else if (remindable.length > 0) {
     primaryAction = {
-      label: `미납 ${remindable.length}명에게 독촉 보내기`,
+      label: `미납 ${remindable.length}명에게 다시 안내하기`,
       icon: <BellRing size={18} />,
       onClick: () => setPending({ kind: "remind", ids: remindable.map((i) => i.id) }),
     };
@@ -490,7 +483,6 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
   const changeMonth = (diff: number) => {
     const next = shiftMonth(month, diff);
     setMonth(next);
-    setDueDate(defaultDueDate(next));
     setTab(null);
     setToast(null);
   };
@@ -501,8 +493,8 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
     ? ""
     : pendingSend.kind === "remind"
       ? singleName
-        ? `${singleName} 학부모에게만 독촉을 보낼까요?`
-        : `미납 ${pendingSend.ids.length}명에게 독촉을 보낼까요?`
+        ? `${singleName} 학부모에게만 다시 안내할까요?`
+        : `미납 ${pendingSend.ids.length}명에게 다시 안내할까요?`
       : singleName
         ? `${singleName} 학부모에게만 납부 안내를 보낼까요?`
         : `${pendingSend.ids.length}명에게 납부 안내를 보낼까요?`;
@@ -514,7 +506,7 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
       if (invoice.depositorMismatch) return setPending({ kind: "confirmMismatch", invoice });
       return update.mutate({ invoice, body: { status: "PAID" } });
     }
-    // 한 명에게 보내기·독촉도 누가 받는지 확인한 뒤 보낸다
+    // 한 명에게 보내기·다시 안내도 누가 받는지 확인한 뒤 보낸다
     setPending({ kind: invoice.sentAt ? "remind" : "send", ids: [invoice.id] });
   };
 
@@ -560,8 +552,16 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
         />
       )}
       <SettingRow
+        icon={<CalendarDays size={16} />}
+        label="납부일"
+        value={`${describePayDay(academy)} · 자동 안내 ${describeAutoInvoice(academy)}`}
+        active={academy.autoInvoiceEnabled}
+        action="변경"
+        onClick={() => setSheet("payday")}
+      />
+      <SettingRow
         icon={<Timer size={16} />}
-        label="자동 독촉"
+        label="미납 자동 안내"
         value={describeAutoRemind(academy)}
         active={academy.autoRemindEnabled}
         action={academy.autoRemindEnabled ? "변경" : "켜기"}
@@ -602,9 +602,9 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
             onChange={setTab}
             items={[
               { value: "REPORTED", label: "입금 알림", count: reported.length },
-              { value: "UNPAID", label: "미납", count: unpaid.length },
+              { value: "DUE", label: "미납", count: due.length },
+              { value: "WAITING", label: "납부 전", count: waiting.length },
               { value: "PAID", label: "완납", count: paid.length },
-              { value: "ALL", label: "전체", count: invoices.length },
             ]}
           />
           {activeTab === "REPORTED" && reported.length > 0 ? (
@@ -613,6 +613,9 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
               {reported.some((invoice) => invoice.depositorMismatch) ? " ‘이름 다름’은 입금자명이 원생·학부모 이름과 달라요." : ""}
             </p>
           ) : null}
+          {activeTab === "WAITING" && waiting.length > 0 ? (
+            <p className="mt-3 px-1 text-sm text-text-secondary">납부 안내를 보냈고 납부일을 기다리는 원생이에요. 납부일이 지나도 입금이 없으면 ‘미납’으로 옮겨져요.</p>
+          ) : null}
           <ul className="mt-3 space-y-2">
             {visible.map((invoice) => (
               <InvoiceRow key={invoice.id} invoice={invoice} busy={busy} onMore={() => setMoreFor(invoice)} onPrimary={() => onPrimaryRow(invoice)} />
@@ -620,7 +623,7 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
           </ul>
           {visible.length === 0 ? (
             <p className="py-8 text-center text-sm text-text-tertiary">
-              {activeTab === "REPORTED" ? "새 입금 알림이 없어요." : activeTab === "UNPAID" ? "미납이 없어요." : "해당하는 청구가 없어요."}
+              {activeTab === "REPORTED" ? "새 입금 알림이 없어요." : activeTab === "DUE" ? "미납이 없어요." : activeTab === "WAITING" ? "납부일을 기다리는 원생이 없어요." : "아직 완납이 없어요."}
             </p>
           ) : null}
         </Section>
@@ -654,14 +657,13 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
 
       <BankAccountSheet key={`bank-${academy.id}-${sheet === "bank"}`} academy={academy} open={sheet === "bank"} onClose={() => setSheet(null)} />
       <AutoRemindSheet key={`auto-${academy.id}-${sheet === "auto"}`} academy={academy} open={sheet === "auto"} onClose={() => setSheet(null)} />
+      <PayDaySheet key={`payday-${academy.id}-${sheet === "payday"}`} academy={academy} open={sheet === "payday"} onClose={() => setSheet(null)} />
       <SiblingDiscountSheet key={`sib-${academy.id}-${sheet === "sibling"}`} academy={academy} open={sheet === "sibling"} onClose={() => setSheet(null)} />
       <BillSheet
         academy={academy}
         month={month}
         open={sheet === "bill"}
         busy={busy}
-        dueDate={dueDate}
-        setDueDate={setDueDate}
         onClose={() => setSheet(null)}
         onGenerate={(sendNow, overrides) => generate.mutate({ send: sendNow, overrides })}
       />
@@ -674,7 +676,7 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
             <ConfirmList academyName={academy.name} invoices={invoices.filter((invoice) => pending.ids.includes(invoice.id))} reminder={pending.kind === "remind"} />
           ) : undefined
         }
-        confirmLabel={pendingSend?.kind === "remind" ? `독촉 ${pendingSend.ids.length}건 보내기` : `납부 안내 ${pendingSend?.ids.length ?? 0}건 보내기`}
+        confirmLabel={pendingSend?.kind === "remind" ? `다시 안내 ${pendingSend.ids.length}건 보내기` : `납부 안내 ${pendingSend?.ids.length ?? 0}건 보내기`}
         busy={busy}
         onClose={() => setPending(null)}
         onConfirm={() => {
@@ -729,6 +731,10 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
           if (moreFor) setPending({ kind: "cancel", invoice: moreFor });
           setMoreFor(null);
         }}
+        onResend={() => {
+          if (moreFor) setPending({ kind: overdue(moreFor) ? "remind" : "send", ids: [moreFor.id] });
+          setMoreFor(null);
+        }}
       />
       <Toast toast={toast} onClose={closeToast} />
     </>
@@ -769,7 +775,7 @@ function BillingView({ academy }: { academy: StudioAcademy }) {
 
 export default function StudioBillingPage() {
   return (
-    <StudioPageShell title="수납" description="청구서를 보내고, 입금을 확인하고, 미납은 독촉해요.">
+    <StudioPageShell title="수납" managerOnly description="납부 안내를 보내고, 입금을 확인하고, 미납은 다시 안내해요.">
       {(academy) => <BillingView key={academy.id} academy={academy} />}
     </StudioPageShell>
   );

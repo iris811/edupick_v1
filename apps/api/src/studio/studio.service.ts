@@ -18,14 +18,16 @@ import { MessagingService, DispatchItem } from '../messaging/messaging.service';
 import { ALIMTALK_TEMPLATES, invoiceMessage, noticeMessage, TemplateMessage } from '../messaging/message-templates';
 import { classChangeTemplate } from './class-change';
 import { friendlySendError, normalizePhone } from '../messaging/messaging.types';
-import { draftInvoices, nextMonthStartKst } from './billing-calc';
+import { draftInvoices, dueDateOf, nextMonthStartKst } from './billing-calc';
 import { depositorMatches } from './depositor-match';
 import { isDueForAutoReminder } from './auto-remind';
+import { AcademyAccessService, type Need } from './academy-access.service';
 import {
   AutoRemindSettingsDto,
   BankAccountDto,
   SiblingDiscountDto,
   GenerateInvoicesDto,
+  PayDaySettingsDto,
   RosterStudentInputDto,
   SendBroadcastDto,
   UpdateInvoiceDto,
@@ -71,6 +73,7 @@ export class StudioService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly messaging: MessagingService,
+    private readonly access: AcademyAccessService,
   ) {}
 
   // ─── 공통 ────────────────────────────────────────────
@@ -86,8 +89,9 @@ export class StudioService {
 
 
   async listAcademies(userId: string) {
+    const roles = await this.access.memberships(userId);
     const academies = await this.prisma.academy.findMany({
-      where: { ownerId: userId },
+      where: { id: { in: [...roles.keys()] } },
       orderBy: { createdAt: 'asc' },
       select: {
         id: true,
@@ -104,23 +108,36 @@ export class StudioService {
         isDemo: true,
         seatOfferMode: true,
         seatOfferHours: true,
+        payDayMode: true,
+        payDay: true,
+        autoInvoiceEnabled: true,
+        autoInvoiceDaysBefore: true,
         classes: {
           where: { status: { not: 'CLOSED' } },
-          select: { id: true, name: true, monthlyFee: true },
+          select: { id: true, name: true, monthlyFee: true, instructorId: true },
           orderBy: { createdAt: 'asc' },
         },
         _count: { select: { rosterStudents: { where: { status: RosterStudentStatus.ACTIVE } } } },
       },
     });
 
-    return academies.map(({ _count, ...academy }) => ({
-      ...academy,
-      activeStudentCount: _count.rosterStudents,
-      hasBankAccount: Boolean(academy.bankName && academy.bankAccount && academy.bankHolder),
-    }));
+    return academies.map(({ _count, ...academy }) => {
+      const myRole = roles.get(academy.id)!;
+      const teacher = myRole === 'TEACHER';
+      return {
+        ...academy,
+        // 강사에게는 계좌 등 수납 정보를 내려주지 않고, 담당 반만 보여 준다
+        ...(teacher ? { bankName: null, bankAccount: null, bankHolder: null } : {}),
+        classes: teacher ? academy.classes.filter((item) => item.instructorId === userId) : academy.classes,
+        myRole,
+        activeStudentCount: _count.rosterStudents,
+        hasBankAccount: Boolean(academy.bankName && academy.bankAccount && academy.bankHolder),
+      };
+    });
   }
 
-  private async assertAcademy(userId: string, academyId: string) {
+  private async assertAcademy(userId: string, academyId: string, need: Need = 'MANAGER') {
+    const access = await this.access.assert(userId, academyId, need);
     const academy = await this.prisma.academy.findUnique({
       where: { id: academyId },
       select: {
@@ -133,8 +150,7 @@ export class StudioService {
       },
     });
     if (!academy) throw new NotFoundException('학원을 찾을 수 없습니다.');
-    if (academy.ownerId !== userId) throw new ForbiddenException('이 학원에 대한 권한이 없습니다.');
-    return academy;
+    return { ...academy, access };
   }
 
   private async assertClassInAcademy(academyId: string, classId?: string | null) {
@@ -169,6 +185,16 @@ export class StudioService {
     });
   }
 
+  /** 납부일 방식(모두 같은 날 / 원생마다 수업 시작일)과 납부일 자동 안내 */
+  async updatePayDay(userId: string, academyId: string, dto: PayDaySettingsDto) {
+    await this.assertAcademy(userId, academyId);
+    return this.prisma.academy.update({
+      where: { id: academyId },
+      data: { payDayMode: dto.mode, payDay: dto.day, autoInvoiceEnabled: dto.autoNotice, autoInvoiceDaysBefore: dto.daysBefore },
+      select: { id: true, payDayMode: true, payDay: true, autoInvoiceEnabled: true, autoInvoiceDaysBefore: true },
+    });
+  }
+
   async updateSiblingDiscount(userId: string, academyId: string, dto: SiblingDiscountDto) {
     await this.assertAcademy(userId, academyId);
     if (dto.type === 'PERCENT' && dto.value > 100) throw new BadRequestException('할인율은 100%를 넘을 수 없습니다.');
@@ -183,9 +209,9 @@ export class StudioService {
   // ─── 원생 명단 ───────────────────────────────────────
 
   async listStudents(userId: string, academyId: string) {
-    await this.assertAcademy(userId, academyId);
+    const { access } = await this.assertAcademy(userId, academyId, 'TEACHER');
     const students = await this.prisma.rosterStudent.findMany({
-      where: { academyId },
+      where: { academyId, ...this.access.classFilter(access) },
       include: studentInclude,
       orderBy: [{ status: 'asc' }, { name: 'asc' }],
     });
@@ -237,7 +263,8 @@ export class StudioService {
         classId: input.classId ?? null,
         monthlyFee: input.monthlyFee ?? null,
         memo: input.memo?.trim() || null,
-        startDate: input.startDate ? parseDueDate(input.startDate) : null,
+        startDate: parseDueDate(input.startDate),
+        payDay: input.payDay ?? null,
       });
     });
 
@@ -248,13 +275,11 @@ export class StudioService {
     return { created: result.count, failed };
   }
 
-  private async loadOwnedStudent(userId: string, studentId: string) {
-    const student = await this.prisma.rosterStudent.findUnique({
-      where: { id: studentId },
-      include: { academy: { select: { ownerId: true } } },
-    });
+  async loadOwnedStudent(userId: string, studentId: string, need: Need = 'MANAGER') {
+    const student = await this.prisma.rosterStudent.findUnique({ where: { id: studentId } });
     if (!student) throw new NotFoundException('원생을 찾을 수 없습니다.');
-    if (student.academy.ownerId !== userId) throw new ForbiddenException('권한이 없습니다.');
+    const access = await this.access.assert(userId, student.academyId, need);
+    this.access.assertClass(access, student.classId);
     return student;
   }
 
@@ -263,7 +288,8 @@ export class StudioService {
    * 돌려주는 names로 화면에서 ‘형제 n명도 함께 바뀌었어요’를 알린다.
    */
   async fixParentPhone(userId: string, studentId: string, rawPhone: string) {
-    const student = await this.loadOwnedStudent(userId, studentId);
+    // 강사도 담당 반 공지 실패 화면에서 번호를 고칠 수 있다
+    const student = await this.loadOwnedStudent(userId, studentId, 'TEACHER');
     const phone = normalizePhone(rawPhone);
     if (!phone) throw new BadRequestException('휴대폰 번호 형식이 올바르지 않습니다.');
     const family = await this.prisma.rosterStudent.findMany({
@@ -299,6 +325,7 @@ export class StudioService {
         memo: dto.memo === undefined ? undefined : dto.memo.trim() || null,
         status: dto.status,
         startDate: dto.startDate === undefined ? undefined : dto.startDate ? parseDueDate(dto.startDate) : null,
+        payDay: dto.payDay === undefined ? undefined : dto.payDay,
       },
       include: studentInclude,
     });
@@ -332,9 +359,10 @@ export class StudioService {
       }),
       this.prisma.rosterStudent.findMany({
         where: { academyId, status: RosterStudentStatus.ACTIVE },
-        select: { id: true, name: true, monthlyFee: true, startDate: true, class: { select: { monthlyFee: true } } },
+        select: { id: true, name: true, monthlyFee: true, startDate: true, payDay: true, class: { select: { monthlyFee: true } } },
       }),
     ]);
+    const payDays = await this.payDaySettings(academyId);
 
     const billed = new Set(invoices.map((invoice) => invoice.studentId));
     const monthEnd = nextMonthStartKst(month);
@@ -345,11 +373,14 @@ export class StudioService {
         name: student.name,
         fee: student.monthlyFee ?? student.class?.monthlyFee ?? null,
         startDate: student.startDate,
+        // 이번 달 납부일(학원 방식 또는 원생 지정)
+        dueDate: dueDateOf(student, month, payDays),
         // 수업 시작일이 다음 달 이후면 이번 달은 청구하지 않는다
         startsLater: Boolean(student.startDate && student.startDate >= monthEnd),
       }));
 
     const live = invoices.filter((invoice) => invoice.status !== InvoiceStatus.CANCELLED);
+    const todayStart = new Date(`${new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)}T00:00:00+09:00`);
     // 추가 청구(대회비 등)는 달과 상관없이 아직 끝나지 않은 것만 따로 센다
     const extraOpen = await this.prisma.invoice.findMany({
       where: { academyId, chargeId: { not: null }, status: { in: [InvoiceStatus.UNPAID, InvoiceStatus.REPORTED] } },
@@ -372,6 +403,10 @@ export class StudioService {
         paidCount: live.filter((invoice) => invoice.status === InvoiceStatus.PAID).length,
         reportedCount: live.filter((invoice) => invoice.status === InvoiceStatus.REPORTED).length,
         unpaidCount: live.filter((invoice) => invoice.status === InvoiceStatus.UNPAID).length,
+        // 납부일이 지난 미납(보냈고 실패 아님). 납부일 전은 할 일이 아니다
+        overdueCount: live.filter(
+          (invoice) => invoice.status === InvoiceStatus.UNPAID && invoice.sentAt && !invoice.lastSendFailedAt && (!invoice.dueDate || invoice.dueDate < todayStart),
+        ).length,
         failedCount: live.filter((invoice) => invoice.status === InvoiceStatus.UNPAID && invoice.lastSendFailedAt).length,
         totalAmount: sum(),
         paidAmount: sum(InvoiceStatus.PAID),
@@ -403,10 +438,14 @@ export class StudioService {
   }
 
   /** 이번 달 청구서 초안(아직 청구하지 않은 재원생). 일할 계산·형제 할인·직접 입력 금액을 반영한다 */
+  private async payDaySettings(academyId: string) {
+    return this.prisma.academy.findUniqueOrThrow({ where: { id: academyId }, select: { payDayMode: true, payDay: true } });
+  }
+
   private async buildDrafts(academyId: string, month: string, overrides: Map<string, number>) {
     const academy = await this.prisma.academy.findUniqueOrThrow({
       where: { id: academyId },
-      select: { siblingDiscountType: true, siblingDiscountValue: true },
+      select: { siblingDiscountType: true, siblingDiscountValue: true, payDayMode: true, payDay: true },
     });
     const students = await this.prisma.rosterStudent.findMany({
       where: { academyId, status: RosterStudentStatus.ACTIVE },
@@ -416,6 +455,7 @@ export class StudioService {
         parentPhone: true,
         createdAt: true,
         startDate: true,
+        payDay: true,
         monthlyFee: true,
         class: { select: { monthlyFee: true } },
         invoices: { where: { billingMonth: month, chargeKey: TUITION }, select: { id: true } },
@@ -430,12 +470,14 @@ export class StudioService {
         parentPhone: student.parentPhone,
         createdAt: student.createdAt,
         startDate: student.startDate,
+        payDay: student.payDay,
         fee: student.monthlyFee ?? student.class?.monthlyFee ?? null,
       })),
       month,
       { type: academy.siblingDiscountType, value: academy.siblingDiscountValue },
       overrides,
       students,
+      academy,
     );
     return { ...result, alreadyExists: students.length - notBilled.length };
   }
@@ -454,10 +496,25 @@ export class StudioService {
 
   async generateInvoices(userId: string, academyId: string, dto: GenerateInvoicesDto) {
     await this.assertAcademy(userId, academyId);
-    const dueDate = parseDueDate(dto.dueDate);
-    const overrides = new Map((dto.overrides ?? []).map((item) => [item.studentId, item.amount] as [string, number]));
-    const { drafts, skippedNoFee, notStarted, alreadyExists } = await this.buildDrafts(academyId, dto.month, overrides);
+    return this.createTuitionInvoices(academyId, dto, { userId });
+  }
 
+  /**
+   * 그 달 월 수강료 청구서를 만들고(선택) 보낸다. 납부기한은 원생마다 납부일(dto.dueDate가 있으면 모두 그 날).
+   * onlyStudentIds: 자동 안내처럼 일부 원생만 만들 때
+   */
+  private async createTuitionInvoices(
+    academyId: string,
+    dto: GenerateInvoicesDto,
+    options: { userId?: string; onlyStudentIds?: Set<string> },
+  ) {
+    const commonDue = parseDueDate(dto.dueDate);
+    const overrides = new Map((dto.overrides ?? []).map((item) => [item.studentId, item.amount] as [string, number]));
+    const built = await this.buildDrafts(academyId, dto.month, overrides);
+    const { skippedNoFee, notStarted, alreadyExists } = built;
+    const drafts = options.onlyStudentIds ? built.drafts.filter((draft) => options.onlyStudentIds!.has(draft.studentId)) : built.drafts;
+
+    const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
     const rows: Prisma.InvoiceCreateManyInput[] = drafts
       .filter((draft) => draft.amount > 0)
       .map((draft) => ({
@@ -468,7 +525,8 @@ export class StudioService {
         baseAmount: draft.baseAmount,
         discountAmount: draft.discountAmount,
         adjustmentNote: draft.notes.length ? draft.notes.join(' · ') : null,
-        dueDate,
+        // 납부일이 이미 지났는데 지금 보내면(늦게 등록·늦게 발송) 기한은 오늘로: 받자마자 ‘미납’이 되지 않게
+        dueDate: commonDue ?? parseDueDate(draft.dueDate < today ? today : draft.dueDate),
         payToken: newPayToken(),
       }));
     const zeroAmount = drafts.filter((draft) => draft.amount <= 0).map((draft) => draft.name);
@@ -484,20 +542,57 @@ export class StudioService {
         where: { academyId, billingMonth: dto.month, payToken: { in: rows.map((row) => row.payToken) } },
         select: { id: true },
       });
-      sendResult = await this.sendInvoiceMessages(userId, createdIds.map((item) => item.id), 'invoice');
+      sendResult = await this.deliverInvoiceMessages(createdIds.map((item) => item.id), 'invoice', {
+        userId: options.userId,
+        auto: !options.userId,
+      });
     }
 
     return { created: created.count, alreadyExists, skippedNoFee, notStarted, zeroAmount, send: sendResult };
   }
 
   async sendInvoiceMessages(userId: string, invoiceIds: string[], mode: 'invoice' | 'reminder') {
-    return this.deliverInvoiceMessages(invoiceIds, mode, { ownerId: userId });
+    return this.deliverInvoiceMessages(invoiceIds, mode, { userId });
   }
 
   /**
    * 자동 독촉(매일 10시, AutoRemindService가 호출). 자동 독촉이 켜져 있고 계좌가 있는 학원의
    * 미납 청구서 중 규칙(isDueForAutoReminder)에 맞는 것만 보낸다.
    */
+  /**
+   * 납부일 자동 안내(매일 10시). 켠 학원에서, 그 달 청구서가 아직 없는 원생 중
+   * ‘납부일 N일 전 ~ 납부일’에 든 원생의 청구서를 만들어 납부 안내를 보낸다.
+   * 납부일이 이미 지난 원생(늦게 등록 등)은 자동으로 보내지 않는다(화면의 ‘안 보낸 원생’에서 직접).
+   */
+  async runAutoInvoices(now = new Date()) {
+    const today = new Date(now.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
+    const month = today.slice(0, 7);
+    const academies = await this.prisma.academy.findMany({
+      where: { autoInvoiceEnabled: true, bankAccount: { not: null }, bankName: { not: null }, bankHolder: { not: null } },
+      select: { id: true, name: true, payDayMode: true, payDay: true, autoInvoiceDaysBefore: true },
+    });
+    let created = 0;
+    let sent = 0;
+    for (const academy of academies) {
+      const { drafts } = await this.buildDrafts(academy.id, month, new Map());
+      const noticeDay = (due: string) =>
+        new Date(new Date(`${due}T12:00:00+09:00`).getTime() - academy.autoInvoiceDaysBefore * 86_400_000 + 9 * 3600_000)
+          .toISOString()
+          .slice(0, 10);
+      const ids = new Set(drafts.filter((draft) => noticeDay(draft.dueDate) <= today && today <= draft.dueDate).map((draft) => draft.studentId));
+      if (ids.size === 0) continue;
+      try {
+        const result = await this.createTuitionInvoices(academy.id, { month, send: true }, { onlyStudentIds: ids });
+        created += result.created;
+        sent += result.send?.sent ?? 0;
+      } catch (error) {
+        this.logger.error(`납부일 자동 안내 실패(${academy.name})`, error instanceof Error ? error.stack : String(error));
+      }
+    }
+    if (created) this.logger.log(`납부일 자동 안내: 청구서 ${created}건, 발송 ${sent}건`);
+    return { academies: academies.length, created, sent };
+  }
+
   async runAutoReminders(now = new Date()) {
     const candidates = await this.prisma.invoice.findMany({
       where: {
@@ -527,7 +622,7 @@ export class StudioService {
   private async deliverInvoiceMessages(
     invoiceIds: string[],
     mode: 'invoice' | 'reminder',
-    options: { ownerId?: string; auto?: boolean },
+    options: { userId?: string; auto?: boolean },
   ) {
     const invoices = await this.prisma.invoice.findMany({
       where: { id: { in: invoiceIds } },
@@ -538,8 +633,10 @@ export class StudioService {
     });
 
     if (invoices.length !== new Set(invoiceIds).size) throw new NotFoundException('일부 청구서를 찾을 수 없습니다.');
-    if (options.ownerId && invoices.some((invoice) => invoice.academy.ownerId !== options.ownerId)) {
-      throw new ForbiddenException('권한이 없는 청구서가 포함되어 있습니다.');
+    if (options.userId) {
+      for (const academyId of new Set(invoices.map((invoice) => invoice.academyId))) {
+        await this.access.assert(options.userId, academyId, 'MANAGER');
+      }
     }
     const missingBank = invoices.find(
       (invoice) => !(invoice.academy.bankName && invoice.academy.bankAccount && invoice.academy.bankHolder),
@@ -630,12 +727,9 @@ export class StudioService {
   }
 
   async updateInvoice(userId: string, invoiceId: string, dto: UpdateInvoiceDto) {
-    const invoice = await this.prisma.invoice.findUnique({
-      where: { id: invoiceId },
-      include: { academy: { select: { ownerId: true } } },
-    });
+    const invoice = await this.prisma.invoice.findUnique({ where: { id: invoiceId } });
     if (!invoice) throw new NotFoundException('청구서를 찾을 수 없습니다.');
-    if (invoice.academy.ownerId !== userId) throw new ForbiddenException('권한이 없습니다.');
+    await this.access.assert(userId, invoice.academyId, 'MANAGER');
 
     const data: Prisma.InvoiceUpdateInput = {};
 
@@ -677,8 +771,10 @@ export class StudioService {
   // ─── 공지 ────────────────────────────────────────────
 
   async sendBroadcast(userId: string, academyId: string, dto: SendBroadcastDto, template?: TemplateMessage) {
-    const academy = await this.assertAcademy(userId, academyId);
+    const academy = await this.assertAcademy(userId, academyId, 'TEACHER');
     await this.assertClassInAcademy(academyId, dto.classId);
+    // 강사는 담당 반에만 보낼 수 있다(전체 공지는 원장·관리자)
+    this.access.assertClass(academy.access, dto.classId);
 
     const students = await this.prisma.rosterStudent.findMany({
       where: { academyId, status: RosterStudentStatus.ACTIVE, ...(dto.classId ? { classId: dto.classId } : {}) },
@@ -719,9 +815,9 @@ export class StudioService {
   }
 
   async listBroadcasts(userId: string, academyId: string) {
-    await this.assertAcademy(userId, academyId);
+    const { access } = await this.assertAcademy(userId, academyId, 'TEACHER');
     const broadcasts = await this.prisma.broadcast.findMany({
-      where: { academyId },
+      where: { academyId, ...this.access.classFilter(access) },
       orderBy: { createdAt: 'desc' },
       take: 30,
       include: {
@@ -810,12 +906,10 @@ export class StudioService {
   }
 
   private async loadOwnedBroadcast(userId: string, broadcastId: string) {
-    const broadcast = await this.prisma.broadcast.findUnique({
-      where: { id: broadcastId },
-      include: { academy: { select: { ownerId: true } } },
-    });
+    const broadcast = await this.prisma.broadcast.findUnique({ where: { id: broadcastId } });
     if (!broadcast) throw new NotFoundException('공지를 찾을 수 없습니다.');
-    if (broadcast.academy.ownerId !== userId) throw new ForbiddenException('권한이 없습니다.');
+    const access = await this.access.assert(userId, broadcast.academyId, 'TEACHER');
+    this.access.assertClass(access, broadcast.classId);
     return broadcast;
   }
 

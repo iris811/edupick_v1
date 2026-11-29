@@ -1,5 +1,5 @@
-import { DiscountType } from '@prisma/client';
-import { daysInMonth, draftInvoices, nextMonthStartKst, prorate, siblingDiscountAmount } from '../src/studio/billing-calc';
+import { DiscountType, PayDayMode } from '@prisma/client';
+import { dateInMonth, daysInMonth, draftInvoices, dueDateOf, nextMonthStartKst, payDayOf, prorate, siblingDiscountAmount } from '../src/studio/billing-calc';
 import { depositorMatches } from '../src/studio/depositor-match';
 
 const kst = (iso: string) => new Date(`${iso}T00:00:00+09:00`);
@@ -119,5 +119,44 @@ describe('nextMonthStartKst', () => {
     expect(nextMonthStartKst('2026-12').toISOString()).toBe('2026-12-31T15:00:00.000Z');
     // 12월 1일 시작 원생은 11월 기준 ‘다음 달부터’다
     expect(new Date('2026-12-01T00:00:00+09:00') >= nextMonthStartKst('2026-11')).toBe(true);
+  });
+});
+
+describe('납부일', () => {
+  const fixed = { payDayMode: PayDayMode.FIXED, payDay: 10 };
+  const startDay = { payDayMode: PayDayMode.START_DAY, payDay: 10 };
+
+  it('그 달에 없는 날은 말일', () => {
+    expect(dateInMonth('2027-02', 31)).toBe('2027-02-28');
+    expect(dateInMonth('2026-12', 31)).toBe('2026-12-31');
+  });
+
+  it('원생 지정 → 시작일 방식이면 시작일의 날짜 → 학원 납부일', () => {
+    expect(payDayOf({ payDay: 5, startDate: kst('2026-11-28') }, startDay)).toBe(5);
+    expect(payDayOf({ payDay: null, startDate: kst('2026-11-28') }, startDay)).toBe(28);
+    expect(payDayOf({ payDay: null, startDate: null }, startDay)).toBe(10);
+    expect(payDayOf({ payDay: null, startDate: kst('2026-11-28') }, fixed)).toBe(10);
+  });
+
+  it('그 달에 시작하면 시작일보다 앞서지 않는다(고정일 학원의 첫 달)', () => {
+    expect(dueDateOf({ payDay: null, startDate: kst('2026-12-15') }, '2026-12', fixed)).toBe('2026-12-15');
+    expect(dueDateOf({ payDay: null, startDate: kst('2026-12-15') }, '2027-01', fixed)).toBe('2027-01-10');
+    expect(dueDateOf({ payDay: null, startDate: kst('2026-12-03') }, '2026-12', fixed)).toBe('2026-12-10');
+  });
+
+  it('시작일 방식: 매달 시작일의 날짜, 31일 시작은 짧은 달에 말일', () => {
+    expect(dueDateOf({ payDay: null, startDate: kst('2026-11-28') }, '2026-12', startDay)).toBe('2026-12-28');
+    expect(dueDateOf({ payDay: null, startDate: kst('2026-12-31') }, '2027-02', startDay)).toBe('2027-02-28');
+  });
+
+  it('시작일 방식은 첫 달도 정가, 고정일 방식은 일할 계산', () => {
+    const one = [student('a', { startDate: kst('2026-12-15') })];
+    const fixedDraft = draftInvoices(one, '2026-12', { type: null, value: 0 }, new Map(), undefined, fixed).drafts[0];
+    expect(fixedDraft.amount).toBe(109700);
+    expect(fixedDraft.dueDate).toBe('2026-12-15');
+    const startDraft = draftInvoices(one, '2026-12', { type: null, value: 0 }, new Map(), undefined, startDay).drafts[0];
+    expect(startDraft.amount).toBe(200000);
+    expect(startDraft.notes).toEqual(['12월 15일 시작']);
+    expect(startDraft.dueDate).toBe('2026-12-15');
   });
 });

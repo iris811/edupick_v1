@@ -7,7 +7,7 @@ import { Button, IconButton } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Notice, Sheet, type ToastMessage } from "@/components/ui/Feedback";
 import { Field, Input } from "@/components/ui/Field";
-import { type Invoice, type InvoiceStatus, type SendResult, shortDate, won } from "@/lib/studio";
+import { type Invoice, type InvoiceStatus, type SendResult, shortDate, todayKst, won } from "@/lib/studio";
 import { cn } from "@/lib/utils";
 
 /** 수납 화면(월 수강료·추가 청구)이 함께 쓰는 청구서 줄과 ‘더보기’ 시트 */
@@ -22,18 +22,36 @@ export const statusMeta: Record<InvoiceStatus, { label: string; tone: BadgeTone 
 export const toAmount = (value: string) => Number(value.replace(/[^\d]/g, ""));
 export const failedSend = (invoice: Invoice) => invoice.status === "UNPAID" && Boolean(invoice.lastSendFailedAt);
 
+/** 한국 시간 'YYYY-MM-DD' */
+const kstDate = (value: string) => new Date(new Date(value).getTime() + 9 * 3600_000).toISOString().slice(0, 10);
+
+/**
+ * 받을 돈의 상태. ‘미납’은 납부일이 지났을 때만 쓴다.
+ * - UNSENT: 아직 안내를 안 보냄 · BEFORE_DUE: 안내를 보냈고 납부일 전(또는 당일) · OVERDUE: 납부일이 지남
+ */
+export type DueState = "FAILED" | "UNSENT" | "BEFORE_DUE" | "OVERDUE";
+export function dueState(invoice: Invoice): DueState | null {
+  if (invoice.status !== "UNPAID") return null;
+  if (failedSend(invoice)) return "FAILED";
+  if (!invoice.sentAt) return "UNSENT";
+  if (invoice.dueDate && kstDate(invoice.dueDate) >= todayKst()) return "BEFORE_DUE";
+  return "OVERDUE";
+}
+/** 다시 안내(납부일 지난 미납)를 보낼 수 있는지 */
+export const overdue = (invoice: Invoice) => dueState(invoice) === "OVERDUE";
+
 const nameList = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(", ")} 외 ${names.length - 3}명` : names.join(", "));
 
 /**
- * 보내기·독촉 결과 알림. 누구에게 갔는지 이름으로 보여 줘서 ‘설마 모두에게 갔나?’ 하는 걱정이 없게 한다.
+ * 보내기·다시 안내 결과 알림. 누구에게 갔는지 이름으로 보여 줘서 ‘설마 모두에게 갔나?’ 하는 걱정이 없게 한다.
  * kind: 보낸 메시지 종류(제목·확인 버튼과 같은 말)
  */
-export function sendToast(invoices: Invoice[], ids: string[], sent: SendResult, kind: "독촉" | "납부 안내" | "안내"): ToastMessage {
+export function sendToast(invoices: Invoice[], ids: string[], sent: SendResult, kind: "다시 안내" | "납부 안내" | "안내"): ToastMessage {
   const nameOf = (id: string) => invoices.find((invoice) => invoice.id === id)?.student.name ?? "원생";
   const failedIds = new Set(sent.failed.map((item) => item.invoiceId));
   const skippedIds = new Set(sent.skipped.map((item) => item.invoiceId));
   const sentNames = ids.filter((id) => !failedIds.has(id) && !skippedIds.has(id)).map(nameOf);
-  const what = kind === "독촉" ? "독촉을" : `${kind}를`;
+  const what = `${kind}를`;
   const parts: string[] = [];
   if (sent.sent > 0) {
     parts.push(
@@ -75,27 +93,38 @@ export function invoiceMeta(invoice: Invoice) {
     return `입금자 ${invoice.depositorName ?? "-"} · ${shortDate(invoice.reportedAt)} 알림`;
   }
   if (invoice.status === "PAID") return `${shortDate(invoice.paidAt)} 입금 확인`;
-  const parts = [invoice.student.class?.name ?? "반 미지정"];
+  const state = dueState(invoice);
+  const parts: string[] = [];
+  if (invoice.dueDate) parts.push(state === "OVERDUE" ? `납부일 ${shortDate(invoice.dueDate)} 지남` : `납부일 ${shortDate(invoice.dueDate)}`);
+  else parts.push(invoice.student.class?.name ?? "반 미지정");
   parts.push(invoice.sentAt ? `${shortDate(invoice.sentAt)} 안내` : "아직 안 보냄");
   if (invoice.remindCount > 0) {
     parts.push(
-      invoice.autoRemindCount > 0 ? `독촉 ${invoice.remindCount}회(자동 ${invoice.autoRemindCount})` : `독촉 ${invoice.remindCount}회`
+      invoice.autoRemindCount > 0 ? `다시 안내 ${invoice.remindCount}회(자동 ${invoice.autoRemindCount})` : `다시 안내 ${invoice.remindCount}회`
     );
   }
   return parts.join(" · ");
 }
 
 export function InvoiceRow({ invoice, busy, onPrimary, onMore }: { invoice: Invoice; busy: boolean; onPrimary: () => void; onMore: () => void }) {
-  const meta = statusMeta[invoice.status];
-  const failed = failedSend(invoice);
-  // 줄마다 다음 행동은 하나만
+  const state = dueState(invoice);
+  const meta =
+    state === "BEFORE_DUE"
+      ? { label: "납부 전", tone: "info" as BadgeTone }
+      : state === "UNSENT"
+        ? { label: "안 보냄", tone: "neutral" as BadgeTone }
+        : statusMeta[invoice.status];
+  const failed = state === "FAILED";
+  // 줄마다 다음 행동은 하나만. 납부일 전에는 할 일이 없다(다시 보내기는 ‘더보기’에)
   const primary = failed
     ? { label: "다시 보내기", variant: "danger" as const }
     : invoice.status === "REPORTED"
       ? { label: "입금 확인", variant: "primary" as const }
-      : invoice.status === "UNPAID"
-        ? { label: invoice.sentAt ? "독촉" : "보내기", variant: "secondary" as const }
-        : null;
+      : state === "UNSENT"
+        ? { label: "보내기", variant: "secondary" as const }
+        : state === "OVERDUE"
+          ? { label: "다시 안내", variant: "secondary" as const }
+          : null;
 
   return (
     <li className="rounded-2xl bg-surface py-3 pl-4 pr-2 shadow-card">
@@ -134,6 +163,7 @@ export function InvoiceActionsSheet({
   onUpdate,
   onChangeAmount,
   onCancel,
+  onResend,
 }: {
   invoice: Invoice | null;
   busy: boolean;
@@ -141,6 +171,8 @@ export function InvoiceActionsSheet({
   onUpdate: (status: InvoiceStatus) => void;
   onChangeAmount: (amount: number, note: string) => void;
   onCancel: () => void;
+  /** 이미 보낸 안내를 한 번 더 보내기(확인 시트를 연다) */
+  onResend?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -205,6 +237,11 @@ export function InvoiceActionsSheet({
           </div>
         </Field>
         <div className="grid gap-2">
+          {invoice.status === "UNPAID" && invoice.sentAt && onResend ? (
+            <Button variant="outline" onClick={onResend}>
+              {overdue(invoice) ? "입금 확인 부탁 다시 보내기" : "납부 안내 다시 보내기"}
+            </Button>
+          ) : null}
           {invoice.status === "UNPAID" ? (
             <Button variant="outline" onClick={() => onUpdate("PAID")}>
               현금 등으로 받았어요 (완납 처리)

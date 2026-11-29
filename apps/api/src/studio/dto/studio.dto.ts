@@ -14,9 +14,11 @@ import {
   IsString,
   IsUUID,
   Matches,
+  Max,
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
@@ -58,10 +60,17 @@ export class RosterStudentInputDto {
   @MaxLength(200)
   memo?: string;
 
-  @ApiPropertyOptional({ example: '2026-12-15', description: '수업 시작일. 청구하는 달 중간이면 첫 달을 일할 계산한다' })
+  @ApiProperty({ example: '2026-12-15', description: '수업 시작일(필수). 납부일과 첫 달 수강료의 기준' })
+  @IsDateString({}, { message: '수업 시작일을 넣어 주세요.' })
+  startDate!: string;
+
+  @ApiPropertyOptional({ description: '이 원생만 따로 정한 납부일(1~31). 비우면 학원 방식을 따른다' })
   @IsOptional()
-  @IsDateString()
-  startDate?: string;
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(31)
+  payDay?: number;
 }
 
 export class BulkRosterDto {
@@ -84,6 +93,8 @@ export class UpdateRosterStudentDto {
   @IsOptional() @IsEnum(RosterStudentStatus) status?: RosterStudentStatus;
   /** 수업 시작일(YYYY-MM-DD). null이면 지운다 */
   @IsOptional() @IsDateString() startDate?: string | null;
+  /** null이면 학원 방식으로 되돌린다 */
+  @IsOptional() @ValidateIf((_, value) => value !== null) @Type(() => Number) @IsInt() @Min(1) @Max(31) payDay?: number | null;
 }
 
 export class MonthQueryDto {
@@ -252,6 +263,28 @@ export class AutoRemindSettingsDto {
   repeatWeekly: boolean;
 }
 
+export class PayDaySettingsDto {
+  @ApiProperty({ enum: ['FIXED', 'START_DAY'], description: 'FIXED: 모두 같은 날 / START_DAY: 원생마다 수업 시작일의 날짜' })
+  @IsIn(['FIXED', 'START_DAY'])
+  mode!: 'FIXED' | 'START_DAY';
+
+  @ApiProperty({ description: '매달 납부일(1~31, 없는 날이면 말일)', example: 10 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(31)
+  day!: number;
+
+  @ApiProperty({ description: '납부일 자동 안내 켜기' })
+  @IsBoolean()
+  autoNotice!: boolean;
+
+  @ApiProperty({ description: '납부일 며칠 전에 안내할지', enum: [0, 1, 3] })
+  @Type(() => Number)
+  @IsIn([0, 1, 3])
+  daysBefore!: number;
+}
+
 // ─── 대기자 ───
 
 export class AddWaitlistDto {
@@ -285,8 +318,8 @@ export class SeatOfferResponseDto {
 }
 
 export class EnrollWaitlistDto {
-  @ApiPropertyOptional({ example: '2026-12-03', description: '첫 수업일(그 달 중간이면 일할 계산)' })
-  @IsOptional() @IsDateString() startDate?: string;
+  @ApiProperty({ example: '2026-12-03', description: '수업 시작일(필수). 납부일과 첫 달 수강료의 기준' })
+  @IsDateString({}, { message: '수업 시작일을 넣어 주세요.' }) startDate!: string;
   @ApiPropertyOptional({ description: '월 수강료(비우면 반 수강료)' })
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) monthlyFee?: number;
 }
@@ -419,4 +452,18 @@ export class PushSubscribeDto {
 
 export class PushUnsubscribeDto {
   @IsString() @MaxLength(1000) endpoint!: string;
+}
+
+// ─── 선생님(팀) ───
+
+export class CreateInviteDto {
+  @ApiProperty({ enum: ['MANAGER', 'TEACHER'] }) @IsIn(['MANAGER', 'TEACHER']) role!: 'MANAGER' | 'TEACHER';
+}
+
+export class UpdateMemberRoleDto {
+  @ApiProperty({ enum: ['MANAGER', 'TEACHER'] }) @IsIn(['MANAGER', 'TEACHER']) role!: 'MANAGER' | 'TEACHER';
+}
+
+export class MemberClassesDto {
+  @ApiProperty({ type: [String] }) @IsArray() @IsUUID('all', { each: true }) classIds!: string[];
 }

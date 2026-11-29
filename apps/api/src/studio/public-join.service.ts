@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { ClassStatus, WaitlistSource, WaitlistStatus } from '@prisma/client';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { AcademyAccessService } from './academy-access.service';
 import { normalizePhone } from '../messaging/messaging.types';
 import { JoinApplyDto, JoinKakaoDto, JoinSettingsDto } from './dto/studio.dto';
 import { slotLabel } from './seats';
@@ -30,6 +31,7 @@ const scheduleSelect = { select: { dayOfWeek: true, startTime: true }, orderBy: 
 export class PublicJoinService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly access: AcademyAccessService,
     private readonly config: ConfigService,
     private readonly waitlist: WaitlistService,
   ) {}
@@ -269,7 +271,7 @@ export class PublicJoinService {
       select: { id: true, ownerId: true, joinCode: true, joinEnabled: true, joinShowWaitCount: true, joinRequireKakao: true },
     });
     if (!academy) throw new NotFoundException('학원을 찾을 수 없습니다.');
-    if (academy.ownerId !== userId) throw new ForbiddenException('이 학원에 대한 권한이 없습니다.');
+    await this.access.assert(userId, academyId, 'MANAGER');
     return academy;
   }
 

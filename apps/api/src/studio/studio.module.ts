@@ -2,6 +2,9 @@ import { Module } from '@nestjs/common';
 import { PublicPayController } from './public-pay.controller';
 import { StudioController } from './studio.controller';
 import { StudioService } from './studio.service';
+import { AcademyAccessService } from './academy-access.service';
+import { TeamService } from './team.service';
+import { PublicTeamController } from './public-team.controller';
 import { AutoRemindService } from './auto-remind.service';
 import { AttendanceService } from './attendance.service';
 import { WaitlistService } from './waitlist.service';
@@ -15,8 +18,8 @@ import { BusPublicController } from './bus-public.controller';
 import { PublicWaitlistController } from './public-waitlist.controller';
 
 @Module({
-  controllers: [StudioController, PublicPayController, PublicWaitlistController, PublicJoinController, BusPublicController],
-  providers: [StudioService, AutoRemindService, AttendanceService, WaitlistService, ChargesService, ClassChangesService, PublicJoinService, BusService, PushService],
-  exports: [StudioService],
+  controllers: [StudioController, PublicPayController, PublicWaitlistController, PublicJoinController, BusPublicController, PublicTeamController],
+  providers: [StudioService, AcademyAccessService, TeamService, AutoRemindService, AttendanceService, WaitlistService, ChargesService, ClassChangesService, PublicJoinService, BusService, PushService],
+  exports: [StudioService, AcademyAccessService],
 })
 export class StudioModule {}

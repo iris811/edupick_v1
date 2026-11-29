@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Plus, ReceiptText, RotateCw, Send } from "lucide-react";
-import { failedSend, InvoiceActionsSheet, InvoiceRow, sendToast, toAmount, updateToast } from "@/components/teacher/InvoiceRow";
+import { failedSend, InvoiceActionsSheet, InvoiceRow, overdue, sendToast, toAmount, updateToast } from "@/components/teacher/InvoiceRow";
 import { FailedSendSheet } from "@/components/teacher/FailedSendSheet";
 import { KakaoPreview } from "@/components/teacher/KakaoPreview";
 import { invoicePreviewValues } from "@/lib/messaging";
@@ -264,7 +264,7 @@ function ChargeDetail({ academy, charge, onBack }: { academy: StudioAcademy; cha
       }
       const onlyRemind = jobs.every((job) => job.mode === "remind" || job.ids.length === 0);
       const onlySend = jobs.every((job) => job.mode === "send" || job.ids.length === 0);
-      const kind = onlyRemind ? ("독촉" as const) : onlySend ? ("납부 안내" as const) : ("안내" as const);
+      const kind = onlyRemind ? ("다시 안내" as const) : onlySend ? ("납부 안내" as const) : ("안내" as const);
       return { sent: merged, kind, ids: jobs.flatMap((job) => job.ids) };
     },
     onSuccess: ({ sent, kind, ids }) => {
@@ -308,7 +308,8 @@ function ChargeDetail({ academy, charge, onBack }: { academy: StudioAcademy; cha
   const unpaid = invoices.filter((invoice) => invoice.status === "UNPAID");
   const failed = unpaid.filter(failedSend);
   const unsent = unpaid.filter((invoice) => !invoice.sentAt && !invoice.lastSendFailedAt);
-  const remindable = unpaid.filter((invoice) => invoice.sentAt && !invoice.lastSendFailedAt);
+  // 다시 안내는 납부기한이 지난(기한이 없으면 보낸 뒤) 미납에만
+  const remindable = unpaid.filter(overdue);
   const busy = send.isPending || update.isPending || cancelAll.isPending;
   const jobsFor = (list: Invoice[]) => [
     { ids: list.filter((invoice) => !invoice.sentAt).map((invoice) => invoice.id), mode: "send" as const },
@@ -318,7 +319,7 @@ function ChargeDetail({ academy, charge, onBack }: { academy: StudioAcademy; cha
   let primary: { label: string; danger?: boolean; onClick: () => void } | null = null;
   if (failed.length) primary = { label: `보내지 못한 ${failed.length}건 확인하고 다시 보내기`, danger: true, onClick: () => setFailedSheet(failed) };
   else if (unsent.length) primary = { label: `안 보낸 ${unsent.length}건 보내기`, onClick: () => setPending({ kind: "send", ids: unsent.map((i) => i.id) }) };
-  else if (remindable.length) primary = { label: `미납 ${remindable.length}명에게 독촉 보내기`, onClick: () => setPending({ kind: "remind", ids: remindable.map((i) => i.id) }) };
+  else if (remindable.length) primary = { label: `미납 ${remindable.length}명에게 다시 안내하기`, onClick: () => setPending({ kind: "remind", ids: remindable.map((i) => i.id) }) };
 
   const onPrimaryRow = (invoice: Invoice) => {
     if (failedSend(invoice)) return setFailedSheet([invoice]);
@@ -326,12 +327,12 @@ function ChargeDetail({ academy, charge, onBack }: { academy: StudioAcademy; cha
       if (invoice.depositorMismatch) return setPending({ kind: "mismatch", invoice });
       return update.mutate({ invoice, body: { status: "PAID" } });
     }
-    // 한 명에게 보내기·독촉도 누가 받는지 확인한 뒤 보낸다
+    // 한 명에게 보내기·다시 안내도 누가 받는지 확인한 뒤 보낸다
     setPending({ kind: invoice.sentAt ? "remind" : "send", ids: [invoice.id] });
   };
   const pendingSend = pending?.kind === "remind" || pending?.kind === "send" ? pending : null;
   const pendingNames = pendingSend ? invoices.filter((invoice) => pendingSend.ids.includes(invoice.id)).map((invoice) => invoice.student.name) : [];
-  const what = pendingSend?.kind === "remind" ? "독촉을" : "납부 안내를";
+  const what = pendingSend?.kind === "remind" ? "다시 안내를" : "납부 안내를";
   const confirmTitle = !pendingSend
     ? ""
     : pendingNames.length === 1
@@ -383,7 +384,7 @@ function ChargeDetail({ academy, charge, onBack }: { academy: StudioAcademy; cha
             ? `받는 원생: ${pendingNames.join(", ")}${pendingSend.kind === "remind" ? " · 입금 알림을 보낸 학부모에게는 가지 않아요." : ""}`
             : undefined
         }
-        confirmLabel={`${pendingSend?.kind === "remind" ? "독촉" : "납부 안내"} ${pendingSend?.ids.length ?? 0}건 보내기`}
+        confirmLabel={`${pendingSend?.kind === "remind" ? "다시 안내" : "납부 안내"} ${pendingSend?.ids.length ?? 0}건 보내기`}
         busy={busy}
         onClose={() => setPending(null)}
         onConfirm={() => pendingSend && send.mutate([{ ids: pendingSend.ids, mode: pendingSend.kind }])}
@@ -433,6 +434,10 @@ function ChargeDetail({ academy, charge, onBack }: { academy: StudioAcademy; cha
           if (moreFor) setPending({ kind: "cancelOne", invoice: moreFor });
           setMoreFor(null);
         }}
+        onResend={() => {
+          if (moreFor) setPending({ kind: overdue(moreFor) ? "remind" : "send", ids: [moreFor.id] });
+          setMoreFor(null);
+        }}
       />
       <Toast toast={toast} onClose={closeToast} />
     </>
@@ -466,7 +471,7 @@ export function ExtraChargesBoard({ academy }: { academy: StudioAcademy }) {
           className="mt-5"
           icon={<ReceiptText size={22} />}
           title="추가 청구가 없어요"
-          description="대회비, 유니폼비, 심사비처럼 한 번만 받는 돈을 반이나 원생을 골라 청구할 수 있어요. 입금 확인과 독촉은 수강료와 같아요."
+          description="대회비, 유니폼비, 심사비처럼 한 번만 받는 돈을 반이나 원생을 골라 청구할 수 있어요. 입금 확인과 미납 다시 안내는 수강료와 같아요."
           action={<Button onClick={() => setCreating(true)}>추가 청구 만들기</Button>}
         />
       ) : null}

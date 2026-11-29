@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 /** 일회성 추가 청구: 반을 골라 대회비를 보내고, 학부모 결제 페이지에 항목 이름이 보이는지 확인한다 */
 
 const API_URL = process.env.E2E_API_URL ?? "http://localhost:4000/v1";
+const STARTED = new Date(Date.now() + 9 * 3600e3 - 40 * 86400e3).toISOString().slice(0, 10); // 지난달(정가, 이번 달 청구 대상)
 const unique = () => `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 
 test("추가 청구 만들기와 학부모 결제 안내", async ({ page, browser, request }) => {
@@ -27,7 +28,7 @@ test("추가 청구 만들기와 학부모 결제 안내", async ({ page, browse
     })
   ).json();
   for (const [name, phone] of [["김가온", "010-0000-0801"], ["이나래", "010-0000-0802"]]) {
-    await request.post(`${API_URL}/studio/academies/${academy.id}/students`, { headers, data: { name, parentPhone: phone, classId: klass.id } });
+    await request.post(`${API_URL}/studio/academies/${academy.id}/students`, { headers, data: { name, parentPhone: phone, classId: klass.id, startDate: STARTED } });
   }
 
   await page.goto("/login");

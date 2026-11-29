@@ -106,6 +106,7 @@ model User {
   passwordResets        PasswordReset[]
   children              Child[]
   ownedAcademies        Academy[]            @relation("AcademyOwner")
+  academyMemberships    AcademyMember[]
   instructedClasses     Class[]              @relation("ClassInstructor")
   enrollments           Enrollment[]
   payments              Payment[]
@@ -185,10 +186,19 @@ model Academy {
   shuttleNotifyBoard     Boolean       @default(true)
   shuttleNotifyAlight    Boolean       @default(true)
   shuttleNotifyArriving  Boolean       @default(true)
+  /// 납부일 정하는 방식: FIXED(모두 payDay일) / START_DAY(원생마다 수업 시작일의 날짜)
+  payDayMode             PayDayMode    @default(FIXED)
+  /// FIXED일 때 매달 납부일(1~31, 그 달에 없는 날이면 말일). START_DAY에서 시작일이 없는 원생에게도 쓴다
+  payDay                 Int           @default(10)
+  /// 납부일 자동 안내: 원생 납부일(N일 전)에 그 달 납부 안내를 자동으로 만들어 보낸다
+  autoInvoiceEnabled     Boolean       @default(false)
+  autoInvoiceDaysBefore  Int           @default(0)
   createdAt              DateTime      @default(now())
   updatedAt              DateTime      @updatedAt
 
   owner          User            @relation("AcademyOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members        AcademyMember[]
+  teamInvites    AcademyInvite[]
   classes        Class[]
   rosterStudents RosterStudent[]
   invoices       Invoice[]
@@ -546,6 +556,50 @@ enum SeatOfferResponse {
   LATE
 }
 
+enum PayDayMode {
+  FIXED
+  START_DAY
+}
+
+/// 학원 안에서의 역할. 원장(학원을 만든 사람, Academy.ownerId)은 행이 없어도 OWNER로 본다
+enum AcademyRole {
+  OWNER
+  MANAGER
+  TEACHER
+}
+
+/// 학원을 함께 쓰는 선생님. MANAGER는 원장과 같은 화면(구성원 관리 제외), TEACHER는 담당 반만 본다
+model AcademyMember {
+  id        String      @id @default(uuid()) @db.Uuid
+  academyId String      @db.Uuid
+  userId    String      @db.Uuid
+  role      AcademyRole @default(TEACHER)
+  createdAt DateTime    @default(now())
+
+  academy Academy @relation(fields: [academyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([academyId, userId])
+  @@index([userId])
+}
+
+/// 선생님 초대 링크(/team/[code]). 한 번 쓰면 끝, 7일 뒤 만료
+model AcademyInvite {
+  id          String      @id @default(uuid()) @db.Uuid
+  academyId   String      @db.Uuid
+  code        String      @unique
+  role        AcademyRole @default(TEACHER)
+  createdById String      @db.Uuid
+  expiresAt   DateTime
+  usedAt      DateTime?
+  usedById    String?     @db.Uuid
+  createdAt   DateTime    @default(now())
+
+  academy Academy @relation(fields: [academyId], references: [id], onDelete: Cascade)
+
+  @@index([academyId])
+}
+
 /// 형제 할인 방식
 enum DiscountType {
   AMOUNT
@@ -583,6 +637,8 @@ model RosterStudent {
   status       RosterStudentStatus @default(ACTIVE)
   /// 수업 시작일. 청구하는 달 중간이면 첫 달 수강료를 일할 계산한다(비우면 정가)
   startDate    DateTime?
+  /// 이 원생만 따로 정한 납부일(1~31). 비우면 학원 방식(고정일 또는 수업 시작일의 날짜)을 따른다
+  payDay       Int?
   /// 학부모 차량 알림 링크(/r/[shuttleToken])
   shuttleToken String?             @unique
   createdAt    DateTime            @default(now())

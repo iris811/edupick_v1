@@ -7,6 +7,7 @@ import { expect, type Page, test } from "@playwright/test";
  */
 
 const API_URL = process.env.E2E_API_URL ?? "http://localhost:4000/v1";
+const STARTED = new Date(Date.now() + 9 * 3600e3 - 40 * 86400e3).toISOString().slice(0, 10);
 const unique = () => `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 
 async function accessToken(page: Page) {
@@ -57,7 +58,7 @@ test.describe("강사 핵심 흐름", () => {
       const addSheet = page.getByRole("dialog", { name: "원생 추가" });
       await addSheet.getByLabel("원생 이름").fill("김하린");
       await addSheet.getByLabel("학부모 휴대폰").fill("010-0000-0101");
-      await addSheet.getByLabel("학부모 이름").fill("김지은");
+      await addSheet.getByLabel("수업 시작일").fill(STARTED);
       await addSheet.getByLabel("월 수강료").fill("180000");
       await addSheet.getByRole("button", { name: "등록하기" }).click();
       await expect(page.getByText("1명을 등록했어요.")).toBeVisible();
@@ -66,10 +67,10 @@ test.describe("강사 핵심 흐름", () => {
       await page.getByRole("button", { name: "원생 추가" }).click();
       const bulkSheet = page.getByRole("dialog", { name: "원생 추가" });
       await bulkSheet.getByRole("tab", { name: "엑셀 붙여넣기" }).click();
-      await bulkSheet.getByLabel("붙여넣기").fill("이서연\t010-0000-0102\t이지은\t150000");
+      await bulkSheet.getByLabel("붙여넣기").fill(`이서연\t010-0000-0102\t${STARTED.replaceAll("-", ".")}\t150000`);
       await bulkSheet.getByRole("button", { name: "1명 등록하기" }).click();
-      await expect(page.getByText("이서연")).toBeVisible();
-      await expect(page.getByText("김하린")).toBeVisible();
+      await expect(page.getByText("이서연", { exact: true }).first()).toBeVisible();
+      await expect(page.getByText("김하린", { exact: true }).first()).toBeVisible();
 
       // 5. 수납: 이달 청구서 보내기
       await page.getByRole("link", { name: "수납", exact: true }).click();
@@ -91,7 +92,8 @@ test.describe("강사 핵심 흐름", () => {
       await expect(parent.getByRole("heading", { name: /수강료 안내/ })).toBeVisible();
       await expect(parent.getByText("180,000원")).toBeVisible();
       await expect(parent.getByText("123-45-678901")).toBeVisible();
-      await parent.getByLabel("입금자명").fill("김지은");
+      // 입금자명은 학생 이름이 미리 들어가 있다
+      await expect(parent.getByLabel("입금자명")).toHaveValue("김하린");
       await parent.getByRole("button", { name: "입금했어요" }).click();
       await expect(parent.getByText("입금 알림을 보냈어요.")).toBeVisible();
       await parentContext.close();

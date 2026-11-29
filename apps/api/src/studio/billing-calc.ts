@@ -1,4 +1,4 @@
-import { DiscountType } from '@prisma/client';
+import { DiscountType, PayDayMode } from '@prisma/client';
 import { normalizePhone } from '../messaging/messaging.types';
 
 /** 금액은 100원 단위로 반올림한다 */
@@ -21,7 +21,13 @@ export function daysInMonth(month: string) {
  * - 그 달 중간이면 (남은 날 / 그 달 날 수)만큼, 100원 단위 반올림
  * - 그 달 뒤에 시작하면 null(이 달은 청구하지 않음)
  */
-export function prorate(amount: number, startDate: Date | null, month: string): { amount: number; note: string | null } | null {
+export function prorate(
+  amount: number,
+  startDate: Date | null,
+  month: string,
+  /** false면 일할 계산 없이 정가(원생마다 시작일에 내는 학원) */
+  partial = true,
+): { amount: number; note: string | null } | null {
   if (!startDate) return { amount, note: null };
   const start = kstParts(startDate);
   const [year, m] = month.split('-').map(Number);
@@ -29,6 +35,7 @@ export function prorate(amount: number, startDate: Date | null, month: string): 
   const monthKey = year * 100 + m;
   if (startKey < monthKey || (startKey === monthKey && start.day === 1)) return { amount, note: null };
   if (startKey > monthKey) return null;
+  if (!partial) return { amount, note: `${m}월 ${start.day}일 시작` };
 
   const total = daysInMonth(month);
   const remaining = total - start.day + 1;
@@ -57,11 +64,47 @@ export interface DraftStudent {
   createdAt: Date;
   startDate: Date | null;
   fee: number | null;
+  /** 원생만 따로 정한 납부일 */
+  payDay?: number | null;
+}
+
+export interface PayDaySettings {
+  payDayMode: PayDayMode;
+  payDay: number;
+}
+
+/** 'YYYY-MM'의 day일(그 달에 없는 날이면 말일) 'YYYY-MM-DD' */
+export function dateInMonth(month: string, day: number) {
+  const clamped = Math.min(Math.max(1, day), daysInMonth(month));
+  return `${month}-${String(clamped).padStart(2, '0')}`;
+}
+
+/** 원생의 납부일(매달 며칠): 원생 지정 → (시작일 방식이면) 수업 시작일의 날짜 → 학원 납부일 */
+export function payDayOf(student: Pick<DraftStudent, 'payDay' | 'startDate'>, settings: PayDaySettings) {
+  if (student.payDay) return student.payDay;
+  if (settings.payDayMode === PayDayMode.START_DAY && student.startDate) return kstParts(student.startDate).day;
+  return settings.payDay;
+}
+
+/**
+ * 그 달 납부일('YYYY-MM-DD'). 그 달에 수업을 시작하면 시작일보다 앞서지 않게 한다
+ * (예: 10일 납부 학원에 15일 시작 → 첫 달은 15일).
+ */
+export function dueDateOf(student: Pick<DraftStudent, 'payDay' | 'startDate'>, month: string, settings: PayDaySettings) {
+  const due = dateInMonth(month, payDayOf(student, settings));
+  if (student.startDate) {
+    const start = kstParts(student.startDate);
+    const startText = `${start.year}-${String(start.month).padStart(2, '0')}-${String(start.day).padStart(2, '0')}`;
+    if (startText.slice(0, 7) === month && startText > due) return startText;
+  }
+  return due;
 }
 
 export interface InvoiceDraft {
   studentId: string;
   name: string;
+  /** 그 달 납부일 'YYYY-MM-DD' */
+  dueDate: string;
   baseAmount: number;
   discountAmount: number;
   amount: number;
@@ -80,6 +123,7 @@ export function draftInvoices(
   overrides: Map<string, number> = new Map(),
   /** 형제 순서를 정할 전체 재원생(이미 이번 달 청구한 원생 포함). 비우면 students로 정한다 */
   siblingPool?: Array<Pick<DraftStudent, 'id' | 'parentPhone' | 'createdAt'>>,
+  payDays: PayDaySettings = { payDayMode: PayDayMode.FIXED, payDay: 10 },
 ) {
   const drafts: InvoiceDraft[] = [];
   const skippedNoFee: string[] = [];
@@ -91,7 +135,8 @@ export function draftInvoices(
       skippedNoFee.push(student.name);
       continue;
     }
-    const prorated = prorate(student.fee, student.startDate, month);
+    // 원생마다 시작일에 내는 학원은 첫 달도 정가(시작일부터 한 달)
+    const prorated = prorate(student.fee, student.startDate, month, payDays.payDayMode === PayDayMode.FIXED);
     if (!prorated) {
       notStarted.push(student.name);
       continue;
@@ -121,6 +166,7 @@ export function draftInvoices(
     drafts.push({
       studentId: student.id,
       name: student.name,
+      dueDate: dueDateOf(student, month, payDays),
       baseAmount: fee,
       discountAmount: overridden ? 0 : discountAmount,
       amount: overridden ? override! : amount - discountAmount,

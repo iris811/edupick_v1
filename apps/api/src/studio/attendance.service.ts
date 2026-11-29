@@ -5,6 +5,7 @@ import { MessagingService } from '../messaging/messaging.service';
 import { absenceMessage } from '../messaging/message-templates';
 import { friendlySendError, normalizePhone } from '../messaging/messaging.types';
 import { NotifyAbsenceDto, SaveAttendanceDto } from './dto/studio.dto';
+import { AcademyAccessService } from './academy-access.service';
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -17,21 +18,22 @@ export class AttendanceService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly messaging: MessagingService,
+    private readonly access: AcademyAccessService,
   ) {}
 
+  /** 출결은 강사도 쓴다(담당 반 원생만) */
   private async assertAcademy(userId: string, academyId: string) {
-    const academy = await this.prisma.academy.findUnique({ where: { id: academyId }, select: { id: true, name: true, ownerId: true } });
-    if (!academy) throw new NotFoundException('학원을 찾을 수 없습니다.');
-    if (academy.ownerId !== userId) throw new ForbiddenException('이 학원에 대한 권한이 없습니다.');
-    return academy;
+    const access = await this.access.assert(userId, academyId, 'TEACHER');
+    const academy = await this.prisma.academy.findUniqueOrThrow({ where: { id: academyId }, select: { id: true, name: true } });
+    return { ...academy, access, classWhere: this.access.classFilter(access) };
   }
 
   /** 그날 출결: 재원생(휴원·퇴원 제외, 단 그날 기록이 있으면 포함) + 기록 */
   async getDay(userId: string, academyId: string, date: string) {
-    await this.assertAcademy(userId, academyId);
+    const { classWhere } = await this.assertAcademy(userId, academyId);
     const [students, records, changes] = await Promise.all([
       this.prisma.rosterStudent.findMany({
-        where: { academyId, OR: [{ status: RosterStudentStatus.ACTIVE }, { attendances: { some: { date } } }] },
+        where: { academyId, ...classWhere, OR: [{ status: RosterStudentStatus.ACTIVE }, { attendances: { some: { date } } }] },
         select: { id: true, name: true, parentName: true, classId: true, class: { select: { id: true, name: true } } },
         orderBy: { name: 'asc' },
       }),
@@ -68,10 +70,10 @@ export class AttendanceService {
 
   /** 여러 원생의 출결을 한 번에 저장. status가 null이면 기록을 지운다 */
   async save(userId: string, academyId: string, dto: SaveAttendanceDto) {
-    await this.assertAcademy(userId, academyId);
+    const { classWhere } = await this.assertAcademy(userId, academyId);
     if (!DATE_PATTERN.test(dto.date)) throw new BadRequestException('날짜 형식이 올바르지 않습니다.');
     const ids = dto.records.map((record) => record.studentId);
-    const owned = await this.prisma.rosterStudent.count({ where: { academyId, id: { in: ids } } });
+    const owned = await this.prisma.rosterStudent.count({ where: { academyId, ...classWhere, id: { in: ids } } });
     if (owned !== new Set(ids).size) throw new ForbiddenException('이 학원의 원생이 아닌 기록이 있습니다.');
 
     await this.prisma.$transaction(
@@ -92,7 +94,7 @@ export class AttendanceService {
   async notifyAbsence(userId: string, academyId: string, dto: NotifyAbsenceDto) {
     const academy = await this.assertAcademy(userId, academyId);
     const records = await this.prisma.attendance.findMany({
-      where: { academyId, date: dto.date, studentId: { in: dto.studentIds }, status: AttendanceStatus.ABSENT },
+      where: { academyId, date: dto.date, studentId: { in: dto.studentIds }, status: AttendanceStatus.ABSENT, student: academy.classWhere },
       include: { student: { select: { id: true, name: true, parentPhone: true, classId: true } } },
     });
     const cancelledClassIds = new Set(
@@ -147,10 +149,11 @@ export class AttendanceService {
   async studentMonth(userId: string, studentId: string, month: string) {
     const student = await this.prisma.rosterStudent.findUnique({
       where: { id: studentId },
-      select: { id: true, classId: true, academy: { select: { ownerId: true } } },
+      select: { id: true, classId: true, academyId: true },
     });
     if (!student) throw new NotFoundException('원생을 찾을 수 없습니다.');
-    if (student.academy.ownerId !== userId) throw new ForbiddenException('권한이 없습니다.');
+    const access = await this.access.assert(userId, student.academyId, 'TEACHER');
+    this.access.assertClass(access, student.classId);
     const records = await this.prisma.attendance.findMany({
       where: { studentId, date: { startsWith: `${month}-` } },
       orderBy: { date: 'asc' },

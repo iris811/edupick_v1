@@ -6,6 +6,7 @@ import { type APIRequestContext, expect, type Page, test } from "@playwright/tes
  */
 
 const API_URL = process.env.E2E_API_URL ?? "http://localhost:4000/v1";
+const STARTED = new Date(Date.now() + 9 * 3600e3 - 40 * 86400e3).toISOString().slice(0, 10); // 지난달(정가, 이번 달 청구 대상)
 const unique = () => `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 
 async function setupTeacher(request: APIRequestContext, students: Array<Record<string, unknown>>) {
@@ -25,7 +26,7 @@ async function setupTeacher(request: APIRequestContext, students: Array<Record<s
     data: { bankName: "테스트은행", bankAccount: "123-45-678901", bankHolder: "기능 테스트" },
   });
   for (const student of students) {
-    await request.post(`${API_URL}/studio/academies/${academy.id}/students/bulk`, { headers, data: { students: [student] } });
+    await request.post(`${API_URL}/studio/academies/${academy.id}/students/bulk`, { headers, data: { students: [{ startDate: STARTED, ...student }] } });
   }
   return { email, password, token, academyId: academy.id as string, headers };
 }
@@ -67,6 +68,8 @@ test("청구 금액 조정과 발송 실패 다시 보내기", async ({ page, re
     await expect(page.getByText(/2명에게 납부 안내를 보냈어요. 1건은 보내지 못했어요/)).toBeVisible();
     await expect(page.getByText("발송 실패", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /보내지 못한 1건 다시 보내기/ })).toBeVisible();
+    // 안내를 보낸 원생은 납부일 전이면 ‘납부 전’ 탭에 있다(미납은 납부일이 지난 뒤)
+    await page.getByRole("tab", { name: /납부 전/ }).click();
     await expect(page.getByText("150,000원")).toBeVisible();
 
     // 실패 시트에서 누구에게 무엇이 실패했는지 보고, 그 자리에서 번호를 고쳐 다시 보낸다
@@ -84,12 +87,14 @@ test("청구 금액 조정과 발송 실패 다시 보내기", async ({ page, re
     await expect(page.getByText(/번호오류 학부모 한 명에게만 납부 안내를 보냈어요/)).toBeVisible();
     await expect(page.getByText("발송 실패", { exact: true })).toHaveCount(0);
 
-    // 줄의 ‘독촉’은 바로 보내지 않고, 누구 한 명에게 가는지 확인을 받는다
-    await page.getByRole("button", { name: "독촉", exact: true }).first().click();
-    const remindConfirm = page.getByRole("dialog", { name: /학부모에게만 독촉을 보낼까요/ });
-    await expect(remindConfirm.getByRole("button", { name: "독촉 1건 보내기" })).toBeVisible();
-    await remindConfirm.getByRole("button", { name: "닫기" }).click();
-    await expect(remindConfirm).toHaveCount(0);
+    // 납부일 전 원생에게 안내를 다시 보낼 때도 누구 한 명에게 가는지 확인을 받는다
+    await page.getByRole("tab", { name: /납부 전/ }).click();
+    await page.getByRole("button", { name: "김하린 더보기" }).click();
+    await page.getByRole("button", { name: "납부 안내 다시 보내기" }).click();
+    const resendConfirm = page.getByRole("dialog", { name: /김하린 학부모에게만 납부 안내를 보낼까요/ });
+    await expect(resendConfirm.getByRole("button", { name: "납부 안내 1건 보내기" })).toBeVisible();
+    await resendConfirm.getByRole("button", { name: "닫기" }).click();
+    await expect(resendConfirm).toHaveCount(0);
 
     // 학부모가 원생·학부모 이름과 다른 입금자명으로 알리면 ‘이름 다름’ → 입금 확인 전에 한 번 더 묻는다
     const board = await (
