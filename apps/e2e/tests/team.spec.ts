@@ -60,7 +60,7 @@ test("선생님 초대, 담당 반 배정, 강사는 담당 반만", async ({ pa
 
     // 원장이 자기 휴대폰에서 링크를 눌러 보면: 아무도 추가되지 않고, 다른 계정으로 들어가라고 알려 준다
     await page.goto(invitePath);
-    await expect(page.getByText(/이미 이 학원의 원장이에요/)).toBeVisible();
+    await expect(page.getByText(/이미 이 학원의 학원 관리자예요/)).toBeVisible();
     await expect(page.getByRole("button", { name: "로그아웃하고 다른 계정으로 들어가기" })).toBeVisible();
     await page.goto("/studio/team");
 

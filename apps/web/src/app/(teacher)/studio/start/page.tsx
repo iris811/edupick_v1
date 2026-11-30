@@ -142,7 +142,6 @@ function AcademyBasics({ onCreated, onDemo }: { onCreated: (academyId: string) =
   const [title, setTitle] = useState<string>("원장");
   const [customTitle, setCustomTitle] = useState("");
   const [duplicates, setDuplicates] = useState<Duplicate[] | null>(null);
-  const [requested, setRequested] = useState<string | null>(null);
   const [demoOpen, setDemoOpen] = useState(false);
 
   const allCategories = [...categories, ...customCategory.split(",").map((item) => item.trim()).filter(Boolean)];
@@ -173,8 +172,7 @@ function AcademyBasics({ onCreated, onDemo }: { onCreated: (academyId: string) =
   });
   const join = useMutation({
     mutationFn: (dup: Duplicate) => api.post(`/studio/academies/${dup.id}/join-requests`, { title: ownerTitle }),
-    onSuccess: (_data, dup) => {
-      setRequested(dup.name);
+    onSuccess: () => {
       setDuplicates(null);
       void queryClient.invalidateQueries({ queryKey: ["my-join-requests"] });
     },
@@ -200,12 +198,6 @@ function AcademyBasics({ onCreated, onDemo }: { onCreated: (academyId: string) =
           <span className="block text-sm text-text-secondary">예시 원생·청구가 들어 있는 학원을 만들어 드려요. 문자는 나가지 않아요.</span>
         </span>
       </button>
-
-      {requested ? (
-        <Notice tone="success" className="mt-4">
-          {requested}에 합류 요청을 보냈어요. 학원 관리자가 승인하면 바로 쓸 수 있어요.
-        </Notice>
-      ) : null}
 
       <div className="mt-5 space-y-4 rounded-2xl bg-surface p-4 shadow-card">
         <Field label="학원 이름">
