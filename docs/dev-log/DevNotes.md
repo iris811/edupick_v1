@@ -231,7 +231,7 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 여기까지 커밋·푸시하고 CI도 통과했다. **운영 배포는 아직이다**(위 1장 ‘운영 배포 상태’). 다음 세션은 아래 순서로 시작한다.
 1. **운영자 메일(SMTP) 넣기**: Gmail 앱 비밀번호를 대표님이 직접 넣는다(`! railway variables --service api --set SMTP_HOST=smtp.gmail.com --set SMTP_PORT=465 --set SMTP_USER=… --set SMTP_PASS=… --skip-deploys`). 비밀번호는 대화·문서에 남기지 않는다. Gmail을 쓰면 개인정보처리방침 처리 위탁에 Google을 더한다.
 2. **api·web 배포**(대표님 승인 뒤): `railway up --service api --detach` → `railway up --service web --detach`. 배포하면 운영자 화면에 휴대폰 인증이 걸린다. 확인할 것: 운영자 로그인 인증번호, 새 학원 가입 → 마법사 → 홈 ‘새 학원’ 안내 → 운영자 ‘새 학원 확인’, 체험 학원 만들기.
-3. 그다음: 알림톡 템플릿 12개 검수 신청(`AlimtalkTemplates.md`), `NTS_API_KEY`, 온보딩 3단계(가입 휴대폰 인증, 솔라피 연결 뒤), 퍼널 지표. Word판 화면 정리에 운영자·학원 시작 화면 캡처 넣기.
+3. 그다음: 알림톡 템플릿 12개 검수 신청(`AlimtalkTemplates.md`), `NTS_API_KEY`, 온보딩 3단계(가입 휴대폰 인증, 솔라피 연결 뒤), 퍼널 지표.
 
 **지난 시작점(2026-11-29)에서 남은 것**: 웹 푸시는 실기기에서 확인했다(2026-11-30). 아래 2·3번은 아직이다.
 1. ~~**웹 푸시 실제 휴대폰 확인**~~(완료): 운영 키는 적용·검증을 마쳤지만 구독은 아직 0건이다. `test-accounts.local.md`의 시험용 학부모 링크를 휴대폰으로 열어 ‘알림 받기’ → ‘알림 시험’을 한다(iPhone은 Safari → 홈 화면에 추가 → 홈 화면 아이콘으로 열기). 그다음 같은 파일의 차량 안내 링크로 들어가 그 원생의 ‘탔어요’를 눌러 실제 알림이 오는지 본다. 안 오면 api 로그의 `PushService` 오류부터 본다.
