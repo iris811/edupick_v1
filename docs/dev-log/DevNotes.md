@@ -1,12 +1,14 @@
 # 개발 인수인계 메모
 
-> 마지막 갱신: 2026-11-29 · 다음에 개발을 다시 시작할 때 이 문서부터 읽는다. 날짜별 기록은 같은 폴더의 `YYYY-MM-DD.md`, 기록 규칙은 `README.md`.
+> 마지막 갱신: 2026-11-30 · 다음에 개발을 다시 시작할 때 이 문서부터 읽는다. 날짜별 기록은 같은 폴더의 `YYYY-MM-DD.md`, 기록 규칙은 `README.md`.
 
 ## 1. 지금 어디까지 왔나
 
 - **방향**: 강사 혼자서도 쓰는 ‘공지 + 수납 + 알림톡’ 도구로 범위를 좁혔다. 결정 배경은 `docs/DecisionLog.md` 9장에 있다.
 - **완료**: 원생 명단, 월 수납(계좌이체), 공지 발송, 학부모 결제 안내 페이지, 발송 추상화(mock/솔라피)를 만들었다. Railway 운영 배포까지 마쳤다.
 - **발송**: 아직 테스트 모드(`MESSAGING_PROVIDER=mock`)라 실제 문자는 나가지 않는다.
+- **운영 배포 상태(2026-11-30 마감)**: 운영 서버는 `41fc1b1`(운영자 화면, 숫자만 치는 전화번호, 데모 기본 포함)까지다. **`4734ce6`(운영자 2단계 인증·요청 메일·방침) 이후와 온보딩(`5d77a39`~`f60b7a3`)은 커밋·CI 통과, 운영 배포 전**이다. 배포하면 마이그레이션 `20261130150000_admin_otp`, `20261201090000_onboarding`이 적용된다.
+- **전체 화면·기능 목록**: `2026-11-30_화면과기능정리.md`(Word판 `.docx`, 캡처 포함).
 - **진행 보고서**: `docs/dev-log/2026-11-28_진행보고.docx`
 
 | 화면 | 주소 |
@@ -17,6 +19,9 @@
 | 선생님 초대·담당 반 | `/studio/team` |
 | 선생님 초대 링크(로그인 뒤 들어가기) | `/team/[code]` |
 | 학부모 결제 안내 (로그인 없음) | `/pay/[token]` |
+| 학원 시작 마법사(학원이 없을 때, 체험 학원 만들기) | `/studio/start` |
+| 운영팀에 요청하기 | `/studio/support` |
+| 운영자 화면(현황·학원·요청·오류·작업 기록·지표) | `/admin` |
 
 ## 2. 계정과 접근
 
@@ -60,7 +65,12 @@ railway logs --build --service web <deploymentId>   # 빌드 로그
 | api | `MESSAGING_PROVIDER` | `mock`. 솔라피 키를 받으면 `solapi`로 바꾼다 |
 | api | `WEB_BASE_URL` | 웹 주소. 결제 안내 링크에 쓰인다 |
 | api | `SENTRY_DSN`, `SENTRY_ENVIRONMENT` | 오류 모니터링. 비우면 로그에만 남는다 |
-| api | `ADMIN_EMAILS` | 운영자 화면(`/admin`)을 볼 수 있는 이메일, 쉼표로 구분 |
+| api | `ADMIN_EMAILS` | 운영자 화면(`/admin`)을 볼 수 있는 이메일, 쉼표로 구분. 운영은 `iris0404@gmail.com` |
+| api | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | 운영자 메일(요청 알림, 새 학원·계좌 변경 알림, 시험 발송 모드의 운영자 인증번호). **아직 없음**. 없으면 api 로그에만 남는다 |
+| api | `ADMIN_NOTIFY_EMAILS` | 운영자 알림 메일 받는 주소(없으면 `ADMIN_EMAILS`) |
+| api | `NTS_API_KEY` | (선택) 공공데이터포털 국세청 사업자 상태 조회. 없으면 번호 형식만 확인 |
+| api | `NEW_ACADEMY_DAILY_LIMIT` | (선택) 확인 전 새 학원의 하루 발송 상한. 기본 50 |
+| api | `ADMIN_2FA`, `AUTH_RATE_LIMIT` | **e2e 전용**(`off`, `1000`). 운영에는 넣지 않는다 |
 | api | `SOLAPI_*`, `ALIMTALK_TEMPLATE_*` | 실제 발송. 넣는 순서는 `PilotPrepGuide.md`에 있다 |
 | api, web | `RAILWAY_DOCKERFILE_PATH` | 각 서비스의 Dockerfile 경로 |
 | web | `NEXT_PUBLIC_API_URL` | `https://api-production-2db62fae.up.railway.app/v1` |
@@ -154,12 +164,12 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 - **알림 기준은 인솔 선생님이 누르는 버튼이다(GPS 없음).** 탔어요·안 탔어요·내렸어요는 그 원생 학부모에게, 곧 도착은 그 정류장 원생 학부모 모두에게 간다. 강사 차량 화면 ‘이렇게 작동해요’와 노선별 ‘알림 켠 학부모 n/m명’(`subscribedCount`)이 이를 보여 준다.
 
 ### 여러 선생님(팀)
-- 역할은 `AcademyRole`: **OWNER**(학원을 만든 사람, `Academy.ownerId` — 행이 없어도 원장), **MANAGER**(관리자: 원장과 같은 화면, 강사만 관리), **TEACHER**(강사: 담당 반만).
+- 역할은 `AcademyRole`: **OWNER**(학원을 만든 사람, `Academy.ownerId` — 행이 없어도 OWNER. 화면 이름은 **‘학원 관리자’**(2026-11-30), 원장·실장 같은 직함은 `ownerTitle`·`AcademyMember.title`로 따로), **MANAGER**(관리자: 학원 관리자와 같은 화면, 강사만 관리), **TEACHER**(강사: 담당 반만).
 - 강사의 담당 반은 `Class.instructorId`다(반마다 한 명). 배정은 `/studio/team`에서 한다.
 - **권한 판단은 `AcademyAccessService` 한 곳에서 한다.** 새 API를 만들 때 `ownerId !== userId`로 비교하지 말고 `access.assert(userId, academyId, 'MANAGER' | 'TEACHER')`를 쓴다. 강사가 쓰는 API는 `classFilter`·`assertClass`로 담당 반만 보이게 한다.
 - 강사가 쓰는 것: 출결, 원생 보기(읽기만), 공지(담당 반만), 휴강·수업 변경(담당 반만), 발송 실패 번호 고치기. 수납·차량·대기·설정은 원장·관리자(`StudioPageShell managerOnly`).
-- **원장 넘기기**: 원장만, 이미 들어온 선생님에게(`POST /studio/academies/:id/transfer-owner`). `Academy.ownerId`가 바뀌고, 넘긴 사람은 관리자(MANAGER) 행으로 남는다. 쓰지 않은 관리자 초대 링크는 지운다.
-- **초대 링크 주의**: 원장이 자기 휴대폰(로그인된 브라우저)에서 링크를 누르면 ‘이미 원장’이라 아무도 추가되지 않는다. 초대 화면은 지금 로그인한 계정과 ‘이미 이 학원의 원장이에요’를 보여 주고 ‘로그아웃하고 다른 계정으로’ 버튼을 둔다. 선생님은 본인 휴대폰에서 링크를 열고 로그인·가입한 뒤 ‘들어가기’를 눌러야 `AcademyMember`가 생긴다.
+- **학원 관리자 넘기기**(예전 ‘원장 넘기기’): 학원 관리자만, 이미 들어온 선생님에게(`POST /studio/academies/:id/transfer-owner`). `Academy.ownerId`가 바뀌고, 넘긴 사람은 관리자(MANAGER) 행으로 남는다. 쓰지 않은 관리자 초대 링크는 지운다.
+- **초대 링크 주의**: 학원 관리자가 자기 휴대폰(로그인된 브라우저)에서 링크를 누르면 ‘이미 학원 관리자’라 아무도 추가되지 않는다. 초대 화면은 지금 로그인한 계정과 ‘이미 이 학원의 원장이에요’를 보여 주고 ‘로그아웃하고 다른 계정으로’ 버튼을 둔다. 선생님은 본인 휴대폰에서 링크를 열고 로그인·가입한 뒤 ‘들어가기’를 눌러야 `AcademyMember`가 생긴다.
 - 초대 링크는 `AcademyInvite`(7일, 한 번). 로그인 전이면 `/login?next=/team/…`로 갔다가 돌아온다(`lib/next-path.ts`, 카카오 로그인도 sessionStorage로 이어 감). 학부모 계정이 들어오면 선생님 계정으로 바뀐다.
 
 ### 납부일
@@ -205,21 +215,26 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 
 ### 코드
 - 강사 도구 API는 `apps/api/src/studio/`, 발송은 `apps/api/src/messaging/`에 있다. 화면은 `apps/web/src/app/(teacher)/studio/{roster,billing,notice}`, `apps/web/src/app/(parent)/(link)/pay/[token]`이다.
-- 모든 studio API는 `AcademyAccessService`로 권한을 확인한다(원장·관리자·강사). 새 API를 만들 때도 `access.assert`를 거쳐야 한다.
+- 모든 studio API는 `AcademyAccessService`로 권한을 확인한다(학원 관리자·관리자·강사). 새 API를 만들 때도 `access.assert`를 거쳐야 한다.
 - 결제 안내 페이지(`/v1/public/invoices/:token`)는 인증이 없다. 학부모 연락처 같은 개인정보는 응답에 넣지 않는다.
 - 알림톡 템플릿 문구는 `message-templates.ts`의 `ALIMTALK_TEMPLATE_BODIES`와 **글자 하나까지 같아야** 한다. 문구를 고치면 카카오 검수를 다시 받아야 한다.
 - 예전 알림 스케줄러(cron)는 아직 돌아간다. 정리 대상이다.
 
 ## 5. 다음 할 일
 
-### ▶ 다음에 시작할 곳 (2026-11-29 마감)
-여기까지 커밋·푸시·배포를 마쳤다. 다음 세션은 아래 순서로 시작한다.
-1. **웹 푸시 실제 휴대폰 확인**: 운영 키는 적용·검증을 마쳤지만 구독은 아직 0건이다. `test-accounts.local.md`의 시험용 학부모 링크를 휴대폰으로 열어 ‘알림 받기’ → ‘알림 시험’을 한다(iPhone은 Safari → 홈 화면에 추가 → 홈 화면 아이콘으로 열기). 그다음 같은 파일의 차량 안내 링크로 들어가 그 원생의 ‘탔어요’를 눌러 실제 알림이 오는지 본다. 안 오면 api 로그의 `PushService` 오류부터 본다.
+### ▶ 다음에 시작할 곳 (2026-11-30 마감)
+여기까지 커밋·푸시하고 CI도 통과했다. **운영 배포는 아직이다**(위 1장 ‘운영 배포 상태’). 다음 세션은 아래 순서로 시작한다.
+1. **운영자 메일(SMTP) 넣기**: Gmail 앱 비밀번호를 대표님이 직접 넣는다(`! railway variables --service api --set SMTP_HOST=smtp.gmail.com --set SMTP_PORT=465 --set SMTP_USER=… --set SMTP_PASS=… --skip-deploys`). 비밀번호는 대화·문서에 남기지 않는다. Gmail을 쓰면 개인정보처리방침 처리 위탁에 Google을 더한다.
+2. **api·web 배포**(대표님 승인 뒤): `railway up --service api --detach` → `railway up --service web --detach`. 배포하면 운영자 화면에 휴대폰 인증이 걸린다. 확인할 것: 운영자 로그인 인증번호, 새 학원 가입 → 마법사 → 홈 ‘새 학원’ 안내 → 운영자 ‘새 학원 확인’, 체험 학원 만들기.
+3. 그다음: 알림톡 템플릿 12개 검수 신청(`AlimtalkTemplates.md`), `NTS_API_KEY`, 온보딩 3단계(가입 휴대폰 인증, 솔라피 연결 뒤), 퍼널 지표. Word판 화면 정리에 운영자·학원 시작 화면 캡처 넣기.
+
+**지난 시작점(2026-11-29)에서 남은 것**: 웹 푸시는 실기기에서 확인했다(2026-11-30). 아래 2·3번은 아직이다.
+1. ~~**웹 푸시 실제 휴대폰 확인**~~(완료): 운영 키는 적용·검증을 마쳤지만 구독은 아직 0건이다. `test-accounts.local.md`의 시험용 학부모 링크를 휴대폰으로 열어 ‘알림 받기’ → ‘알림 시험’을 한다(iPhone은 Safari → 홈 화면에 추가 → 홈 화면 아이콘으로 열기). 그다음 같은 파일의 차량 안내 링크로 들어가 그 원생의 ‘탔어요’를 눌러 실제 알림이 오는지 본다. 안 오면 api 로그의 `PushService` 오류부터 본다.
 2. **`VAPID_SUBJECT` 넣기(선택)**: api에 운영 연락처(`mailto:…`)를 넣는다. 지금은 기본값 `https://edupick.app`(우리 주소 아님)을 쓴다. 키 두 개는 바꾸지 않는다.
 3. **운영 데모 다시 만들기 여부 결정**: 운영 체험 학원은 아직 예전 데모(납부일 ‘모두 같은 날’)다. 태권도·발레를 ‘원생마다 시작일’로 바꿀지, `demo-seed`로 다시 만들지 정한다(‘납부 전’ 시연용).
 4. 그다음은 아래 ‘직접 해야 하는 일’·‘개발’ 순서대로.
 
-**운영 정책 문서**: `docs/dev-log/2026-11-29_운영정책.docx`. 정책(역할, 납부, 메시지, 휴강 등)을 바꾸면 이 문서와 `docs/design/ProductRules.md`를 함께 고친다.
+**운영 정책 문서**: `docs/dev-log/2026-11-29_운영정책.docx`(2026-11-30 고침: ‘학원 관리자’, 학원 등록·합류 요청, 새 학원 하루 50건, 차량 템플릿 2개). 정책(역할, 납부, 메시지, 휴강 등)을 바꾸면 이 문서와 `docs/design/ProductRules.md`를 함께 고친다.
 
 ### 직접 해야 하는 일
 단계별 안내는 **`docs/dev-log/PilotPrepGuide.md`**에 있다. 순서는 아래와 같다.
