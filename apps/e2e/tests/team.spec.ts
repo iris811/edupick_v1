@@ -93,7 +93,7 @@ test("선생님 초대, 담당 반 배정, 강사는 담당 반만", async ({ pa
     await expect(teacher.getByText("유아원생", { exact: true })).toBeVisible();
     await expect(teacher.getByText("초등원생", { exact: true })).toHaveCount(0);
     await teacher.goto("/studio/billing");
-    await expect(teacher.getByText("원장·관리자가 쓰는 화면이에요")).toBeVisible();
+    await expect(teacher.getByText("학원 관리자·관리자가 쓰는 화면이에요")).toBeVisible();
     const forbidden = await request.get(`${API_URL}/studio/academies/${academy.id}/invoices`, { headers: teacherHeaders, params: { month: STARTED.slice(0, 7) } });
     expect(forbidden.status()).toBe(403);
     // 담당 반이 아닌 반에는 공지를 보낼 수 없다
