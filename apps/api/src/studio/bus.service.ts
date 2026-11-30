@@ -1,11 +1,14 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { BusDirection, BusEventType, ClassChangeType, RosterStudentStatus } from '@prisma/client';
+import { BusDirection, BusEventType, ClassChangeType, MessageKind, MessageStatus, RosterStudentStatus } from '@prisma/client';
 import { createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { DispatchItem, MessagingService } from '../messaging/messaging.service';
+import { shuttleArrivingMessage, shuttleSetupMessage } from '../messaging/message-templates';
+import { normalizePhone } from '../messaging/messaging.types';
 import { AcademyAccessService } from './academy-access.service';
 import { BusEventDto, BusFinishDto, BusRouteDto, PushSubscribeDto, ShuttleNotifyDto, VehicleDto } from './dto/studio.dto';
-import { busPushText, kstToday, runsOn, stillOnBoard } from './bus';
+import { busPushText, clockLabel, kstToday, runsOn, stillOnBoard } from './bus';
 import { PushService } from './push.service';
 
 const SESSION_TTL = 16 * 3600_000;
@@ -38,6 +41,7 @@ export class BusService {
     private readonly access: AcademyAccessService,
     private readonly config: ConfigService,
     private readonly push: PushService,
+    private readonly messaging: MessagingService,
   ) {}
 
   private webBase() {
@@ -78,7 +82,7 @@ export class BusService {
     const [academy, vehicles, routes] = await Promise.all([
       this.prisma.academy.findUniqueOrThrow({
         where: { id: academyId },
-        select: { shuttleNotifyBoard: true, shuttleNotifyAlight: true, shuttleNotifyArriving: true },
+        select: { shuttleNotifyBoard: true, shuttleNotifyAlight: true, shuttleNotifyArriving: true, shuttleKakaoFallback: true },
       }),
       this.prisma.vehicle.findMany({ where: { academyId }, orderBy: { createdAt: 'asc' } }),
       this.prisma.busRoute.findMany({
@@ -89,7 +93,9 @@ export class BusService {
             orderBy: { order: 'asc' },
             include: {
               riders: {
-                include: { student: { select: { id: true, name: true, status: true, _count: { select: { pushSubscriptions: true } } } } },
+                include: {
+                  student: { select: { id: true, name: true, status: true, shuttleGuideSentAt: true, _count: { select: { pushSubscriptions: true } } } },
+                },
               },
             },
           },
@@ -97,9 +103,33 @@ export class BusService {
         },
       }),
     ]);
+    // 알림을 켜지 않은 원생(노선 여러 개를 타도 한 번만 센다)
+    const riders = new Map<string, { name: string; subscribed: boolean; guidedAt: Date | null }>();
+    for (const route of routes)
+      for (const stop of route.stops)
+        for (const { student } of stop.riders)
+          if (student.status === RosterStudentStatus.ACTIVE)
+            riders.set(student.id, { name: student.name, subscribed: student._count.pushSubscriptions > 0, guidedAt: student.shuttleGuideSentAt });
+    const unsubscribed = [...riders.values()].filter((rider) => !rider.subscribed);
+    const monthStart = new Date(`${today.slice(0, 7)}-01T00:00:00+09:00`);
+    const kakaoThisMonth = await this.prisma.messageLog.count({
+      where: { academyId, kind: MessageKind.SHUTTLE, status: MessageStatus.SENT, createdAt: { gte: monthStart } },
+    });
     return {
-      notify: { board: academy.shuttleNotifyBoard, alight: academy.shuttleNotifyAlight, arriving: academy.shuttleNotifyArriving },
+      notify: {
+        board: academy.shuttleNotifyBoard,
+        alight: academy.shuttleNotifyAlight,
+        arriving: academy.shuttleNotifyArriving,
+        kakaoFallback: academy.shuttleKakaoFallback,
+      },
       pushReady: Boolean(this.push.publicKey()),
+      /** 알림 켜기 안내: 알림 안 켠 원생, 그중 안내를 받은 적 없는 원생, 이번 달 차량 카톡(곧 도착·안내) 건수 */
+      setup: {
+        unsubscribed: unsubscribed.length,
+        notGuided: unsubscribed.filter((rider) => !rider.guidedAt).length,
+        unsubscribedNames: unsubscribed.map((rider) => rider.name),
+        kakaoThisMonth,
+      },
       vehicles: vehicles.map((vehicle) => ({ id: vehicle.id, name: vehicle.name, note: vehicle.note, guideUrl: `${this.webBase()}/shuttle/${vehicle.guideToken}` })),
       routes: routes.map(({ runs, stops, ...route }) => {
         const run = runs[0] ?? null;
@@ -218,9 +248,64 @@ export class BusService {
     await this.assertAcademy(userId, academyId);
     await this.prisma.academy.update({
       where: { id: academyId },
-      data: { shuttleNotifyBoard: dto.board, shuttleNotifyAlight: dto.alight, shuttleNotifyArriving: dto.arriving },
+      data: {
+        shuttleNotifyBoard: dto.board,
+        shuttleNotifyAlight: dto.alight,
+        shuttleNotifyArriving: dto.arriving,
+        ...(dto.kakaoFallback === undefined ? {} : { shuttleKakaoFallback: dto.kakaoFallback }),
+      },
     });
     return dto;
+  }
+
+  /**
+   * 차량 알림 켜기 안내(알림톡, 승인 전·실패 시 문자). 노선을 타는 재원생 중 알림을 켜지 않은 학부모에게.
+   * 기본은 안내를 받은 적 없는 학부모만, resend면 알림 안 켠 학부모 모두.
+   */
+  async sendSetupGuide(userId: string, academyId: string, resend = false) {
+    await this.assertAcademy(userId, academyId);
+    const academy = await this.prisma.academy.findUniqueOrThrow({ where: { id: academyId }, select: { name: true } });
+    const students = await this.prisma.rosterStudent.findMany({
+      where: {
+        academyId,
+        status: RosterStudentStatus.ACTIVE,
+        busRiders: { some: {} },
+        pushSubscriptions: { none: {} },
+        ...(resend ? {} : { shuttleGuideSentAt: null }),
+      },
+      select: { id: true, name: true, parentPhone: true, shuttleToken: true },
+      orderBy: { name: 'asc' },
+    });
+    const items: DispatchItem[] = [];
+    const skipped: string[] = [];
+    for (const student of students) {
+      const to = normalizePhone(student.parentPhone);
+      if (!to) {
+        skipped.push(student.name);
+        continue;
+      }
+      const token = student.shuttleToken ?? (await this.ensureShuttleToken(student.id));
+      items.push({
+        kind: MessageKind.SHUTTLE,
+        studentId: student.id,
+        message: { to, ...this.messaging.compose(shuttleSetupMessage({ academyName: academy.name, studentName: student.name, url: `${this.webBase()}/r/${token}` })) },
+      });
+    }
+    const outcomes = await this.messaging.dispatch(academyId, items);
+    const sentIds = outcomes.filter((outcome) => outcome.ok).map((outcome) => outcome.item.studentId!);
+    if (sentIds.length) await this.prisma.rosterStudent.updateMany({ where: { id: { in: sentIds } }, data: { shuttleGuideSentAt: new Date() } });
+    const nameOf = new Map(students.map((student) => [student.id, student.name]));
+    return {
+      sent: sentIds.map((id) => nameOf.get(id)!),
+      failed: outcomes.filter((outcome) => !outcome.ok).map((outcome) => nameOf.get(outcome.item.studentId!)!),
+      skipped,
+    };
+  }
+
+  private async ensureShuttleToken(studentId: string) {
+    const token = newToken();
+    await this.prisma.rosterStudent.update({ where: { id: studentId }, data: { shuttleToken: token } });
+    return token;
   }
 
   /** 학부모 차량 알림 링크(없으면 만든다) */
@@ -349,7 +434,7 @@ export class BusService {
     const type = dto.type as BusEventType;
     const academy = await this.prisma.academy.findUniqueOrThrow({
       where: { id: vehicle.academyId },
-      select: { name: true, shuttleNotifyBoard: true, shuttleNotifyAlight: true, shuttleNotifyArriving: true },
+      select: { name: true, shuttleNotifyBoard: true, shuttleNotifyAlight: true, shuttleNotifyArriving: true, shuttleKakaoFallback: true },
     });
 
     // 알릴 원생: 곧 도착은 그 정류장 원생 모두, 나머지는 한 명
@@ -367,15 +452,26 @@ export class BusService {
     const notifyOn =
       type === BusEventType.ARRIVING ? academy.shuttleNotifyArriving : type === BusEventType.ALIGHT ? academy.shuttleNotifyAlight : academy.shuttleNotifyBoard;
     const at = new Date();
-    const results: Array<{ id: string; studentId: string | null; pushSent: number }> = [];
+    const results: Array<{ id: string; studentId: string | null; pushSent: number; kakaoSent?: number }> = [];
     if (type === BusEventType.ARRIVING) {
+      // 같은 운행에서 이 정류장 ‘곧 도착’을 이미 눌렀으면 카톡은 다시 보내지 않는다(웹 푸시는 다시 간다)
+      const alreadyArrived = run.events.some((item) => item.type === BusEventType.ARRIVING && item.stopId === dto.stopId);
       const event = await this.prisma.busEvent.create({ data: { runId, type, stopId: dto.stopId, at } });
       let pushSent = 0;
+      const missed: Array<{ studentId: string; stopId: string }> = [];
       if (notifyOn) {
-        for (const target of targets) pushSent += await this.pushEvent(academy.name, vehicle.name, run.route.direction, type, target, run.route.stops, at);
+        for (const target of targets) {
+          const sent = await this.pushEvent(academy.name, vehicle.name, run.route.direction, type, target, run.route.stops, at);
+          pushSent += sent;
+          if (!sent) missed.push(target);
+        }
         await this.prisma.busEvent.update({ where: { id: event.id }, data: { pushSent } });
       }
-      results.push({ id: event.id, studentId: null, pushSent });
+      const kakaoSent =
+        notifyOn && academy.shuttleKakaoFallback && !alreadyArrived && missed.length
+          ? await this.kakaoArriving(vehicle.academyId, academy.name, vehicle.name, run.route.direction, missed, run.route.stops, at)
+          : 0;
+      results.push({ id: event.id, studentId: null, pushSent, kakaoSent });
     } else {
       const target = targets[0];
       const event = await this.prisma.busEvent.create({ data: { runId, type, studentId: target.studentId, stopId: target.stopId, at } });
@@ -411,6 +507,44 @@ export class BusService {
       url: student.shuttleToken ? `/r/${student.shuttleToken}` : '/',
       tag: `bus-${target.studentId}`,
     });
+  }
+
+  /** 웹 푸시를 받지 못한 학부모에게 ‘곧 도착’ 알림톡(문자 대체 없음). 승인된 템플릿이 없으면 보내지 않는다 */
+  private async kakaoArriving(
+    academyId: string,
+    academyName: string,
+    vehicleName: string,
+    direction: BusDirection,
+    targets: Array<{ studentId: string; stopId: string }>,
+    stops: Array<{ id: string; name: string }>,
+    at: Date,
+  ) {
+    const students = await this.prisma.rosterStudent.findMany({
+      where: { id: { in: targets.map((target) => target.studentId) }, status: RosterStudentStatus.ACTIVE },
+      select: { id: true, name: true, parentPhone: true, shuttleToken: true },
+    });
+    const items: DispatchItem[] = [];
+    for (const student of students) {
+      const to = normalizePhone(student.parentPhone);
+      if (!to) continue;
+      const stopId = targets.find((target) => target.studentId === student.id)!.stopId;
+      const token = student.shuttleToken ?? (await this.ensureShuttleToken(student.id));
+      const composed = this.messaging.composeAlimtalkOnly(
+        shuttleArrivingMessage({
+          academyName,
+          studentName: student.name,
+          direction,
+          stopName: stops.find((stop) => stop.id === stopId)?.name ?? '정류장',
+          vehicleName,
+          time: clockLabel(at),
+          url: `${this.webBase()}/r/${token}`,
+        }),
+      );
+      if (composed) items.push({ kind: MessageKind.SHUTTLE, studentId: student.id, message: { to, ...composed } });
+    }
+    if (!items.length) return 0;
+    const outcomes = await this.messaging.dispatch(academyId, items);
+    return outcomes.filter((outcome) => outcome.ok).length;
   }
 
   /** 잘못 누른 기록 되돌리기(운행 중에만). 이미 간 알림은 되돌릴 수 없다 */

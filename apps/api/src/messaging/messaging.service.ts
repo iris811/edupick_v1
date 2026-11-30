@@ -61,6 +61,21 @@ export class MessagingService {
     };
   }
 
+  /**
+   * 알림톡으로만 보낸다(문자 대체 없음). 승인된 템플릿이 없으면 null(보내지 않음).
+   * 테스트 발송기(mock)에서는 발송 기록만 남도록 그대로 보낸다.
+   */
+  composeAlimtalkOnly(message: TemplateMessage): Omit<OutgoingMessage, 'to'> | null {
+    const templateId = this.templateId(message.code);
+    if (!templateId && this.provider.name !== 'mock') return null;
+    return {
+      text: message.smsText,
+      subject: message.subject,
+      alimtalk: templateId ? { templateId, variables: message.variables } : undefined,
+      noSmsFallback: true,
+    };
+  }
+
   payUrl(token: string) {
     const base = (this.config.get<string>('WEB_BASE_URL') ?? 'http://localhost:3000').replace(/\/$/, '');
     return `${base}/pay/${token}`;

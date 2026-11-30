@@ -186,6 +186,8 @@ model Academy {
   shuttleNotifyBoard     Boolean       @default(true)
   shuttleNotifyAlight    Boolean       @default(true)
   shuttleNotifyArriving  Boolean       @default(true)
+  /// 웹 푸시를 켜지 않은(또는 받지 못한) 학부모에게만 ‘곧 도착’을 알림톡으로 대신 보낸다(건당 요금, 기본 꺼짐, 문자 대체 없음)
+  shuttleKakaoFallback   Boolean       @default(false)
   /// 납부일 정하는 방식: FIXED(모두 payDay일) / START_DAY(원생마다 수업 시작일의 날짜)
   payDayMode             PayDayMode    @default(FIXED)
   /// FIXED일 때 매달 납부일(1~31, 그 달에 없는 날이면 말일). START_DAY에서 시작일이 없는 원생에게도 쓴다
@@ -498,6 +500,7 @@ enum MessageKind {
   ANNOUNCEMENT
   ATTENDANCE
   WAITLIST
+  SHUTTLE
 }
 
 /// 차량 노선 방향: 등원(학원으로) / 하원(집으로)
@@ -641,6 +644,8 @@ model RosterStudent {
   payDay       Int?
   /// 학부모 차량 알림 링크(/r/[shuttleToken])
   shuttleToken String?             @unique
+  /// 차량 알림 켜기 안내(알림톡)를 마지막으로 보낸 때
+  shuttleGuideSentAt DateTime?
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
 

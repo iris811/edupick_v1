@@ -124,7 +124,7 @@ export class SolapiMessageProvider implements MessageProvider {
             pfId: this.config.pfId,
             templateId: message.alimtalk.templateId,
             variables: message.alimtalk.variables,
-            disableSms: false,
+            disableSms: Boolean(message.noSmsFallback),
           },
         },
       };

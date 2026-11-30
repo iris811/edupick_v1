@@ -19,7 +19,9 @@ export type TemplateCode =
   | "ABSENCE"
   | "SEAT_OFFER"
   | "SEAT_OFFER_TURN"
-  | "ENROLL_CONFIRM";
+  | "ENROLL_CONFIRM"
+  | "SHUTTLE_ARRIVING"
+  | "SHUTTLE_SETUP";
 
 export interface MessagingTemplates {
   alimtalkEnabled: boolean;

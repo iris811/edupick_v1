@@ -15,6 +15,8 @@ export interface OutgoingMessage {
   subject?: string;
   /** 지정되고 알림톡이 설정되어 있으면 알림톡으로 우선 발송 */
   alimtalk?: AlimtalkPayload;
+  /** true면 알림톡이 실패해도 문자로 대신 보내지 않는다(차량 ‘곧 도착’처럼 자주 가는 알림) */
+  noSmsFallback?: boolean;
 }
 
 export interface SendResult {

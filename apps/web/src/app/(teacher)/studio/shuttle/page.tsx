@@ -9,6 +9,7 @@ import { Button, IconButton } from "@/components/ui/Button";
 import { ConfirmSheet, Notice, SegmentedTabs, Sheet } from "@/components/ui/Feedback";
 import { Field, Input, Select } from "@/components/ui/Field";
 import { EmptyState, Section, Skeleton, StickyActionBar } from "@/components/ui/Layout";
+import { KakaoPreview } from "@/components/teacher/KakaoPreview";
 import { api } from "@/lib/api";
 import { type RosterStudent, type StudioAcademy } from "@/lib/studio";
 import { cn } from "@/lib/utils";
@@ -18,8 +19,9 @@ const DAYS: Day[] = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 const DAY_LABEL: Record<Day, string> = { MON: "월", TUE: "화", WED: "수", THU: "목", FRI: "금", SAT: "토", SUN: "일" };
 
 interface Overview {
-  notify: { board: boolean; alight: boolean; arriving: boolean };
+  notify: { board: boolean; alight: boolean; arriving: boolean; kakaoFallback: boolean };
   pushReady: boolean;
+  setup: { unsubscribed: number; notGuided: number; unsubscribedNames: string[]; kakaoThisMonth: number };
   vehicles: Array<{ id: string; name: string; note: string | null; guideUrl: string }>;
   routes: Array<{
     id: string;
@@ -51,6 +53,11 @@ interface RouteDraft {
   days: Day[];
   departTime: string;
   stops: StopDraft[];
+}
+
+/** 이름 목록: 앞 몇 명 + 외 n명 */
+function namesText(names: string[], max = 3) {
+  return names.length > max ? `${names.slice(0, max).join(", ")} 외 ${names.length - max}명` : names.join(", ");
 }
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : "요청에 실패했어요.");
@@ -382,6 +389,7 @@ function ShuttleBoard({ academy }: { academy: StudioAcademy }) {
   const [access, setAccess] = useState<{ name: string; guideUrl: string; pin: string } | null>(null);
   const [resetting, setResetting] = useState<Overview["vehicles"][number] | null>(null);
   const [result, setResult] = useState<string | null>(null);
+  const [guideSheet, setGuideSheet] = useState<null | { resend: boolean }>(null);
 
   const addVehicle = useMutation({
     mutationFn: () => api.post<{ name: string; guideUrl: string; pin: string }>(`/studio/academies/${academy.id}/vehicles`, vehicleForm),
@@ -403,6 +411,18 @@ function ShuttleBoard({ academy }: { academy: StudioAcademy }) {
   const notify = useMutation({
     mutationFn: (body: Overview["notify"]) => api.put(`/studio/academies/${academy.id}/shuttle-notify`, body),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey }),
+  });
+  const guide = useMutation({
+    mutationFn: (resend: boolean) =>
+      api.post<{ sent: string[]; failed: string[]; skipped: string[] }>(`/studio/academies/${academy.id}/shuttle/setup-guide`, { resend }),
+    onSuccess: (data) => {
+      setGuideSheet(null);
+      const parts = [data.sent.length ? `${namesText(data.sent)} 학부모에게 알림 켜기 안내를 보냈어요.` : "보낸 안내가 없어요."];
+      if (data.failed.length) parts.push(`${namesText(data.failed)}은(는) 보내지 못했어요.`);
+      if (data.skipped.length) parts.push(`${namesText(data.skipped)}은(는) 학부모 번호가 없어 빠졌어요.`);
+      setResult(parts.join(" "));
+      void queryClient.invalidateQueries({ queryKey });
+    },
   });
 
   if (overview.isLoading) return <Skeleton className="mt-5 h-56" />;
@@ -520,6 +540,41 @@ function ShuttleBoard({ academy }: { academy: StudioAcademy }) {
       </Section>
       ) : null}
 
+      {data.routes.some((route) => route.riderCount > 0) ? (
+        <Section title="학부모 알림 켜기">
+          <div className="rounded-2xl bg-surface px-4 py-3 shadow-card">
+            {data.setup.unsubscribed === 0 ? (
+              <p className="flex items-center gap-2 text-[15px] font-semibold text-success">
+                <Check size={18} /> 차량 타는 원생 학부모 모두 알림을 켰어요
+              </p>
+            ) : (
+              <>
+                <p className="text-[15px] font-semibold text-text-primary">알림 안 켠 학부모 {data.setup.unsubscribed}명</p>
+                <p className="mt-0.5 text-sm text-text-secondary">{namesText(data.setup.unsubscribedNames, 6)}</p>
+                <p className="mt-2 text-sm leading-6 text-text-secondary">
+                  카톡으로 ‘차량 알림 켜기’ 안내를 한 번 보내면, 학부모는 버튼을 누르고 ‘알림 받기’만 누르면 돼요. 한 명에 약 14원이에요.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {data.setup.notGuided > 0 ? (
+                    <Button onClick={() => setGuideSheet({ resend: false })}>
+                      <Bell size={16} /> 안내 보내기 {data.setup.notGuided}명
+                    </Button>
+                  ) : null}
+                  <Button variant={data.setup.notGuided > 0 ? "ghost" : "secondary"} onClick={() => setGuideSheet({ resend: true })}>
+                    {data.setup.notGuided > 0 ? `알림 안 켠 ${data.setup.unsubscribed}명 모두에게` : `한 번 더 보내기 ${data.setup.unsubscribed}명`}
+                  </Button>
+                </div>
+              </>
+            )}
+            {data.setup.kakaoThisMonth > 0 ? (
+              <p className="mt-2 text-xs text-text-tertiary">
+                이번 달 차량 카톡 {data.setup.kakaoThisMonth}건 · 약 {Math.round(data.setup.kakaoThisMonth * 14.3).toLocaleString("ko-KR")}원(부가세 포함 추정)
+              </p>
+            ) : null}
+          </div>
+        </Section>
+      ) : null}
+
       <Section title="학부모 알림 종류">
         <div className="rounded-2xl bg-surface px-4 py-2 shadow-card">
           {(
@@ -543,8 +598,24 @@ function ShuttleBoard({ academy }: { academy: StudioAcademy }) {
             </label>
           ))}
         </div>
+        <label className="mt-2 flex min-h-12 cursor-pointer items-start gap-3 rounded-2xl bg-surface px-4 py-3 shadow-card">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-5 w-5 accent-[var(--color-primary)]"
+            checked={data.notify.kakaoFallback}
+            disabled={!data.notify.arriving}
+            onChange={(e) => notify.mutate({ ...data.notify, kakaoFallback: e.target.checked })}
+          />
+          <span>
+            <span className="block text-[15px] font-medium text-text-primary">알림 안 켠 학부모에게 ‘곧 도착’은 카톡으로</span>
+            <span className="block text-sm leading-6 text-text-secondary">
+              웹 푸시를 받지 못하는 학부모에게만 ‘곧 도착’ 1건을 알림톡으로 보내요. 한 건에 약 14원이고, 같은 정류장은 운행마다 한 번만 보내요. 문자로 대신 보내지는 않아요.
+            </span>
+            {!data.notify.arriving ? <span className="mt-1 block text-xs text-text-tertiary">위 ‘곧 도착’을 켜야 쓸 수 있어요.</span> : null}
+          </span>
+        </label>
         <p className="mt-2 px-1 text-xs leading-5 text-text-tertiary">
-          모든 알림은 인솔 선생님이 운행 화면에서 버튼을 누를 때 가요. 학부모는 원생 정보의 ‘차량 알림 링크’나 수강료 결제 안내 화면에서 알림을 켤 수 있어요. 웹 푸시라 비용이 들지 않고, 위치는 보내지 않아요.
+          모든 알림은 인솔 선생님이 운행 화면에서 버튼을 누를 때 가요. 학부모는 원생 정보의 ‘차량 알림 링크’나 수강료 결제 안내 화면에서 알림을 켤 수 있어요. 웹 푸시는 비용이 들지 않고, 위치는 보내지 않아요.
         </p>
       </Section>
 
@@ -570,6 +641,35 @@ function ShuttleBoard({ academy }: { academy: StudioAcademy }) {
           {addVehicle.error ? <Notice tone="danger">{errorText(addVehicle.error)}</Notice> : null}
           <Button size="lg" className="w-full" disabled={!vehicleForm.name.trim() || addVehicle.isPending} onClick={() => addVehicle.mutate()}>
             차량 추가
+          </Button>
+        </div>
+      </Sheet>
+      <Sheet
+        open={guideSheet !== null}
+        onClose={() => setGuideSheet(null)}
+        title={
+          guideSheet?.resend
+            ? `알림 안 켠 학부모 ${data.setup.unsubscribed}명에게 안내를 보낼까요?`
+            : `안내를 받은 적 없는 학부모 ${data.setup.notGuided}명에게 보낼까요?`
+        }
+        description={`약 ${Math.round((guideSheet?.resend ? data.setup.unsubscribed : data.setup.notGuided) * 14.3).toLocaleString("ko-KR")}원이 들어요(한 명에 약 14원).`}
+      >
+        <KakaoPreview
+          code="SHUTTLE_SETUP"
+          caption="학부모가 받을 메시지"
+          values={{ 학원명: academy.name, 원생명: data.setup.unsubscribedNames[0] ?? "원생" }}
+        />
+        {guide.error ? (
+          <Notice tone="danger" className="mt-3">
+            {errorText(guide.error)}
+          </Notice>
+        ) : null}
+        <div className="mt-4 flex gap-2">
+          <Button variant="outline" className="flex-1" onClick={() => setGuideSheet(null)}>
+            닫기
+          </Button>
+          <Button className="flex-[1.4]" disabled={guide.isPending} onClick={() => guideSheet && guide.mutate(guideSheet.resend)}>
+            {guide.isPending ? "보내는 중…" : `${guideSheet?.resend ? data.setup.unsubscribed : data.setup.notGuided}명에게 보내기`}
           </Button>
         </div>
       </Sheet>

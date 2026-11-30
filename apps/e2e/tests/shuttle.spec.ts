@@ -62,6 +62,17 @@ test("차량 운행과 학부모 승하차 현황", async ({ page, browser, requ
   await page.reload();
   await expect(page.getByText(/하원 · 하원 1코스/)).toBeVisible();
 
+  // 알림 켜기 안내: 알림 안 켠 학부모 2명 → 카톡 안내(테스트 발송기)
+  await expect(page.getByText("알림 안 켠 학부모 2명")).toBeVisible();
+  await page.getByRole("button", { name: "안내 보내기 2명" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "2명에게 보내기" }).click();
+  await expect(page.getByText(/알림 켜기 안내를 보냈어요/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /안내 보내기/ })).toHaveCount(0);
+
+  // 알림 안 켠 학부모에게 ‘곧 도착’은 카톡으로
+  await page.getByText("알림 안 켠 학부모에게 ‘곧 도착’은 카톡으로").click();
+  await expect.poll(async () => (await (await request.get(`${API_URL}/studio/academies/${academy.id}/shuttle`, { headers })).json()).notify.kakaoFallback).toBe(true);
+
   // 인솔 선생님
   const guide = await browser.newPage();
   await guide.goto(new URL(guideUrl).pathname);
@@ -84,6 +95,10 @@ test("차량 운행과 학부모 승하차 현황", async ({ page, browser, requ
   await guide.getByRole("button", { name: "운행 끝" }).click();
   await expect(guide.getByText(/^운행 끝 · /)).toBeVisible();
   await guide.close();
+
+  // 카톡: 안내 2건 + 곧 도착 1건(첫 정류장 김가온, 웹 푸시 없음)
+  const after = await (await request.get(`${API_URL}/studio/academies/${academy.id}/shuttle`, { headers })).json();
+  expect(after.setup.kakaoThisMonth).toBe(3);
 
   // 학부모: 김가온 차량 알림 화면
   const link = await (await request.get(`${API_URL}/studio/students/${idOf("김가온")}/shuttle-link`, { headers })).json();

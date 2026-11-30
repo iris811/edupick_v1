@@ -421,6 +421,13 @@ export class ShuttleNotifyDto {
   @IsBoolean() board!: boolean;
   @IsBoolean() alight!: boolean;
   @IsBoolean() arriving!: boolean;
+  /** 웹 푸시를 못 받는 학부모에게 ‘곧 도착’을 알림톡으로(건당 요금) */
+  @IsOptional() @IsBoolean() kakaoFallback?: boolean;
+}
+
+export class ShuttleSetupGuideDto {
+  /** true면 안내를 이미 받았어도 알림 안 켠 학부모 모두에게 다시 */
+  @IsOptional() @IsBoolean() resend?: boolean;
 }
 
 export class GuideSessionDto {

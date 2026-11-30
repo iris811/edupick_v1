@@ -18,6 +18,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import {
   BusRouteDto,
   ShuttleNotifyDto,
+  ShuttleSetupGuideDto,
   VehicleDto,
   JoinSettingsDto,
   MoveWaitlistDto,
@@ -355,6 +356,12 @@ export class StudioController {
   @ApiOperation({ summary: '차량 알림 종류(탑승·하차·곧 도착)' })
   shuttleNotify(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string, @Body() dto: ShuttleNotifyDto) {
     return this.bus.updateNotify(userId(req), academyId, dto);
+  }
+
+  @Post('academies/:academyId/shuttle/setup-guide')
+  @ApiOperation({ summary: '알림 안 켠 학부모에게 차량 알림 켜기 안내(알림톡)' })
+  shuttleSetupGuide(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string, @Body() dto: ShuttleSetupGuideDto) {
+    return this.bus.sendSetupGuide(userId(req), academyId, dto.resend ?? false);
   }
 
   @Post('academies/:academyId/vehicles')

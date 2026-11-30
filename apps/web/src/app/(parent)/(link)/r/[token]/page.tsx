@@ -2,7 +2,7 @@
 
 import { use, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, BellOff, Bus, Phone, SearchX, Share } from "lucide-react";
+import { Bell, BellOff, Bus, Copy, ExternalLink, Phone, SearchX, Share } from "lucide-react";
 import { StatusBadge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -64,7 +64,14 @@ function urlBase64ToUint8Array(base64: string) {
   return Uint8Array.from([...raw].map((char) => char.charCodeAt(0)));
 }
 
-type PushState = "checking" | "unsupported" | "ios-install" | "off" | "on" | "denied";
+type PushState = "checking" | "unsupported" | "ios-install" | "in-app" | "off" | "on" | "denied";
+
+/** 카카오톡·네이버·인스타그램 등 앱 안 브라우저. 여기서는 웹 푸시를 켤 수 없어 크롬·사파리로 다시 열어야 한다 */
+function inAppBrowser(ua: string): "kakao" | "other" | null {
+  if (/KAKAOTALK/i.test(ua)) return "kakao";
+  if (/NAVER\(inapp|Instagram|FBAN|FBAV|Line\/|DaumApps|everytimeApp/i.test(ua)) return "other";
+  return null;
+}
 
 /**
  * 학부모 차량 알림(로그인 없음): 오늘 승하차 현황과 이 휴대폰으로 알림 받기(웹 푸시, 무료).
@@ -84,8 +91,15 @@ export default function RidePage({ params }: { params: Promise<{ token: string }
   const [push, setPush] = useState<PushState>("checking");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "success" | "danger" | "info"; text: string } | null>(null);
+  const [inApp, setInApp] = useState<"kakao" | "other" | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
+    const app = inAppBrowser(navigator.userAgent);
+    if (app) {
+      setInApp(app);
+      return setPush("in-app");
+    }
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
     const standalone = window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
     const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -182,6 +196,32 @@ export default function RidePage({ params }: { params: Promise<{ token: string }
                     <BellOff size={16} /> 알림 끄기
                   </Button>
                 </div>
+              </>
+            ) : push === "in-app" ? (
+              <>
+                <p className="text-base font-semibold text-text-primary">알림을 켜려면 크롬이나 사파리로 열어 주세요</p>
+                <p className="mt-1 text-sm leading-6 text-text-secondary">
+                  {inApp === "kakao" ? "카카오톡" : "이 앱"} 안에서 열린 화면에서는 알림을 켤 수 없어요. 아래 버튼으로 다시 연 다음 ‘알림 받기’를 눌러 주세요.
+                </p>
+                {inApp === "kakao" ? (
+                  <a
+                    href={`kakaotalk://web/openExternal?url=${encodeURIComponent(typeof window === "undefined" ? "" : window.location.href)}`}
+                    className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-base font-semibold text-white"
+                  >
+                    <ExternalLink size={18} /> 크롬·사파리로 열기
+                  </a>
+                ) : (
+                  <Button
+                    size="lg"
+                    className="mt-3 w-full"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(window.location.href).then(() => setCopied(true));
+                    }}
+                  >
+                    <Copy size={18} /> {copied ? "복사했어요. 크롬·사파리 주소창에 붙여 넣어 주세요" : "링크 복사"}
+                  </Button>
+                )}
+                <p className="mt-2 text-xs text-text-tertiary">iPhone은 사파리로 연 뒤 ‘홈 화면에 추가’를 먼저 하면 돼요. 이 화면에서도 승하차는 볼 수 있어요.</p>
               </>
             ) : push === "ios-install" ? (
               <>
