@@ -99,6 +99,10 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
     queryKey: ["studio-slots", academy.id],
     queryFn: () => api.get<SeatSlot[]>(`/studio/academies/${academy.id}/slots`),
   });
+  const joinRequests = useQuery({
+    queryKey: ["academy-join-requests", academy.id],
+    queryFn: () => api.get<Array<{ id: string }>>(`/studio/academies/${academy.id}/join-requests`),
+  });
   const accepted = useQuery({
     queryKey: ["studio-waitlist-accepted", academy.id],
     queryFn: () => api.get<AcceptedWaitlistEntry[]>(`/studio/academies/${academy.id}/waitlist/accepted`),
@@ -144,8 +148,30 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
   ];
   const setupDone = steps.every((step) => step.done);
 
+  const joinCount = joinRequests.data?.length ?? 0;
+
   return (
     <>
+      {academy.onboardingStep ? (
+        <Link href="/studio/start" className="mt-5 flex items-center gap-3 rounded-2xl bg-primary-soft px-4 py-3 hover:opacity-90">
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-semibold text-text-primary">학원 설정 이어서 하기 ({academy.onboardingStep - 1}/5 완료)</span>
+            <span className="block text-sm text-text-secondary">수강료 받는 날, 원생, 입금 계좌, 선생님 초대</span>
+          </span>
+          <ChevronRight size={18} className="shrink-0 text-text-tertiary" />
+        </Link>
+      ) : null}
+      {joinCount > 0 ? (
+        <div className="mt-3">
+          <TodoRow
+            href="/studio/team"
+            tone="warning"
+            icon={<UserPlus size={20} />}
+            title={`합류 요청 ${joinCount}건`}
+            description="같은 학원 선생님이 함께 쓰고 싶대요. 확인하고 승인해 주세요."
+          />
+        </div>
+      ) : null}
       {!setupDone ? <SetupChecklist steps={steps} /> : null}
 
       {setupDone && summary ? (
@@ -267,7 +293,7 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
           <TodoRow href="/studio/waitlist" tone="info" icon={<Users size={20} />} title="타임·대기자 관리" description="빈자리가 생기면 대기자에게 한 번에 알려요" />
           <TodoRow href="/studio/notice?change=1" tone="info" icon={<CalendarX2 size={20} />} title="휴강·수업 변경 알리기" description="그날 수업이 있는 반 학부모에게 바로 알려요" />
           <TodoRow href="/studio/notice" tone="info" icon={<Megaphone size={20} />} title="공지 보내기" description="준비물, 행사, 학원 소식을 학부모 휴대폰으로" />
-          <TodoRow href="/studio/team" tone="info" icon={<UsersRound size={20} />} title="선생님 초대·담당 반" description="원장·관리자·강사가 같은 학원을 함께 써요" />
+          <TodoRow href="/studio/team" tone="info" icon={<UsersRound size={20} />} title="선생님 초대·담당 반" description="학원 관리자·관리자·강사가 같은 학원을 함께 써요" />
           <TodoRow href="/studio/support" tone="info" icon={<LifeBuoy size={20} />} title="운영팀에 요청하기" description="직접 고치기 어려운 데이터 수정, 궁금한 점을 남겨요" />
         </div>
       </Section>
@@ -277,7 +303,7 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
   );
 }
 
-/** 강사 홈: 담당 반과 강사가 쓰는 화면만(수납·차량·대기는 원장·관리자) */
+/** 강사 홈: 담당 반과 강사가 쓰는 화면만(수납·차량·대기는 학원 관리자·관리자) */
 function TeacherHome({ academy }: { academy: StudioAcademy }) {
   return (
     <>
@@ -291,7 +317,7 @@ function TeacherHome({ academy }: { academy: StudioAcademy }) {
         {academy.classes.length ? (
           <p className="mt-1 text-sm text-text-secondary">{academy.classes.map((item) => item.name).join(", ")}</p>
         ) : (
-          <p className="mt-1 text-sm leading-6 text-text-secondary">원장님이 ‘선생님 초대·담당 반’에서 반을 정해 주면 그 반 원생의 출결과 공지를 쓸 수 있어요.</p>
+          <p className="mt-1 text-sm leading-6 text-text-secondary">학원 관리자가 ‘선생님 초대·담당 반’에서 반을 정해 주면 그 반 원생의 출결과 공지를 쓸 수 있어요.</p>
         )}
       </Card>
       <Section title="바로 가기">

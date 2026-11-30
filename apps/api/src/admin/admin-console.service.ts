@@ -70,7 +70,7 @@ export class AdminConsoleService {
     const since7 = new Date(now - 7 * DAY_MS);
     const since1 = new Date(now - DAY_MS);
     const month = kstMonth();
-    const academies = await this.prisma.academy.findMany({ select: { id: true, isDemo: true, createdAt: true, owner: { select: { email: true } } } });
+    const academies = await this.prisma.academy.findMany({ select: { id: true, isDemo: true, createdAt: true, verifiedAt: true, owner: { select: { email: true } } } });
     const realOnly = academies.filter((academy) => !isTestAcademy(academy));
     const includeTest = decideIncludeTest(picked, realOnly.length);
     const real = includeTest ? academies : realOnly;
@@ -98,6 +98,25 @@ export class AdminConsoleService {
       }),
     ]);
     const invoiceBy = (status: InvoiceStatus) => invoices.find((row) => row.status === status);
+    // 운영팀 확인 전의 새 학원(테스트·체험 제외): 오래된 순
+    const unverifiedIds = realOnly.filter((academy) => !academy.verifiedAt).map((academy) => academy.id);
+    const newAcademies = unverifiedIds.length
+      ? await this.prisma.academy.findMany({
+          where: { id: { in: unverifiedIds } },
+          orderBy: { createdAt: 'asc' },
+          take: 20,
+          select: {
+            id: true,
+            name: true,
+            ownerTitle: true,
+            bizNo: true,
+            bizStatus: true,
+            createdAt: true,
+            owner: { select: { name: true, email: true } },
+            _count: { select: { rosterStudents: true, messageLogs: true } },
+          },
+        })
+      : [];
     const sent = messages.find((row) => row.status === MessageStatus.SENT)?._count ?? 0;
     const failed = messages.find((row) => row.status === MessageStatus.FAILED)?._count ?? 0;
     return {
@@ -122,6 +141,13 @@ export class AdminConsoleService {
       requests: { open: openRequests, recent: recentRequests },
       errors: { last24h: errors24h, open: openErrors, recent: recentErrors.map(({ stack: _stack, ...rest }) => rest) },
       recentFailed: recentFailed.map((row) => ({ ...row, friendly: friendlySendError(row.error) })),
+      newAcademies: newAcademies.map(({ _count, owner, ...academy }) => ({
+        ...academy,
+        ownerName: owner?.name ?? null,
+        ownerEmail: owner?.email ?? null,
+        students: _count.rosterStudents,
+        messages: _count.messageLogs,
+      })),
     };
   }
 
@@ -153,6 +179,7 @@ export class AdminConsoleService {
         isDemo: true,
         categories: true,
         createdAt: true,
+        verifiedAt: true,
         owner: { select: { name: true, email: true } },
         _count: { select: { members: true, rosterStudents: { where: { status: RosterStudentStatus.ACTIVE } }, supportRequests: { where: { status: { not: SupportRequestStatus.DONE } } } } },
       },
@@ -178,6 +205,7 @@ export class AdminConsoleService {
       status: academy.status,
       categories: academy.categories,
       isTest: isTestAcademy(academy),
+      verified: Boolean(academy.verifiedAt),
       ownerName: academy.owner?.name ?? null,
       ownerEmail: academy.owner?.email ?? null,
       createdAt: academy.createdAt,
@@ -209,8 +237,15 @@ export class AdminConsoleService {
         joinEnabled: true,
         shuttleKakaoFallback: true,
         createdAt: true,
+        verifiedAt: true,
+        verifiedBy: true,
+        bizNo: true,
+        bizStatus: true,
+        bizCheckedAt: true,
+        ownerTitle: true,
+        onboardingStep: true,
         owner: { select: { id: true, name: true, email: true, phone: true, createdAt: true } },
-        members: { select: { role: true, createdAt: true, user: { select: { id: true, name: true, email: true, phone: true } } }, orderBy: { createdAt: 'asc' } },
+        members: { select: { role: true, title: true, createdAt: true, user: { select: { id: true, name: true, email: true, phone: true } } }, orderBy: { createdAt: 'asc' } },
         classes: { select: { id: true, name: true }, orderBy: { name: 'asc' } },
       },
     });
@@ -349,6 +384,25 @@ export class AdminConsoleService {
     });
     if (dto.requestId) await this.linkRequest(adminEmail, dto.requestId, student.academyId);
     return { ok: true, changed: Object.keys(after) };
+  }
+
+  /** 새 학원 확인(하루 발송 상한을 푼다) / 확인 취소 */
+  async verifyAcademy(adminEmail: string, academyId: string, verified: boolean, reason: string) {
+    const academy = await this.prisma.academy.findUnique({ where: { id: academyId }, select: { verifiedAt: true } });
+    if (!academy) throw new NotFoundException('학원을 찾을 수 없어요.');
+    const after = verified ? { verifiedAt: new Date(), verifiedBy: adminEmail } : { verifiedAt: null, verifiedBy: null };
+    await this.prisma.academy.update({ where: { id: academyId }, data: after });
+    await this.audit({
+      adminEmail,
+      action: verified ? 'academy.verify' : 'academy.unverify',
+      academyId,
+      targetType: 'academy',
+      targetId: academyId,
+      reason: reason.trim(),
+      before: { verified: Boolean(academy.verifiedAt) },
+      after: { verified },
+    });
+    return { ok: true, verified };
   }
 
   /** 수정이 요청 처리라면 요청을 ‘처리 중’으로(이미 완료면 그대로) */

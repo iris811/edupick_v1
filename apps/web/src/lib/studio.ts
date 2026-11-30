@@ -7,6 +7,15 @@ import { api } from "@/lib/api";
 export interface StudioAcademy {
   /** 영업 설명용 체험 학원(문자가 실제로 나가지 않음) */
   isDemo?: boolean;
+  address?: string;
+  categories?: string[];
+  /** 학원 관리자(만든 사람)의 직함 */
+  ownerTitle?: string | null;
+  bizNo?: string | null;
+  /** 운영팀 확인. 비어 있으면 새 학원이라 학부모 발송이 하루 50건까지 */
+  verifiedAt?: string | null;
+  /** 처음 설정 마법사에서 다음에 할 단계(2~5). 비어 있으면 끝 */
+  onboardingStep?: number | null;
   /** 빈자리 안내 기본값(마지막으로 쓴 방식·응답 시간) */
   seatOfferMode?: SeatOfferMode;
   seatOfferHours?: number;
@@ -37,9 +46,12 @@ export interface StudioAcademy {
 
 export type PayDayMode = "FIXED" | "START_DAY";
 export type AcademyRole = "OWNER" | "MANAGER" | "TEACHER";
-export const ROLE_LABEL: Record<AcademyRole, string> = { OWNER: "원장", MANAGER: "관리자", TEACHER: "강사" };
+export const ROLE_LABEL: Record<AcademyRole, string> = { OWNER: "학원 관리자", MANAGER: "관리자", TEACHER: "강사" };
 
-/** 수납·차량·대기·설정은 원장과 관리자만 */
+/** 직함 고르기(권한과 따로 보여 준다) */
+export const TITLE_CHOICES = ["원장", "실장", "강사"] as const;
+
+/** 수납·차량·대기·설정은 학원 관리자와 관리자만 */
 export const canManage = (academy: Pick<StudioAcademy, "myRole"> | null | undefined) => academy?.myRole !== "TEACHER";
 
 /** ‘매달 10일’, ‘매달 말일’ */

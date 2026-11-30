@@ -31,7 +31,7 @@ const PLACEHOLDER: Record<SupportCategory, string> = {
   BILLING: "예: 12월 박서준 청구서가 두 번 만들어졌어요.",
   MESSAGING: "예: 이나래 학부모가 납부 안내 문자를 못 받았대요.",
   SHUTTLE: "예: 운행 화면 PIN을 잊어버렸어요.",
-  ACCOUNT: "예: 원장 계정을 다른 선생님에게 넘기고 싶어요.",
+  ACCOUNT: "예: 학원 관리자를 다른 선생님에게 넘기고 싶어요.",
   OTHER: "궁금한 점이나 바라는 점을 적어 주세요.",
 };
 

@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { MessageKind, MessageStatus } from '@prisma/client';
+import { MessageChannel, MessageKind, MessageStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { MESSAGE_PROVIDER, MessageProvider, OutgoingMessage } from './messaging.types';
 import { MockMessageProvider } from './providers/mock.provider';
@@ -21,6 +21,14 @@ export interface DispatchOutcome {
 }
 
 const BATCH_SIZE = 500;
+/** 운영팀이 확인하기 전의 새 학원이 하루(한국 시간)에 보낼 수 있는 학부모 메시지 수 */
+export const NEW_ACADEMY_DAILY_LIMIT = Number(process.env.NEW_ACADEMY_DAILY_LIMIT) || 50;
+export const DAILY_LIMIT_ERROR = `DAILY_LIMIT 새 학원 하루 발송 한도(${NEW_ACADEMY_DAILY_LIMIT}건)`;
+
+function kstDayStart(now = new Date()) {
+  const kst = new Date(now.getTime() + 9 * 3600_000);
+  return new Date(Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate()) - 9 * 3600_000);
+}
 
 @Injectable()
 export class MessagingService {
@@ -91,11 +99,39 @@ export class MessagingService {
   async dispatch(academyId: string, items: DispatchItem[]): Promise<DispatchOutcome[]> {
     const outcomes: DispatchOutcome[] = [];
     // 체험(데모) 학원은 실제 발송 대신 테스트 발송기로 보낸다(가짜 번호로 문자가 나가지 않게)
-    const academy = await this.prisma.academy.findUnique({ where: { id: academyId }, select: { isDemo: true } });
+    const academy = await this.prisma.academy.findUnique({ where: { id: academyId }, select: { isDemo: true, verifiedAt: true } });
     const provider = academy?.isDemo ? this.demoProvider : this.provider;
 
-    for (let start = 0; start < items.length; start += BATCH_SIZE) {
-      const chunk = items.slice(start, start + BATCH_SIZE);
+    // 운영팀 확인 전의 새 학원은 하루 NEW_ACADEMY_DAILY_LIMIT건까지. 넘친 것은 보내지 않고 ‘실패(한도)’로 남겨 다시 보낼 수 있게 한다
+    let sendable = items;
+    // 넘친 것(목록 뒤쪽)은 보낸 것 뒤에 붙여, 결과 순서가 items 순서와 같게 한다(호출하는 쪽이 순서로 맞춘다)
+    let blockedOutcomes: DispatchOutcome[] = [];
+    if (academy && !academy.isDemo && !academy.verifiedAt) {
+      const used = await this.prisma.messageLog.count({ where: { academyId, status: MessageStatus.SENT, createdAt: { gte: kstDayStart() } } });
+      const room = Math.max(0, NEW_ACADEMY_DAILY_LIMIT - used);
+      if (items.length > room) {
+        sendable = items.slice(0, room);
+        const blocked = items.slice(room);
+        await this.prisma.messageLog.createMany({
+          data: blocked.map((item) => ({
+            academyId,
+            kind: item.kind,
+            channel: item.message.alimtalk ? MessageChannel.ALIMTALK : MessageChannel.SMS,
+            status: MessageStatus.FAILED,
+            recipientPhone: item.message.to,
+            studentId: item.studentId,
+            invoiceId: item.invoiceId,
+            broadcastId: item.broadcastId,
+            text: item.message.text,
+            error: DAILY_LIMIT_ERROR,
+          })),
+        });
+        blockedOutcomes = blocked.map((item) => ({ item, ok: false, error: DAILY_LIMIT_ERROR }));
+      }
+    }
+
+    for (let start = 0; start < sendable.length; start += BATCH_SIZE) {
+      const chunk = sendable.slice(start, start + BATCH_SIZE);
       const results = await provider.send(chunk.map((item) => item.message));
 
       await this.prisma.messageLog.createMany({
@@ -119,6 +155,6 @@ export class MessagingService {
       );
     }
 
-    return outcomes;
+    return [...outcomes, ...blockedOutcomes];
   }
 }

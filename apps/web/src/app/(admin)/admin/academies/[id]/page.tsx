@@ -44,6 +44,12 @@ interface Detail {
     categories: string[];
     status: "ACTIVE" | "INACTIVE";
     isDemo: boolean;
+    verifiedAt: string | null;
+    verifiedBy: string | null;
+    bizNo: string | null;
+    bizStatus: string | null;
+    ownerTitle: string | null;
+    onboardingStep: number | null;
     bankName: string | null;
     bankAccount: string | null;
     bankHolder: string | null;
@@ -53,7 +59,7 @@ interface Detail {
     shuttleKakaoFallback: boolean;
     createdAt: string;
     owner: { id: string; name: string | null; email: string | null; phone: string | null; createdAt: string };
-    members: Array<{ role: string; createdAt: string; user: { id: string; name: string | null; email: string | null; phone: string | null } }>;
+    members: Array<{ role: string; title: string | null; createdAt: string; user: { id: string; name: string | null; email: string | null; phone: string | null } }>;
   };
   students: Array<{
     id: string;
@@ -144,7 +150,7 @@ function AcademyDetail({ id }: { id: string }) {
         action={
           <span className="flex flex-wrap gap-1">
             {a.status === "INACTIVE" ? <StatusBadge>중지</StatusBadge> : <StatusBadge tone="success">사용 중</StatusBadge>}
-            {a.isDemo ? <StatusBadge tone="info">체험 학원</StatusBadge> : null}
+            {a.isDemo ? <StatusBadge tone="info">체험 학원</StatusBadge> : a.verifiedAt ? <StatusBadge tone="success">확인됨</StatusBadge> : <StatusBadge tone="warning">새 학원 · 확인 전</StatusBadge>}
             {openRequests.length ? <StatusBadge tone="warning">처리할 요청 {openRequests.length}</StatusBadge> : null}
           </span>
         }
@@ -162,6 +168,8 @@ function AcademyDetail({ id }: { id: string }) {
           {done}
         </Notice>
       ) : null}
+
+      <VerifyPanel academy={a} onChanged={() => void detail.refetch()} />
 
       <div role="tablist" aria-label="학원 상세" className="mt-4 flex gap-1 overflow-x-auto rounded-xl bg-[#e8ebee] p-1">
         {TABS.map((item) => (
@@ -224,6 +232,40 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
+const BIZ_LABEL: Record<string, string> = { "01": "계속사업자", "02": "휴업", "03": "폐업", NONE: "국세청에 없는 번호" };
+
+/** 새 학원 확인(하루 50건 발송 상한 해제) / 확인 취소. 이유는 작업 기록에 남는다 */
+function VerifyPanel({ academy, onChanged }: { academy: Detail["academy"]; onChanged: () => void }) {
+  const [reason, setReason] = useState("");
+  const verify = useMutation({
+    mutationFn: (verified: boolean) => api.patch(`/admin/academies/${academy.id}/verify`, { verified, reason }),
+    onSuccess: () => {
+      setReason("");
+      onChanged();
+    },
+  });
+  if (academy.isDemo) return null;
+  return (
+    <div className={`mt-4 rounded-2xl px-4 py-3 ${academy.verifiedAt ? "bg-surface shadow-card" : "bg-warning-soft"}`}>
+      <p className="text-[15px] font-semibold text-text-primary">
+        {academy.verifiedAt ? `확인된 학원 · ${dateTime(academy.verifiedAt)} (${academy.verifiedBy ?? ""})` : "새 학원 · 운영팀 확인 전(학부모 발송 하루 50건까지)"}
+      </p>
+      <p className="mt-1 text-sm text-text-secondary">
+        사업자등록번호 {academy.bizNo ? `${academy.bizNo.slice(0, 3)}-${academy.bizNo.slice(3, 5)}-${academy.bizNo.slice(5)}` : "없음"}
+        {academy.bizNo ? ` · 국세청 ${academy.bizStatus ? (BIZ_LABEL[academy.bizStatus] ?? academy.bizStatus) : "조회 안 함(키 없음)"}` : ""} · 등록한 사람 직함 {academy.ownerTitle ?? "–"}
+        {academy.onboardingStep ? ` · 처음 설정 ${academy.onboardingStep - 1}/5` : ""}
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <Input className="h-10 min-w-0 flex-1 basis-56 text-sm" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} placeholder={academy.verifiedAt ? "확인 취소 이유" : "확인 이유(예: 원장 통화, 사업자 확인)"} aria-label="확인 이유" />
+        <Button size="sm" variant={academy.verifiedAt ? "outline" : "primary"} disabled={reason.trim().length < 2 || verify.isPending} onClick={() => verify.mutate(!academy.verifiedAt)}>
+          {academy.verifiedAt ? "확인 취소" : "확인하기"}
+        </Button>
+      </div>
+      {verify.error ? <Notice tone="danger" className="mt-2">{errorText(verify.error)}</Notice> : null}
+    </div>
+  );
+}
+
 function InfoTab({ data, onEdit }: { data: Detail; onEdit: () => void }) {
   const a = data.academy;
   return (
@@ -255,13 +297,13 @@ function InfoTab({ data, onEdit }: { data: Detail; onEdit: () => void }) {
           <Row label="대기자">{data.counts.waitlist}명</Row>
         </dl>
       </Section>
-      <Section title="원장·선생님" className="lg:col-span-2">
+      <Section title="학원 관리자·선생님" className="lg:col-span-2">
         <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-surface shadow-card">
-          <PersonRow role="원장(계정 주인)" name={a.owner.name} email={a.owner.email} phoneNumber={a.owner.phone} since={a.owner.createdAt} />
+          <PersonRow role={`학원 관리자${a.ownerTitle ? ` · ${a.ownerTitle}` : ""}`} name={a.owner.name} email={a.owner.email} phoneNumber={a.owner.phone} since={a.owner.createdAt} />
           {data.academy.members
             .filter((member) => member.user.id !== a.owner.id)
             .map((member) => (
-              <PersonRow key={member.user.id} role={ROLE_LABEL[member.role] ?? member.role} name={member.user.name} email={member.user.email} phoneNumber={member.user.phone} since={member.createdAt} />
+              <PersonRow key={member.user.id} role={`${ROLE_LABEL[member.role] ?? member.role}${member.title ? ` · ${member.title}` : ""}`} name={member.user.name} email={member.user.email} phoneNumber={member.user.phone} since={member.createdAt} />
             ))}
         </ul>
       </Section>
@@ -440,7 +482,7 @@ function RequestsTab({ requests }: { requests: Detail["requests"] }) {
 /** 수정 시트 공통: 이유는 반드시 */
 function ReasonField({ value, onChange, requestId }: { value: string; onChange: (value: string) => void; requestId?: string }) {
   return (
-    <Field label="수정 이유" hint={requestId ? "요청 처리로 기록돼요." : "예: 원장 전화 요청(11/30), 학부모 번호 오타"}>
+    <Field label="수정 이유" hint={requestId ? "요청 처리로 기록돼요." : "예: 학원 관리자 전화 요청(11/30), 학부모 번호 오타"}>
       <Textarea rows={2} value={value} maxLength={300} onChange={(e) => onChange(e.target.value)} />
     </Field>
   );

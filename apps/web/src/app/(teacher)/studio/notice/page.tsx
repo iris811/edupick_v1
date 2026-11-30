@@ -117,7 +117,7 @@ function NoticeBoard({ academy }: { academy: StudioAcademy }) {
 
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
-  // 강사는 담당 반에만 보낸다(전체 공지는 원장·관리자)
+  // 강사는 담당 반에만 보낸다(전체 공지는 학원 관리자·관리자)
   const teacher = !canManage(academy);
   const [classId, setClassId] = useState(teacher ? (academy.classes[0]?.id ?? "") : "");
   const [confirming, setConfirming] = useState(false);
@@ -208,7 +208,7 @@ function NoticeBoard({ academy }: { academy: StudioAcademy }) {
 
       <Card className="mt-4 space-y-4">
         {teacher && academy.classes.length === 0 ? (
-          <Notice tone="warning">담당 반이 아직 없어 공지를 보낼 수 없어요. 원장님께 반 배정을 부탁해 주세요.</Notice>
+          <Notice tone="warning">담당 반이 아직 없어 공지를 보낼 수 없어요. 학원 관리자에게 반 배정을 부탁해 주세요.</Notice>
         ) : null}
         {academy.classes.length > 0 ? (
           <Field label="받는 사람">

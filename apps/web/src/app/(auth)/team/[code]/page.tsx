@@ -17,6 +17,7 @@ interface InviteInfo {
   academyId: string;
   academyName: string;
   ownerName: string;
+  ownerTitle: string | null;
   role: AcademyRole;
   roleLabel: string;
   status: "OPEN" | "USED" | "EXPIRED";
@@ -25,12 +26,12 @@ interface InviteInfo {
 
 const ROLE_HELP: Record<AcademyRole, string> = {
   OWNER: "",
-  MANAGER: "원장님과 같은 화면(수납·원생·공지·차량·대기)을 함께 써요.",
-  TEACHER: "담당 반의 출결, 원생, 공지, 휴강 알림을 써요. 수납은 원장·관리자가 해요.",
+  MANAGER: "학원 관리자와 같은 화면(수납·원생·공지·차량·대기)을 함께 써요.",
+  TEACHER: "담당 반의 출결, 원생, 공지, 휴강 알림을 써요. 수납은 학원 관리자·관리자가 해요.",
 };
 
-/** ‘원장이에요’·‘관리자예요’·‘강사예요’ */
-const roleIs = (role: AcademyRole) => (role === "OWNER" ? "원장이에요" : `${ROLE_LABEL[role]}예요`);
+/** ‘학원 관리자예요’·‘관리자예요’·‘강사예요’ */
+const roleIs = (role: AcademyRole) => `${ROLE_LABEL[role]}예요`;
 
 /** 선생님 초대 링크(/team/[code]). 로그인한 뒤 ‘들어가기’를 누르면 그 학원을 함께 쓴다 */
 export default function TeamInvitePage({ params }: { params: Promise<{ code: string }> }) {
@@ -103,7 +104,7 @@ export default function TeamInvitePage({ params }: { params: Promise<{ code: str
           </span>
           <h1 className="mt-4 text-xl font-bold text-text-primary">{data.academyName}</h1>
           <p className="mt-1 text-[15px] text-text-secondary">
-            {data.ownerName} 원장님이 <b className="text-text-primary">{ROLE_LABEL[data.role]}</b>(으)로 초대했어요.
+            {data.ownerName} {data.ownerTitle ?? ""}님이 <b className="text-text-primary">{ROLE_LABEL[data.role]}</b>(으)로 초대했어요.
           </p>
           <p className="mt-3 text-sm leading-6 text-text-secondary">{ROLE_HELP[data.role]}</p>
 

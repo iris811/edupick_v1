@@ -20,6 +20,7 @@ interface Overview {
   requests: { open: number; recent: Array<{ id: string; category: SupportCategory; content: string; status: SupportStatus; createdAt: string; academy: { id: string; name: string } }> };
   errors: { last24h: number; open: number; recent: Array<{ id: string; source: string; route: string; message: string; count: number; lastSeenAt: string }> };
   recentFailed: Array<{ id: string; kind: string; friendly: string; createdAt: string; academy: { id: string; name: string } }>;
+  newAcademies: Array<{ id: string; name: string; ownerTitle: string | null; ownerName: string | null; ownerEmail: string | null; bizNo: string | null; bizStatus: string | null; createdAt: string; students: number; messages: number }>;
 }
 
 const pct = (value: number | null) => (value == null ? "–" : `${(value * 100).toFixed(value < 0.1 ? 1 : 0)}%`);
@@ -68,6 +69,29 @@ export default function AdminOverviewPage() {
             <StatCard label="처리할 요청" value={`${data.requests.open}건`} tone={data.requests.open ? "warning" : undefined} href="/admin/requests" />
             <StatCard label="해결 안 된 오류" value={`${data.errors.open}종류`} sub={`최근 24시간에 난 오류 ${data.errors.last24h}종류`} tone={data.errors.last24h ? "danger" : undefined} href="/admin/errors" />
           </div>
+
+          {data.newAcademies.length ? (
+            <Section title={`새 학원 확인 ${data.newAcademies.length}곳`}>
+              <p className="mb-2 text-sm text-text-secondary">확인하면 학부모 발송 상한(하루 50건)이 풀려요. 학원을 열어 정보·첫 발송 내용을 보고 ‘확인하기’를 눌러 주세요.</p>
+              <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-surface shadow-card">
+                {data.newAcademies.map((item) => (
+                  <li key={item.id}>
+                    <Link href={`/admin/academies/${item.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-4 py-3 text-sm hover:bg-surface-muted">
+                      <span className="font-semibold text-text-primary">{item.name}</span>
+                      <span className="text-text-secondary">
+                        {item.ownerName ?? "-"}
+                        {item.ownerTitle ? ` ${item.ownerTitle}` : ""} · {item.ownerEmail ?? ""}
+                      </span>
+                      <span className="text-text-tertiary">
+                        원생 {item.students} · 발송 {item.messages} · 사업자 {item.bizNo ? (item.bizStatus === "01" ? "계속사업자" : item.bizStatus ?? "번호만") : "없음"}
+                      </span>
+                      <span className="ml-auto text-xs text-text-tertiary">{ago(item.createdAt)} 가입</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          ) : null}
 
           <div className="grid gap-x-6 lg:grid-cols-2">
             <Section title="처리할 요청(오래된 순)" action={<MoreLink href="/admin/requests" />}>

@@ -1,9 +1,13 @@
+import { ConfigService } from '@nestjs/config';
+import { MailService } from '../mail/mail.service';
+import { isValidBizNo, lookupBizStatus, normalizeBizNo } from './biz-no';
 import {
+  BadRequestException,
   Injectable,
   NotFoundException,
   ForbiddenException,
 } from '@nestjs/common';
-import { DayOfWeek } from '@prisma/client';
+import { DayOfWeek, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NearbyQueryDto } from './dto/nearby-query.dto';
 import { CreateAcademyDto } from './dto/create-academy.dto';
@@ -30,7 +34,19 @@ export class AcademyService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly geocoding: GeocodingService,
+    private readonly config: ConfigService,
+    private readonly mail: MailService,
   ) {}
+
+  /** 사업자등록번호: 비우면 지운다. 형식·검증번호가 틀리면 막고, 국세청 키가 있으면 상태를 조회한다 */
+  private async bizFields(raw: string | undefined) {
+    if (raw === undefined) return {};
+    if (!raw.trim()) return { bizNo: null, bizStatus: null, bizCheckedAt: null };
+    const digits = normalizeBizNo(raw);
+    if (!digits || !isValidBizNo(digits)) throw new BadRequestException('사업자등록번호를 다시 확인해 주세요(숫자 10자리). 없으면 비워 두셔도 돼요.');
+    const status = await lookupBizStatus(digits, this.config.get<string>('NTS_API_KEY'));
+    return { bizNo: digits, bizStatus: status, bizCheckedAt: status ? new Date() : null };
+  }
 
   async findMine(userId: string) {
     const academies = await this.prisma.academy.findMany({
@@ -360,16 +376,37 @@ export class AcademyService {
 
   /** 좌표를 주지 않으면 주소로 찾는다. 못 찾으면 기본 좌표로 저장하고 locationFound=false를 돌려준다 */
   async create(ownerId: string, dto: CreateAcademyDto) {
+    const { onboarding, bizNo, ownerTitle, ...rest } = dto;
+    const biz = await this.bizFields(bizNo);
     const hasCoordinates = dto.lat != null && dto.lng != null;
     const found = hasCoordinates ? null : await this.geocoding.geocode(dto.address);
     const academy = await this.prisma.academy.create({
       data: {
         ownerId,
-        ...dto,
+        ...rest,
+        ...biz,
+        ownerTitle: ownerTitle?.trim() || null,
+        // 마법사에서 만들면 다음 단계(운영 방식)부터. 새 학원은 운영팀 확인 전까지 하루 발송 상한이 있다(verifiedAt 비움)
+        onboardingStep: onboarding ? 2 : null,
         lat: dto.lat ?? found?.lat ?? DEFAULT_COORDINATES.lat,
         lng: dto.lng ?? found?.lng ?? DEFAULT_COORDINATES.lng,
       },
     });
+    // 새 학원은 운영팀이 확인해야 하루 발송 상한이 풀린다 → 운영자에게 알린다
+    const base = (this.config.get<string>('WEB_BASE_URL') ?? '').replace(/\/$/, '');
+    void this.mail.notifyAdmins(
+      `[에듀픽] 새 학원 등록 · ${academy.name}`,
+      [
+        `새 학원이 등록됐어요. 확인하면 하루 발송 상한(50건)이 풀려요.`,
+        '',
+        `- 학원: ${academy.name} (${academy.categories.join(', ')})`,
+        `- 주소: ${academy.address}`,
+        `- 등록한 사람 직함: ${academy.ownerTitle ?? '-'}`,
+        `- 사업자등록번호: ${academy.bizNo ?? '없음'}${academy.bizStatus ? ` (국세청: ${academy.bizStatus})` : ''}`,
+        '',
+        `확인하기: ${base}/admin/academies/${academy.id}`,
+      ].join('\n'),
+    );
     return { ...academy, locationFound: hasCoordinates || Boolean(found) };
   }
 
@@ -395,7 +432,12 @@ export class AcademyService {
     }
 
     // 주소가 바뀌었고 좌표를 따로 주지 않았으면 새 주소로 다시 찾는다(못 찾으면 원래 좌표 유지)
-    const data: Partial<CreateAcademyDto> = { ...dto };
+    const { onboarding: _onboarding, bizNo, ownerTitle, ...rest } = dto;
+    const data: Prisma.AcademyUpdateInput & { lat?: number; lng?: number } = {
+      ...rest,
+      ...(await this.bizFields(bizNo)),
+      ...(ownerTitle !== undefined && academy.ownerId === userId ? { ownerTitle: ownerTitle.trim() || null } : {}),
+    };
     let locationFound = true;
     if (dto.address && dto.address.trim() !== academy.address && (dto.lat == null || dto.lng == null)) {
       const found = await this.geocoding.geocode(dto.address);
@@ -413,6 +455,20 @@ export class AcademyService {
       where: { id: academyId },
       data,
     });
+    // 입금 계좌가 바뀌면 운영자에게 알린다(가짜 계좌로 바꿔치기 대비). 처음 넣는 것은 알리지 않는다
+    if (!academy.isDemo && academy.bankAccount && updated.bankAccount !== academy.bankAccount) {
+      void this.mail.notifyAdmins(
+        `[에듀픽] 입금 계좌 변경 · ${updated.name}`,
+        [
+          `${updated.name} 학원의 수강료 입금 계좌가 바뀌었어요.`,
+          '',
+          `- 전: ${academy.bankName ?? ''} ${academy.bankAccount} (${academy.bankHolder ?? ''})`,
+          `- 후: ${updated.bankName ?? ''} ${updated.bankAccount ?? '(지움)'} (${updated.bankHolder ?? ''})`,
+          '',
+          `학원 보기: ${(this.config.get<string>('WEB_BASE_URL') ?? '').replace(/\/$/, '')}/admin/academies/${academyId}`,
+        ].join('\n'),
+      );
+    }
     return { ...updated, locationFound };
   }
 

@@ -7,7 +7,7 @@ import { AdminGuard, SkipAdmin2fa } from './admin.guard';
 import { ADMIN_2FA_HEADER, AdminAuthService } from './admin-auth.service';
 import { AdminService } from './admin.service';
 import { AdminConsoleService, parsePicked } from './admin-console.service';
-import { AdminAcademyUpdateDto, AdminErrorResolveDto, AdminOtpVerifyDto, AdminRequestUpdateDto, AdminStudentUpdateDto } from './dto/admin.dto';
+import { AdminAcademyUpdateDto, AdminErrorResolveDto, AdminOtpVerifyDto, AdminRequestUpdateDto, AdminStudentUpdateDto, AdminVerifyAcademyDto } from './dto/admin.dto';
 
 const adminUserId = (req: Request) => String((req as unknown as { user: { id: string } }).user.id);
 const adminEmail = (req: Request) => String((req as unknown as { user: { email: string } }).user.email).toLowerCase();
@@ -68,6 +68,12 @@ export class AdminController {
   @ApiOperation({ summary: '학원 정보 고치기(이유 필수, 작업 기록)' })
   updateAcademy(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string, @Body() dto: AdminAcademyUpdateDto) {
     return this.console.updateAcademy(adminEmail(req), academyId, dto);
+  }
+
+  @Patch('academies/:academyId/verify')
+  @ApiOperation({ summary: '새 학원 확인(하루 발송 상한 해제) / 확인 취소' })
+  verifyAcademy(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string, @Body() dto: AdminVerifyAcademyDto) {
+    return this.console.verifyAcademy(adminEmail(req), academyId, dto.verified, dto.reason);
   }
 
   @Patch('students/:studentId')

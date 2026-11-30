@@ -1,12 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, ChevronRight, MapPin, Phone, Plus } from "lucide-react";
 import { LoginRequiredCard } from "@/components/auth/LoginRequiredCard";
 import { SwitchToTeacherCard } from "@/components/teacher/SwitchToTeacherCard";
-import { Button } from "@/components/ui/Button";
+import { Button, ButtonLink } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Notice, Sheet } from "@/components/ui/Feedback";
 import { Field, Input, Textarea } from "@/components/ui/Field";
@@ -220,7 +219,6 @@ function AcademyForm({
 }
 
 export default function StudioAcademiesPage() {
-  const router = useRouter();
   const { mounted, canUseProtectedApi } = useProtectedPage();
   const user = useAuth((state) => state.user);
   const isOperator = isOperatorRole(user?.role);
@@ -242,10 +240,13 @@ export default function StudioAcademiesPage() {
   } else if (!isOperator) {
     body = <SwitchToTeacherCard />;
   } else if (isFirst) {
-    // 처음 등록: 시트 없이 바로 입력 화면을 보여 준다
+    // 처음 등록은 학원 시작 마법사에서
     body = (
       <Card className="mt-5">
-        <AcademyForm editing={null} onDone={() => router.push("/studio")} />
+        <p className="text-[15px] font-semibold text-text-primary">아직 등록한 학원이 없어요</p>
+        <ButtonLink href="/studio/start" className="mt-3 w-full">
+          학원 시작하기
+        </ButtonLink>
       </Card>
     );
   } else {
@@ -290,9 +291,9 @@ export default function StudioAcademiesPage() {
 
       {!isFirst && mounted && canUseProtectedApi && isOperator && !academies.isLoading ? (
         <StickyActionBar>
-          <Button size="lg" variant="outline" className="w-full" onClick={() => setEditing("new")}>
+          <ButtonLink size="lg" variant="outline" className="w-full" href="/studio/start?new=1">
             <Plus size={18} /> 학원 하나 더 등록하기
-          </Button>
+          </ButtonLink>
         </StickyActionBar>
       ) : null}
 

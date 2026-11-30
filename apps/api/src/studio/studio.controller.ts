@@ -14,12 +14,18 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
+import { AcademyRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import {
   BusRouteDto,
   ShuttleNotifyDto,
   ShuttleSetupGuideDto,
   CreateSupportRequestDto,
+  OnboardingStepDto,
+  JoinRequestDto,
+  JoinDecisionDto,
+  DemoAcademyDto,
+  MemberTitleDto,
   VehicleDto,
   JoinSettingsDto,
   MoveWaitlistDto,
@@ -51,6 +57,7 @@ import {
   PayDaySettingsDto,
   TransferOwnerDto,
 } from './dto/studio.dto';
+import { OnboardingService } from './onboarding.service';
 import { SupportService } from './support.service';
 import { TeamService } from './team.service';
 import { StudioService } from './studio.service';
@@ -78,7 +85,70 @@ export class StudioController {
     private readonly bus: BusService,
     private readonly team: TeamService,
     private readonly support: SupportService,
+    private readonly onboarding: OnboardingService,
   ) {}
+
+  // ─── 처음 설정·합류 요청·체험 학원 ───
+
+  @Get('academy-duplicates')
+  @ApiOperation({ summary: '같은 학원이 이미 있는지(학원 전화, 또는 이름+주소). 상대 학원은 이름과 동네만' })
+  academyDuplicates(@Req() req: Request, @Query('name') name?: string, @Query('phone') phone?: string, @Query('address') address?: string) {
+    return this.onboarding.duplicates(userId(req), { name, phone, address });
+  }
+
+  @Put('academies/:academyId/onboarding')
+  @ApiOperation({ summary: '처음 설정 마법사 단계 저장(null이면 끝)' })
+  onboardingStep(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string, @Body() dto: OnboardingStepDto) {
+    return this.onboarding.setStep(userId(req), academyId, dto.step ?? null);
+  }
+
+  @Post('academies/:academyId/join-requests')
+  @ApiOperation({ summary: '이미 등록된 학원에 합류 요청' })
+  requestJoin(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string, @Body() dto: JoinRequestDto) {
+    return this.onboarding.requestJoin(userId(req), academyId, dto.title, dto.message);
+  }
+
+  @Get('join-requests/mine')
+  @ApiOperation({ summary: '내가 보낸 합류 요청' })
+  myJoinRequests(@Req() req: Request) {
+    return this.onboarding.myJoinRequests(userId(req));
+  }
+
+  @Get('academies/:academyId/join-requests')
+  @ApiOperation({ summary: '학원에 온 합류 요청(학원 관리자·관리자)' })
+  academyJoinRequests(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string) {
+    return this.onboarding.academyJoinRequests(userId(req), academyId);
+  }
+
+  @Post('join-requests/:requestId/decision')
+  @ApiOperation({ summary: '합류 요청 승인(권한 고르기)·거절' })
+  decideJoin(@Req() req: Request, @Param('requestId', ParseUUIDPipe) requestId: string, @Body() dto: JoinDecisionDto) {
+    return this.onboarding.decideJoinRequest(userId(req), requestId, dto.approve, dto.role as AcademyRole | undefined);
+  }
+
+  @Get('demo-academies/kinds')
+  @ApiOperation({ summary: '체험 학원 종류' })
+  demoKinds() {
+    return this.onboarding.demoKinds();
+  }
+
+  @Post('demo-academies')
+  @ApiOperation({ summary: '체험 학원 만들기(가짜 데이터, 발송은 기록만). 10초쯤 걸린다' })
+  createDemo(@Req() req: Request, @Body() dto: DemoAcademyDto) {
+    return this.onboarding.createDemo(userId(req), dto.kind);
+  }
+
+  @Delete('demo-academies/:academyId')
+  @ApiOperation({ summary: '내 체험 학원 지우기' })
+  removeDemo(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string) {
+    return this.onboarding.removeDemo(userId(req), academyId);
+  }
+
+  @Put('academies/:academyId/members/me/title')
+  @ApiOperation({ summary: '이 학원에서 내 직함(원장·실장·강사 등)' })
+  myTitle(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string, @Body() dto: MemberTitleDto) {
+    return this.team.setMyTitle(userId(req), academyId, dto.title);
+  }
 
   @Get('messaging/status')
   @ApiOperation({ summary: '발송 채널 상태 (테스트 모드 / 알림톡 사용 여부)' })

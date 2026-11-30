@@ -62,6 +62,7 @@ export function smsByteLength(text: string) {
  */
 export function friendlySendError(raw: string | null | undefined): string {
   const text = (raw ?? '').toLowerCase();
+  if (/daily_limit|발송 한도/.test(text)) return '새 학원은 운영팀 확인 전까지 하루 50건까지 보낼 수 있어요. 내일 다시 보내거나 ‘운영팀에 요청하기’로 확인을 요청해 주세요';
   if (/수신\s*거부|reject|spam|block|차단/.test(text)) return '학부모가 문자를 받지 않도록 막아 두었어요(수신 거부)';
   if (/결번|없는\s*번호|invalid|not\s*exist|unknown|형식|number/.test(text)) return '없는 번호이거나 번호가 잘못됐어요. 번호를 확인해 주세요';
   if (/잔액|balance|insufficient|point|충전/.test(text)) return '문자 충전 잔액이 부족해요(운영자에게 알려 주세요)';

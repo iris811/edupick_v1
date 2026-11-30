@@ -6,13 +6,13 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AcademyAccessService } from './academy-access.service';
 
 const INVITE_DAYS = 7;
-export const ROLE_LABEL: Record<AcademyRole, string> = { OWNER: '원장', MANAGER: '관리자', TEACHER: '강사' };
+export const ROLE_LABEL: Record<AcademyRole, string> = { OWNER: '학원 관리자', MANAGER: '관리자', TEACHER: '강사' };
 
 /**
  * 한 학원을 여러 선생님이 함께 쓴다.
- * - 원장(OWNER)·관리자(MANAGER)가 초대 링크를 만들고, 선생님이 로그인한 뒤 링크를 열어 들어온다.
+ * - 학원 관리자(OWNER)·관리자(MANAGER)가 초대 링크를 만들고, 선생님이 로그인한 뒤 링크를 열어 들어온다.
  * - 강사(TEACHER)는 담당 반(Class.instructorId)만 본다. 반 배정은 이 화면에서 한다.
- * - 관리자는 강사만 초대·관리할 수 있다. 관리자 초대·역할 변경은 원장만.
+ * - 관리자는 강사만 초대·관리할 수 있다. 관리자 초대·역할 변경은 학원 관리자만.
  */
 @Injectable()
 export class TeamService {
@@ -32,6 +32,7 @@ export class TeamService {
     const academy = await this.prisma.academy.findUniqueOrThrow({
       where: { id: academyId },
       select: {
+        ownerTitle: true,
         owner: { select: { id: true, name: true, email: true } },
         members: { include: { user: { select: { id: true, name: true, email: true } } }, orderBy: { createdAt: 'asc' } },
         classes: { where: { status: { not: 'CLOSED' } }, select: { id: true, name: true, instructorId: true }, orderBy: { createdAt: 'asc' } },
@@ -40,10 +41,10 @@ export class TeamService {
     });
     const classesOf = (id: string) => academy.classes.filter((item) => item.instructorId === id).map((item) => item.id);
     const people = [
-      { memberId: null as string | null, ...academy.owner, role: AcademyRole.OWNER },
+      { memberId: null as string | null, ...academy.owner, role: AcademyRole.OWNER, title: academy.ownerTitle },
       ...academy.members
         .filter((member) => member.userId !== academy.owner.id)
-        .map((member) => ({ memberId: member.id, ...member.user, role: member.role })),
+        .map((member) => ({ memberId: member.id, ...member.user, role: member.role, title: member.title })),
     ];
     return {
       myRole: me.role,
@@ -60,8 +61,8 @@ export class TeamService {
 
   async createInvite(userId: string, academyId: string, role: AcademyRole) {
     const me = await this.access.assert(userId, academyId, 'MANAGER');
-    if (role === AcademyRole.OWNER) throw new BadRequestException('원장은 초대할 수 없어요.');
-    if (role === AcademyRole.MANAGER && me.role !== AcademyRole.OWNER) throw new ForbiddenException('관리자 초대는 원장만 할 수 있어요.');
+    if (role === AcademyRole.OWNER) throw new BadRequestException('학원 관리자는 초대할 수 없어요. 들어온 뒤 ‘학원 관리자 넘기기’를 써 주세요.');
+    if (role === AcademyRole.MANAGER && me.role !== AcademyRole.OWNER) throw new ForbiddenException('관리자 초대는 학원 관리자만 할 수 있어요.');
     const invite = await this.prisma.academyInvite.create({
       data: {
         academyId,
@@ -86,11 +87,11 @@ export class TeamService {
   async inviteInfo(code: string) {
     const invite = await this.prisma.academyInvite.findUnique({
       where: { code },
-      include: { academy: { select: { name: true, owner: { select: { name: true } } } } },
+      include: { academy: { select: { name: true, ownerTitle: true, owner: { select: { name: true } } } } },
     });
     if (!invite) throw new NotFoundException('초대 링크를 찾을 수 없어요. 학원에 새 링크를 받아 주세요.');
     const status = invite.usedAt ? 'USED' : invite.expiresAt < new Date() ? 'EXPIRED' : 'OPEN';
-    return { academyId: invite.academyId, academyName: invite.academy.name, ownerName: invite.academy.owner.name, role: invite.role, roleLabel: ROLE_LABEL[invite.role], status, expiresAt: invite.expiresAt };
+    return { academyId: invite.academyId, academyName: invite.academy.name, ownerName: invite.academy.owner.name, ownerTitle: invite.academy.ownerTitle, role: invite.role, roleLabel: ROLE_LABEL[invite.role], status, expiresAt: invite.expiresAt };
   }
 
   async accept(userId: string, code: string) {
@@ -116,15 +117,15 @@ export class TeamService {
     // 본인이 나가는 것은 누구나 할 수 있다
     if (member.userId === userId) return { member, me: null };
     const me = await this.access.assert(userId, member.academyId, 'MANAGER');
-    if (me.role !== AcademyRole.OWNER && member.role !== AcademyRole.TEACHER) throw new ForbiddenException('관리자는 원장만 바꿀 수 있어요.');
+    if (me.role !== AcademyRole.OWNER && member.role !== AcademyRole.TEACHER) throw new ForbiddenException('관리자는 학원 관리자만 바꿀 수 있어요.');
     return { member, me };
   }
 
   async updateRole(userId: string, memberId: string, role: AcademyRole) {
     const { member, me } = await this.loadMember(userId, memberId);
     if (!me) throw new ForbiddenException('내 역할은 바꿀 수 없어요.');
-    if (role === AcademyRole.OWNER) throw new BadRequestException('원장으로 바꿀 수 없어요.');
-    if (role === AcademyRole.MANAGER && me.role !== AcademyRole.OWNER) throw new ForbiddenException('관리자 지정은 원장만 할 수 있어요.');
+    if (role === AcademyRole.OWNER) throw new BadRequestException('학원 관리자로는 바꿀 수 없어요. ‘학원 관리자 넘기기’를 써 주세요.');
+    if (role === AcademyRole.MANAGER && me.role !== AcademyRole.OWNER) throw new ForbiddenException('관리자 지정은 학원 관리자만 할 수 있어요.');
     return this.prisma.academyMember.update({ where: { id: member.id }, data: { role } });
   }
 
@@ -139,12 +140,12 @@ export class TeamService {
   }
 
   /**
-   * 원장 넘기기: 원장만, 이 학원 선생님(관리자·강사)에게. 넘긴 사람은 관리자로 남는다.
-   * 되돌리려면 새 원장이 다시 넘겨야 한다.
+   * 학원 관리자 넘기기: 학원 관리자만, 이 학원 선생님(관리자·강사)에게. 넘긴 사람은 관리자로 남는다.
+   * 되돌리려면 새 학원 관리자가 다시 넘겨야 한다.
    */
   async transferOwner(userId: string, academyId: string, targetUserId: string) {
     await this.access.assert(userId, academyId, 'OWNER');
-    if (targetUserId === userId) throw new BadRequestException('이미 원장이에요.');
+    if (targetUserId === userId) throw new BadRequestException('이미 학원 관리자예요.');
     const target = await this.prisma.academyMember.findUnique({
       where: { academyId_userId: { academyId, userId: targetUserId } },
       include: { user: { select: { name: true } } },
@@ -158,7 +159,7 @@ export class TeamService {
         create: { academyId, userId, role: AcademyRole.MANAGER },
         update: { role: AcademyRole.MANAGER },
       }),
-      // 쓰지 않은 관리자 초대 링크는 새 원장이 다시 정하도록 지운다
+      // 쓰지 않은 관리자 초대 링크는 새 학원 관리자가 다시 정하도록 지운다
       this.prisma.academyInvite.deleteMany({ where: { academyId, usedAt: null, role: AcademyRole.MANAGER } }),
     ]);
     return { ownerName: target.user.name };
@@ -177,5 +178,14 @@ export class TeamService {
       this.prisma.class.updateMany({ where: { academyId, id: { in: ids } }, data: { instructorId: teacherId } }),
     ]);
     return { classIds: ids };
+  }
+
+  /** 이 학원에서 내 직함(원장·실장·강사·직접 쓴 말). 학원 관리자는 학원에, 선생님은 자기 멤버 정보에 저장 */
+  async setMyTitle(userId: string, academyId: string, title: string) {
+    const me = await this.access.assert(userId, academyId, 'TEACHER');
+    const value = title.trim() || null;
+    if (me.role === AcademyRole.OWNER) await this.prisma.academy.update({ where: { id: academyId }, data: { ownerTitle: value } });
+    else await this.prisma.academyMember.update({ where: { academyId_userId: { academyId, userId } }, data: { title: value } });
+    return { title: value };
   }
 }

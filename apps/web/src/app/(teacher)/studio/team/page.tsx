@@ -7,12 +7,12 @@ import { StudioPageShell } from "@/components/teacher/StudioPageShell";
 import { StatusBadge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ConfirmSheet, Notice, SegmentedTabs, Sheet, Toast, type ToastMessage } from "@/components/ui/Feedback";
-import { Field } from "@/components/ui/Field";
+import { Field, Input } from "@/components/ui/Field";
 import { FilterChip } from "@/components/ui/FilterChip";
 import { Section, Skeleton } from "@/components/ui/Layout";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { type AcademyRole, ROLE_LABEL, shortDate, type StudioAcademy } from "@/lib/studio";
+import { type AcademyRole, ROLE_LABEL, shortDate, type StudioAcademy, TITLE_CHOICES } from "@/lib/studio";
 
 interface TeamMember {
   memberId: string | null;
@@ -20,7 +20,18 @@ interface TeamMember {
   name: string;
   email: string | null;
   role: AcademyRole;
+  /** 직함(원장·실장·강사·직접 쓴 말) */
+  title: string | null;
   classIds: string[];
+}
+
+interface JoinRequest {
+  id: string;
+  title: string | null;
+  message: string | null;
+  createdAt: string;
+  name: string | null;
+  email: string | null;
 }
 
 interface TeamBoard {
@@ -73,7 +84,7 @@ function MemberSheet({
   onSaveClasses: (classIds: string[]) => void;
   onRole: (role: "MANAGER" | "TEACHER") => void;
   onRemove: () => void;
-  /** 원장만: 이 선생님에게 원장 넘기기 */
+  /** 학원 관리자만: 이 선생님에게 학원 관리자 넘기기 */
   onTransfer?: () => void;
 }) {
   const [picked, setPicked] = useState<string[]>(member.classIds);
@@ -111,7 +122,7 @@ function MemberSheet({
             </div>
           )}
           <p className="mt-2 text-xs text-text-tertiary">
-            {member.role === "TEACHER" ? "강사는 여기서 고른 반의 원생·출결·공지만 봐요." : "원장·관리자는 모든 반을 봐요. 담당 반은 표시용이에요."}
+            {member.role === "TEACHER" ? "강사는 여기서 고른 반의 원생·출결·공지만 봐요." : "학원 관리자·관리자는 모든 반을 봐요. 담당 반은 표시용이에요."}
           </p>
         </div>
         {moving.length > 0 ? (
@@ -124,7 +135,7 @@ function MemberSheet({
         </Button>
         {onTransfer ? (
           <Button variant="outline" className="w-full" onClick={onTransfer}>
-            {member.name} 선생님에게 원장 넘기기
+            {member.name} 선생님에게 학원 관리자 넘기기
           </Button>
         ) : null}
         {member.role !== "OWNER" && member.memberId && canEditRole ? (
@@ -134,6 +145,97 @@ function MemberSheet({
         ) : null}
       </div>
     </Sheet>
+  );
+}
+
+/** 같은 학원이라며 들어온 합류 요청: 권한을 골라 승인하거나 거절 */
+function JoinRequests({ academy, isOwner, onDone, onError }: { academy: StudioAcademy; isOwner: boolean; onDone: (text: string) => void; onError: (error: unknown) => void }) {
+  const queryClient = useQueryClient();
+  const key = ["academy-join-requests", academy.id];
+  const list = useQuery({ queryKey: key, queryFn: () => api.get<JoinRequest[]>(`/studio/academies/${academy.id}/join-requests`) });
+  const [roles, setRoles] = useState<Record<string, "TEACHER" | "MANAGER">>({});
+  const decide = useMutation({
+    mutationFn: ({ request, approve }: { request: JoinRequest; approve: boolean }) =>
+      api.post(`/studio/join-requests/${request.id}/decision`, { approve, role: roles[request.id] ?? "TEACHER" }),
+    onSuccess: (_data, { request, approve }) => {
+      void queryClient.invalidateQueries({ queryKey: key });
+      onDone(approve ? `${request.name ?? "선생님"}을(를) ${ROLE_LABEL[roles[request.id] ?? "TEACHER"]}(으)로 승인했어요. 이제 이 학원을 함께 써요.` : `${request.name ?? "선생님"}의 합류 요청을 거절했어요.`);
+    },
+    onError,
+  });
+  if (!list.data?.length) return null;
+  return (
+    <Section title={`합류 요청 ${list.data.length}건`}>
+      <ul className="space-y-2">
+        {list.data.map((request) => (
+          <li key={request.id} className="rounded-2xl bg-surface px-4 py-3 shadow-card">
+            <p className="text-[15px] font-semibold text-text-primary">
+              {request.name ?? "이름 없음"}
+              {request.title ? <span className="ml-1.5 text-sm font-normal text-text-secondary">{request.title}</span> : null}
+            </p>
+            <p className="text-sm text-text-secondary">
+              {request.email ?? ""} · {shortDate(request.createdAt)} 요청
+            </p>
+            {request.message ? <p className="mt-1 text-sm text-text-primary">{request.message}</p> : null}
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <FilterChip selected={(roles[request.id] ?? "TEACHER") === "TEACHER"} onClick={() => setRoles({ ...roles, [request.id]: "TEACHER" })}>
+                강사로
+              </FilterChip>
+              {isOwner ? (
+                <FilterChip selected={roles[request.id] === "MANAGER"} onClick={() => setRoles({ ...roles, [request.id]: "MANAGER" })}>
+                  관리자로
+                </FilterChip>
+              ) : null}
+              <Button size="sm" className="ml-auto" disabled={decide.isPending} onClick={() => decide.mutate({ request, approve: true })}>
+                승인
+              </Button>
+              <Button size="sm" variant="ghost" disabled={decide.isPending} onClick={() => decide.mutate({ request, approve: false })}>
+                거절
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+/** 이 학원에서 내 직함 */
+function MyTitle({ academy, current, onSaved, onError }: { academy: StudioAcademy; current: string | null; onSaved: () => void; onError: (error: unknown) => void }) {
+  const [open, setOpen] = useState(false);
+  const preset = (TITLE_CHOICES as readonly string[]).includes(current ?? "") ? (current as string) : current ? "기타" : "";
+  const [choice, setChoice] = useState(preset);
+  const [custom, setCustom] = useState(preset === "기타" ? (current ?? "") : "");
+  const save = useMutation({
+    mutationFn: () => api.put(`/studio/academies/${academy.id}/members/me/title`, { title: choice === "기타" ? custom.trim() : choice }),
+    onSuccess: () => {
+      setOpen(false);
+      onSaved();
+    },
+    onError,
+  });
+  return (
+    <>
+      <p className="mt-4 px-1 text-sm text-text-secondary">
+        내 직함: <b className="text-text-primary">{current ?? "정하지 않음"}</b>{" "}
+        <button type="button" className="font-medium text-primary" onClick={() => setOpen(true)}>
+          바꾸기
+        </button>
+      </p>
+      <Sheet open={open} onClose={() => setOpen(false)} title="내 직함" description="선생님 목록과 기록에 이름 옆에 보여요. 권한(학원 관리자·관리자·강사)은 바뀌지 않아요.">
+        <div className="flex flex-wrap gap-1.5">
+          {[...TITLE_CHOICES, "기타"].map((item) => (
+            <FilterChip key={item} selected={choice === item} onClick={() => setChoice(item)}>
+              {item}
+            </FilterChip>
+          ))}
+        </div>
+        {choice === "기타" ? <Input className="mt-2" value={custom} maxLength={20} onChange={(e) => setCustom(e.target.value)} placeholder="예: 행정 담당, 코치" aria-label="직함 직접 입력" /> : null}
+        <Button size="lg" className="mt-4 w-full" disabled={!choice || (choice === "기타" && !custom.trim()) || save.isPending} onClick={() => save.mutate()}>
+          저장
+        </Button>
+      </Sheet>
+    </>
   );
 }
 
@@ -207,7 +309,7 @@ function TeamView({ academy }: { academy: StudioAcademy }) {
     mutationFn: (member: TeamMember) => api.post(`/studio/academies/${academy.id}/transfer-owner`, { userId: member.id }),
     onSuccess: (_data, member) => {
       setTransferring(null);
-      setToast({ tone: "success", text: `${member.name} 선생님이 원장이 됐어요. 나는 관리자로 남아요.` });
+      setToast({ tone: "success", text: `${member.name} 선생님이 학원 관리자가 됐어요. 나는 관리자로 남아요.` });
       refresh();
     },
     onError,
@@ -223,8 +325,12 @@ function TeamView({ academy }: { academy: StudioAcademy }) {
   return (
     <>
       <Notice tone="info" className="mt-4">
-        같은 학원을 여러 선생님이 함께 써요. <b>관리자</b>는 원장님과 같은 화면을, <b>강사</b>는 담당 반의 출결·원생·공지만 봐요. 수납은 원장·관리자만 해요.
+        같은 학원을 여러 선생님이 함께 써요. <b>학원 관리자</b>(한 명)는 학원을 만든 사람으로 선생님 관리와 넘기기를 하고, <b>관리자</b>는 수납을 포함한 같은 화면을, <b>강사</b>는 담당 반의 출결·원생·공지만 봐요. 직함(원장·실장 등)은 권한과 따로 정해요.
       </Notice>
+
+      <JoinRequests academy={academy} isOwner={isOwner} onDone={(text) => { setToast({ tone: "success", text }); refresh(); }} onError={onError} />
+
+      <MyTitle academy={academy} current={data.members.find((member) => member.id === me?.id)?.title ?? null} onSaved={() => { setToast({ tone: "success", text: "내 직함을 바꿨어요." }); refresh(); }} onError={onError} />
 
       <Section title={`선생님 ${data.members.length}명`}>
         <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-surface shadow-card">
@@ -241,6 +347,7 @@ function TeamView({ academy }: { academy: StudioAcademy }) {
                       {member.name}
                       {member.id === me?.id ? " (나)" : ""}
                     </span>
+                    {member.title ? <span className="shrink-0 text-sm text-text-secondary">{member.title}</span> : null}
                     <StatusBadge tone={member.role === "TEACHER" ? "neutral" : "info"}>{ROLE_LABEL[member.role]}</StatusBadge>
                   </span>
                   <span className="mt-0.5 block truncate text-sm text-text-secondary">
@@ -302,7 +409,7 @@ function TeamView({ academy }: { academy: StudioAcademy }) {
           <p className="text-sm leading-6 text-text-secondary">
             {inviteRole === "TEACHER"
               ? "강사는 담당 반의 출결·원생·공지·휴강 알림만 써요. 들어온 뒤 담당 반을 정해 주세요."
-              : "관리자는 원장님과 같은 화면(수납 포함)을 써요. 선생님 관리는 강사만 할 수 있어요."}
+              : "관리자는 학원 관리자와 같은 화면(수납 포함)을 써요. 선생님 관리는 강사만 할 수 있어요."}
           </p>
           <Button size="lg" className="w-full" disabled={invite.isPending} onClick={() => invite.mutate()}>
             {invite.isPending ? "만드는 중…" : `${ROLE_LABEL[inviteRole]} 초대 링크 만들기`}
@@ -347,9 +454,9 @@ function TeamView({ academy }: { academy: StudioAcademy }) {
       <ConfirmSheet
         open={transferring !== null}
         tone="danger"
-        title={`${transferring?.name ?? ""} 선생님에게 원장을 넘길까요?`}
-        description="새 원장이 선생님 관리(관리자 지정·내보내기)와 원장 넘기기를 하게 돼요. 나는 관리자로 남아 수납·원생·공지는 그대로 쓸 수 있어요. 되돌리려면 새 원장이 다시 넘겨 줘야 해요."
-        confirmLabel="원장 넘기기"
+        title={`${transferring?.name ?? ""} 선생님에게 학원 관리자를 넘길까요?`}
+        description="새 학원 관리자가 선생님 관리(관리자 지정·내보내기)와 학원 관리자 넘기기를 하게 돼요. 나는 관리자로 남아 수납·원생·공지는 그대로 쓸 수 있어요. 되돌리려면 새 학원 관리자가 다시 넘겨 줘야 해요."
+        confirmLabel="학원 관리자 넘기기"
         busy={transfer.isPending}
         onClose={() => setTransferring(null)}
         onConfirm={() => transferring && transfer.mutate(transferring)}

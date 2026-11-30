@@ -489,3 +489,28 @@ export class CreateSupportRequestDto {
   @ApiProperty({ enum: SUPPORT_CATEGORIES }) @IsIn(SUPPORT_CATEGORIES) category!: (typeof SUPPORT_CATEGORIES)[number];
   @IsString() @MinLength(5, { message: '무엇을 도와 드릴지 조금 더 적어 주세요(5자 이상).' }) @MaxLength(2000) content!: string;
 }
+
+// ─── 처음 설정·합류 요청·체험 학원 ───
+
+export class OnboardingStepDto {
+  /** 다음에 할 단계(2~5). null이면 마법사 끝 */
+  @IsOptional() @IsInt() @Min(2) @Max(5) step!: number | null;
+}
+
+export class JoinRequestDto {
+  @IsOptional() @IsString() @MaxLength(20) title?: string;
+  @IsOptional() @IsString() @MaxLength(300) message?: string;
+}
+
+export class JoinDecisionDto {
+  @IsBoolean() approve!: boolean;
+  @IsOptional() @IsIn(['MANAGER', 'TEACHER']) role?: 'MANAGER' | 'TEACHER';
+}
+
+export class DemoAcademyDto {
+  @IsString() @MaxLength(20) kind!: string;
+}
+
+export class MemberTitleDto {
+  @IsString() @MaxLength(20) title!: string;
+}

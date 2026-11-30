@@ -6,6 +6,7 @@ import {
   IsBoolean,
   IsArray,
 } from 'class-validator';
+import { MaxLength } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateAcademyDto {
@@ -88,4 +89,21 @@ export class CreateAcademyDto {
   @IsOptional()
   @IsNumber()
   monthlyFeeMax?: number;
+
+  @ApiPropertyOptional({ description: '학원 관리자(만든 사람)의 직함: 원장, 실장, 강사, 직접 쓴 말', example: '실장' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  ownerTitle?: string;
+
+  @ApiPropertyOptional({ description: '사업자등록번호(선택, 숫자 10자리)', example: '123-45-67890' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  bizNo?: string;
+
+  @ApiPropertyOptional({ description: '처음 설정 마법사에서 만들면 true(다음 단계부터 이어서 한다)' })
+  @IsOptional()
+  @IsBoolean()
+  onboarding?: boolean;
 }

@@ -21,8 +21,8 @@ export interface AcademyAccess {
 
 export const FORBIDDEN_TEXT: Record<Need, string> = {
   TEACHER: '이 학원에 대한 권한이 없습니다.',
-  MANAGER: '원장·관리자만 할 수 있어요.',
-  OWNER: '원장만 할 수 있어요.',
+  MANAGER: '학원 관리자·관리자만 할 수 있어요.',
+  OWNER: '학원 관리자만 할 수 있어요.',
 };
 
 @Injectable()

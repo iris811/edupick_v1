@@ -25,11 +25,13 @@ export const MESSAGE_KIND_LABEL: Record<string, string> = {
   WAITLIST: "대기자",
   SHUTTLE: "차량",
 };
-export const ROLE_LABEL: Record<string, string> = { OWNER: "원장", MANAGER: "관리자", TEACHER: "강사" };
+export const ROLE_LABEL: Record<string, string> = { OWNER: "학원 관리자", MANAGER: "관리자", TEACHER: "강사" };
 
 export const AUDIT_ACTION_LABEL: Record<string, string> = {
   "academy.view": "학원 열람",
   "academy.update": "학원 정보 수정",
+  "academy.verify": "새 학원 확인",
+  "academy.unverify": "학원 확인 취소",
   "student.update": "원생 정보 수정",
   "request.update": "요청 답변·상태",
   "error.resolve": "오류 해결 표시",

@@ -31,17 +31,31 @@ test.describe("강사 핵심 흐름", () => {
       await page.getByLabel("비밀번호", { exact: true }).fill("e2e-password-1");
       await page.getByRole("checkbox").check();
       await page.getByRole("button", { name: "이메일로 회원가입" }).click();
-      await expect(page).toHaveURL(/\/studio$/);
+      // 학원이 없으면 학원 시작 마법사로 간다
+      await expect(page).toHaveURL(/\/studio\/start$/);
       token = await accessToken(page);
 
-      // 2. 학원 등록 (처음이면 바로 입력 화면)
-      await expect(page.getByText("먼저 학원을 등록해 주세요")).toBeVisible();
-      await page.getByRole("link", { name: "학원 등록하기" }).click();
+      // 2. 학원 시작 마법사: 1단계(학원 기본)만 하고 나머지는 건너뛴다
+      await expect(page.getByRole("heading", { name: "어떤 학원인가요?" })).toBeVisible();
       await page.getByLabel("학원 이름").fill("자동 테스트 피아노");
-      await page.getByLabel("가르치는 분야").fill("피아노");
+      await page.getByRole("button", { name: "피아노", exact: true }).click();
       await page.getByLabel("주소").fill("서울 서초구 서초대로 1");
-      await page.getByRole("button", { name: "학원 등록하기" }).click();
+      await page.getByLabel("학원 대표 전화").fill(`02${String(Date.now()).slice(-8)}`);
+      await page.getByRole("button", { name: "실장", exact: true }).click();
+      await page.getByRole("button", { name: "학원 만들기" }).click();
+      await expect(page.getByRole("heading", { name: "수강료는 언제 받나요?" })).toBeVisible();
+      await page.getByRole("button", { name: "나중에 할게요" }).click();
+      await expect(page.getByRole("heading", { name: "원생을 불러올까요?" })).toBeVisible();
+      await page.getByRole("button", { name: "나중에 할게요" }).click();
+      await expect(page.getByRole("heading", { name: "수강료 받을 계좌" })).toBeVisible();
+      await page.getByRole("button", { name: "나중에 할게요" }).click();
+      await expect(page.getByRole("heading", { name: "함께 쓸 선생님이 있나요?" })).toBeVisible();
+      // 실장이 만들었으니 원장님 초대를 먼저 권한다
+      await expect(page.getByText(/원장님도 초대해 보세요/)).toBeVisible();
+      await page.getByRole("button", { name: "혼자 쓸게요" }).click();
       await expect(page).toHaveURL(/\/studio$/);
+      // 새 학원은 운영팀 확인 전 하루 발송 상한 안내가 보인다
+      await expect(page.getByText(/운영팀이 확인하기 전까지 학부모 메시지는 하루 50건까지/)).toBeVisible();
 
       // 3. 시작하기 체크리스트 → 입금 계좌
       await expect(page.getByText("시작하기 1/4")).toBeVisible();

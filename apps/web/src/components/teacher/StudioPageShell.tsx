@@ -1,6 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { Building2, Lock } from "lucide-react";
 import { ButtonLink } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Feedback";
@@ -18,7 +19,7 @@ interface StudioPageShellProps {
   /** 뒤로가기 링크. 하단 탭으로 오가는 화면은 비워 둔다 */
   backHref?: string;
   action?: ReactNode;
-  /** 원장·관리자만 쓰는 화면(수납·차량·대기·설정). 강사에게는 안내만 보인다 */
+  /** 학원 관리자·관리자만 쓰는 화면(수납·차량·대기·설정). 강사에게는 안내만 보인다 */
   managerOnly?: boolean;
   children: (academy: StudioAcademy) => ReactNode;
 }
@@ -34,6 +35,11 @@ export function StudioPageShell({ title, description, backHref, action, managerO
   const enabled = canUseProtectedApi && isOperator;
   const { query, academies, academy, select } = useStudioAcademies(enabled);
   const status = useMessagingStatus(enabled);
+  const router = useRouter();
+  const noAcademy = enabled && query.isSuccess && academies.length === 0;
+  useEffect(() => {
+    if (noAcademy) router.replace("/studio/start");
+  }, [noAcademy, router]);
 
   let body: ReactNode;
   if (!mounted || (enabled && query.isLoading)) {
@@ -59,8 +65,8 @@ export function StudioPageShell({ title, description, backHref, action, managerO
         className="mt-5"
         icon={<Building2 size={22} />}
         title="먼저 학원을 등록해 주세요"
-        description="원생, 수납, 공지는 학원 단위로 관리해요. 이름, 분야, 주소만 넣으면 바로 시작할 수 있어요."
-        action={<ButtonLink href="/studio/academies">학원 등록하기</ButtonLink>}
+        description="원생, 수납, 공지는 학원 단위로 관리해요. 학원 이름, 분야, 주소, 전화만 넣으면 바로 시작할 수 있어요."
+        action={<ButtonLink href="/studio/start">학원 시작하기</ButtonLink>}
       />
     );
   } else if (managerOnly && !canManage(academy)) {
@@ -68,7 +74,7 @@ export function StudioPageShell({ title, description, backHref, action, managerO
       <EmptyState
         className="mt-5"
         icon={<Lock size={22} />}
-        title="원장·관리자가 쓰는 화면이에요"
+        title="학원 관리자·관리자가 쓰는 화면이에요"
         description={`${academy.name}에서 ${ROLE_LABEL[academy.myRole]}는 담당 반의 출결, 원생, 공지를 볼 수 있어요.`}
         action={<ButtonLink href="/studio">홈으로</ButtonLink>}
       />
@@ -104,9 +110,17 @@ export function StudioPageShell({ title, description, backHref, action, managerO
         }
       />
 
+      {enabled && academy && !academy.isDemo && !academy.verifiedAt && canManage(academy) ? (
+        <Notice tone="info" className="mt-3 py-2">
+          새 학원이에요 · 운영팀이 확인하기 전까지 학부모 메시지는 하루 50건까지 보낼 수 있어요(보통 1영업일 안에 확인해요)
+        </Notice>
+      ) : null}
       {enabled && academy?.isDemo ? (
         <Notice tone="info" className="mt-3 py-2">
-          체험용 학원이에요 · 원생과 학부모는 예시이고, 카카오톡·문자는 실제로 나가지 않아요
+          체험용 학원이에요 · 원생과 학부모는 예시이고, 카카오톡·문자는 실제로 나가지 않아요{" "}
+          <a href="/studio/start?new=1" className="font-semibold underline">
+            내 학원 만들기
+          </a>
         </Notice>
       ) : enabled && status.data?.testMode ? (
         <Notice tone="warning" className="mt-3 py-2">

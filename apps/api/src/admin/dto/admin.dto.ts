@@ -46,6 +46,11 @@ export class AdminErrorResolveDto {
   @IsBoolean() resolved!: boolean;
 }
 
+export class AdminVerifyAcademyDto {
+  @IsBoolean() verified!: boolean;
+  @IsString() @MinLength(2, { message: '확인 이유를 적어 주세요.' }) @MaxLength(300) reason!: string;
+}
+
 export class AdminOtpVerifyDto {
   @Matches(/^\d{6}$/, { message: '인증번호 6자리를 넣어 주세요.' }) code!: string;
 }

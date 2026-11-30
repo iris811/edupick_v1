@@ -13,7 +13,7 @@ const teacherTabs: readonly TabItem[] = [
   { href: "/studio/notice", label: "공지", icon: Megaphone },
 ];
 
-/** 강사(TEACHER)에게는 수납 탭을 숨긴다(원장·관리자만) */
+/** 강사(TEACHER)에게는 수납 탭을 숨긴다(학원 관리자·관리자만) */
 export function TeacherNav() {
   const signedIn = useAuth((state) => Boolean(state.user));
   const { academy } = useStudioAcademies(signedIn);

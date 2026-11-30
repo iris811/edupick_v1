@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Phone, Search, UserPlus, UsersRound } from "lucide-react";
 import { StudioPageShell } from "@/components/teacher/StudioPageShell";
@@ -329,7 +329,7 @@ function EditStudentSheet({
     <>
       <Sheet open onClose={onClose} title={`${student.name} 정보`}>
         <div className="space-y-4">
-          {readOnly ? <Notice tone="info">원생 정보는 원장·관리자가 바꿀 수 있어요.</Notice> : <ShuttleLinkRow studentId={student.id} />}
+          {readOnly ? <Notice tone="info">원생 정보는 학원 관리자·관리자가 바꿀 수 있어요.</Notice> : <ShuttleLinkRow studentId={student.id} />}
           {attendance.data ? (
             <div className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-text-secondary">
               {monthLabel(month)} 출결 · 출석 <b className="text-success">{attendance.data.present}</b> · 지각{" "}
@@ -434,6 +434,14 @@ function RosterBoard({ academy }: { academy: StudioAcademy }) {
   const [onlyMissingStart, setOnlyMissingStart] = useState(false);
   const [seatHint, setSeatHint] = useState<SeatHint | null>(null);
   const [adding, setAdding] = useState(false);
+  const [fromStart, setFromStart] = useState(false);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("add") === "1" && canManage(academy)) setAdding(true);
+    setFromStart(params.get("from") === "start");
+    // 학원이 바뀔 때만(다시 불러올 때마다 시트가 다시 열리지 않게)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [academy.id]);
   const [editing, setEditing] = useState<RosterStudent | null>(null);
   const [result, setResult] = useState<CreateResult | null>(null);
 
@@ -528,7 +536,7 @@ function RosterBoard({ academy }: { academy: StudioAcademy }) {
             description={
               canManage(academy)
                 ? "이름, 학부모 휴대폰, 수업 시작일만 있으면 돼요. 쓰던 엑셀 명단을 붙여넣어도 돼요."
-                : "원장님이 반을 배정하고 원생을 그 반에 넣으면 여기에 보여요."
+                : "학원 관리자가 반을 배정하고 원생을 그 반에 넣으면 여기에 보여요."
             }
             action={canManage(academy) ? <Button onClick={() => setAdding(true)}>원생 추가하기</Button> : undefined}
           />
@@ -591,6 +599,7 @@ function RosterBoard({ academy }: { academy: StudioAcademy }) {
         onCreated={(data) => {
           setResult(data);
           refresh();
+          if (fromStart) window.location.href = "/studio/start";
         }}
       />
       {editing ? (

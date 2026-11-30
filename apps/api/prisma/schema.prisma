@@ -117,6 +117,7 @@ model User {
   chatMessages          ChatMessage[]
   chatRoomMemberships   ChatRoomMember[]
   supportRequests       SupportRequest[]
+  academyJoinRequests   AcademyJoinRequest[]
 
   @@index([kakaoId])
   @@index([email])
@@ -189,6 +190,19 @@ model Academy {
   shuttleNotifyArriving  Boolean       @default(true)
   /// 웹 푸시를 켜지 않은(또는 받지 못한) 학부모에게만 ‘곧 도착’을 알림톡으로 대신 보낸다(건당 요금, 기본 꺼짐, 문자 대체 없음)
   shuttleKakaoFallback   Boolean       @default(false)
+  /// 운영팀이 확인한 때. 비어 있으면 ‘새 학원’이라 학부모 발송이 하루 50건까지다(체험 학원은 해당 없음)
+  verifiedAt             DateTime?
+  /// 확인한 운영자 이메일(체험 학원은 'demo')
+  verifiedBy             String?
+  /// 사업자등록번호(선택, 숫자 10자리). 교습소·개인 과외는 없을 수 있다
+  bizNo                  String?
+  /// 국세청 사업자 상태 조회 결과(01 계속, 02 휴업, 03 폐업, NONE 없음)와 조회한 때
+  bizStatus              String?
+  bizCheckedAt           DateTime?
+  /// 학원 관리자(만든 사람·주인)의 직함: 원장, 실장, 강사, 그 밖에 직접 쓴 말
+  ownerTitle             String?
+  /// 처음 설정 마법사에서 다음에 할 단계(2~5). 비어 있으면 끝났거나 예전 학원
+  onboardingStep         Int?
   /// 납부일 정하는 방식: FIXED(모두 payDay일) / START_DAY(원생마다 수업 시작일의 날짜)
   payDayMode             PayDayMode    @default(FIXED)
   /// FIXED일 때 매달 납부일(1~31, 그 달에 없는 날이면 말일). START_DAY에서 시작일이 없는 원생에게도 쓴다
@@ -219,6 +233,7 @@ model Academy {
   fundings       Funding[]
 
   supportRequests        SupportRequest[]
+  joinRequests           AcademyJoinRequest[]
   @@index([ownerId])
   @@index([lat, lng])
   @@index([status])
@@ -579,6 +594,8 @@ model AcademyMember {
   academyId String      @db.Uuid
   userId    String      @db.Uuid
   role      AcademyRole @default(TEACHER)
+  /// 직함(원장·실장·강사·직접 쓴 말). 권한(role)과 따로 보여 준다
+  title     String?
   createdAt DateTime    @default(now())
 
   academy Academy @relation(fields: [academyId], references: [id], onDelete: Cascade)
@@ -1129,4 +1146,31 @@ model AdminOtp {
   createdAt DateTime  @default(now())
 
   @@index([userId, createdAt])
+}
+
+enum JoinRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// 이미 등록된 학원에 함께 쓰겠다는 요청(같은 학원을 또 만들려던 선생님). 학원 관리자·관리자가 승인하면 선생님이 된다
+model AcademyJoinRequest {
+  id         String            @id @default(uuid()) @db.Uuid
+  academyId  String            @db.Uuid
+  userId     String            @db.Uuid
+  title      String?
+  message    String?
+  status     JoinRequestStatus @default(PENDING)
+  /// 승인할 때 고른 권한
+  role       AcademyRole?
+  decidedBy  String?           @db.Uuid
+  decidedAt  DateTime?
+  createdAt  DateTime          @default(now())
+
+  academy Academy @relation(fields: [academyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([academyId, status])
+  @@index([userId, status])
 }

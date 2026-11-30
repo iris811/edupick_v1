@@ -19,6 +19,7 @@ interface AcademyRow {
   status: "ACTIVE" | "INACTIVE";
   categories: string[];
   isTest: boolean;
+  verified: boolean;
   ownerName: string | null;
   ownerEmail: string | null;
   createdAt: string;
@@ -29,7 +30,7 @@ interface AcademyRow {
   lastActiveAt: string | null;
 }
 
-/** 학원 찾기: 학원명·원장 이름/이메일·전화, 원생 이름·학부모 번호로도 */
+/** 학원 찾기: 학원명·학원 관리자 이름/이메일·전화, 원생 이름·학부모 번호로도 */
 export default function AdminAcademiesPage() {
   const [input, setInput] = useState("");
   const [q, setQ] = useState("");
@@ -56,7 +57,7 @@ export default function AdminAcademiesPage() {
 
   return (
     <>
-      <AdminTitle title="학원" description="학원명, 원장 이름·이메일·전화, 원생 이름이나 학부모 번호로 찾을 수 있어요." />
+      <AdminTitle title="학원" description="학원명, 학원 관리자 이름·이메일·전화, 원생 이름이나 학부모 번호로 찾을 수 있어요." />
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <label className="relative min-w-0 flex-1 basis-64">
           <span className="sr-only">학원 찾기</span>
@@ -89,7 +90,7 @@ export default function AdminAcademiesPage() {
               <thead className="border-b border-line bg-surface-muted text-xs text-text-secondary">
                 <tr>
                   <th className="px-4 py-2.5 font-medium">학원</th>
-                  <th className="px-4 py-2.5 font-medium">원장</th>
+                  <th className="px-4 py-2.5 font-medium">학원 관리자</th>
                   <th className="px-3 py-2.5 text-right font-medium">재원생</th>
                   <th className="px-3 py-2.5 text-right font-medium">선생님</th>
                   <th className="px-3 py-2.5 font-medium">마지막 활동</th>
@@ -146,6 +147,7 @@ export default function AdminAcademiesPage() {
 function Flags({ academy }: { academy: AcademyRow }) {
   return (
     <span className="flex flex-wrap gap-1">
+      {!academy.verified && !academy.isTest ? <StatusBadge tone="warning">확인 전</StatusBadge> : null}
       {academy.openRequests ? <StatusBadge tone="warning">요청 {academy.openRequests}</StatusBadge> : null}
       {academy.failed7d ? <StatusBadge tone="danger">발송 실패 {academy.failed7d}</StatusBadge> : null}
       {academy.status === "INACTIVE" ? <StatusBadge>중지</StatusBadge> : null}

@@ -57,6 +57,12 @@ test("학원 요청 → 운영자가 고치고 답변 → 강사가 답변을 �
     await admin.getByRole("link", { name: /학원 열어서 고치기/ }).click();
     await expect(admin.getByRole("heading", { name: "요청 테스트 피아노" })).toBeVisible();
     await expect(admin.getByText(/요청을 처리하는 중이에요/)).toBeVisible();
+
+    // 새 학원 확인(하루 발송 상한 해제)
+    await expect(admin.getByText(/새 학원 · 운영팀 확인 전/)).toBeVisible();
+    await admin.getByLabel("확인 이유").fill("원장 통화로 확인");
+    await admin.getByRole("button", { name: "확인하기" }).click();
+    await expect(admin.getByText(/확인된 학원 ·/)).toBeVisible();
     await admin.getByRole("button", { name: "고치기" }).first().click();
     const sheet = admin.getByRole("dialog");
     await sheet.getByLabel("학부모 휴대폰").fill("010-0000-0872");

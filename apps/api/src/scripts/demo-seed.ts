@@ -413,7 +413,18 @@ interface Student {
   fee: number;
 }
 
-async function seedProfile(prisma: PrismaClient, profile: Profile, password: string, now: Date) {
+/**
+ * 주인 계정(owner)에 체험 학원 하나를 만들고 3개월치 예시 데이터를 채운다(isDemo라 발송은 기록만).
+ * 운영 체험 계정(demo-seed)과, 가입한 사람의 ‘체험 학원으로 둘러보기’(DemoAcademyService)가 함께 쓴다.
+ */
+export async function seedAcademy(
+  prisma: PrismaClient,
+  profile: Profile,
+  owner: { id: string; createdAt: Date },
+  now: Date,
+  opts: { name?: string } = {},
+) {
+  const academyName = opts.name ?? profile.academy.name;
   const r = rng(`${profile.kind}-edupick-demo`);
   const pick = <T>(list: T[]) => list[Math.floor(r() * list.length)];
   const chance = (p: number) => r() < p;
@@ -421,24 +432,14 @@ async function seedProfile(prisma: PrismaClient, profile: Profile, password: str
   const month = monthOf(today);
   const webBase = (process.env.WEB_BASE_URL ?? 'http://localhost:3000').replace(/\/$/, '');
   const payUrl = (t: string) => `${webBase}/pay/${t}`;
-  const email = `demo-${profile.kind}@edupick.local`;
-
-  await prisma.user.deleteMany({ where: { email } });
-  const owner = await prisma.user.create({
-    data: {
-      email,
-      name: profile.ownerName,
-      passwordHash: hashPassword(password),
-      role: Role.INSTRUCTOR,
-      termsAgreedAt: now,
-      termsVersion: TERMS_VERSION,
-      createdAt: new Date(now.getTime() - 120 * DAY_MS),
-    },
-  });
   const academy = await prisma.academy.create({
     data: {
       ownerId: owner.id,
       ...profile.academy,
+      name: academyName,
+      // 체험 학원은 확인된 학원으로 둔다(어차피 발송은 기록만 남는다)
+      verifiedAt: now,
+      verifiedBy: 'demo',
       ...profile.bank,
       isDemo: true,
       // 대기 신청 링크도 켜 둔다(설명하며 QR을 보여 줄 수 있게)
@@ -667,7 +668,7 @@ async function seedProfile(prisma: PrismaClient, profile: Profile, password: str
         createdAt: new Date(sentAt.getTime() - 5 * 60_000),
       });
       const message = invoiceMessage(
-        { academyName: profile.academy.name, studentName: s.name, billingMonth: m, amount: draft.amount, dueDate, payUrl: payUrl(payToken) },
+        { academyName: academyName, studentName: s.name, billingMonth: m, amount: draft.amount, dueDate, payUrl: payUrl(payToken) },
         false,
       );
       logRows.push({
@@ -691,7 +692,7 @@ async function seedProfile(prisma: PrismaClient, profile: Profile, password: str
           recipientPhone: s.parentPhone,
           studentId: s.id,
           invoiceId: id,
-          text: invoiceMessage({ academyName: profile.academy.name, studentName: s.name, billingMonth: m, amount: draft.amount, dueDate, payUrl: payUrl(payToken) }, true).smsText,
+          text: invoiceMessage({ academyName: academyName, studentName: s.name, billingMonth: m, amount: draft.amount, dueDate, payUrl: payUrl(payToken) }, true).smsText,
           createdAt: at(addDays(due, 3 + k * 7), '10:00'),
         });
       }
@@ -753,7 +754,7 @@ async function seedProfile(prisma: PrismaClient, profile: Profile, password: str
         recipientPhone: s.parentPhone,
         studentId: s.id,
         invoiceId: id,
-        text: extraChargeMessage({ academyName: profile.academy.name, studentName: s.name, title: extra.title, amount, dueDate, payUrl: payUrl(payToken) }, false).smsText,
+        text: extraChargeMessage({ academyName: academyName, studentName: s.name, title: extra.title, amount, dueDate, payUrl: payUrl(payToken) }, false).smsText,
         error: failed ? '[mock] invalid number(없는 번호)' : null,
         createdAt,
       });
@@ -795,7 +796,7 @@ async function seedProfile(prisma: PrismaClient, profile: Profile, password: str
             status: MessageStatus.SENT,
             recipientPhone: s.parentPhone,
             studentId: s.id,
-            text: absenceMessage({ academyName: profile.academy.name, studentName: s.name, date }).smsText,
+            text: absenceMessage({ academyName: academyName, studentName: s.name, date }).smsText,
             createdAt: at(date, spec.end),
           });
         }
@@ -841,7 +842,7 @@ async function seedProfile(prisma: PrismaClient, profile: Profile, password: str
         },
       });
     }
-    const text = noticeMessage({ academyName: profile.academy.name, title: notice.title, content: notice.content }).smsText;
+    const text = noticeMessage({ academyName: academyName, title: notice.title, content: notice.content }).smsText;
     for (const s of recipients.values()) {
       const failed = s.parentPhone === '01000009999';
       logRows.push({
@@ -929,7 +930,7 @@ async function seedProfile(prisma: PrismaClient, profile: Profile, password: str
           channel: MessageChannel.MOCK,
           status: MessageStatus.SENT,
           recipientPhone: entry.parentPhone,
-          text: seatOfferMessage({ academyName: profile.academy.name, childName: entry.childName, slot: label, deadline: '어제 오후 6시', url: `${webBase}/w/${tokens[i]}` }).smsText,
+          text: seatOfferMessage({ academyName: academyName, childName: entry.childName, slot: label, deadline: '어제 오후 6시', url: `${webBase}/w/${tokens[i]}` }).smsText,
           createdAt: sentAt,
         }),
       );
@@ -1038,8 +1039,8 @@ async function seedProfile(prisma: PrismaClient, profile: Profile, password: str
   const countBy = (status: RosterStudentStatus) => students.filter((s) => s.status === status).length;
   return {
     kind: profile.kind,
-    email,
-    academy: profile.academy.name,
+    academyId: academy.id,
+    academy: academyName,
     classes: profile.classes.length,
     active: countBy(RosterStudentStatus.ACTIVE),
     paused: countBy(RosterStudentStatus.PAUSED),
@@ -1051,6 +1052,29 @@ async function seedProfile(prisma: PrismaClient, profile: Profile, password: str
     messages: logRows.length,
     vehicles,
   };
+}
+
+async function seedProfile(prisma: PrismaClient, profile: Profile, password: string, now: Date) {
+  const email = `demo-${profile.kind}@edupick.local`;
+  await prisma.user.deleteMany({ where: { email } });
+  const owner = await prisma.user.create({
+    data: {
+      email,
+      name: profile.ownerName,
+      passwordHash: hashPassword(password),
+      role: Role.INSTRUCTOR,
+      termsAgreedAt: now,
+      termsVersion: TERMS_VERSION,
+      createdAt: new Date(now.getTime() - 120 * DAY_MS),
+    },
+  });
+  return { email, ...(await seedAcademy(prisma, profile, owner, now)) };
+}
+
+/** 체험 학원 종류(가입한 사람이 고른다) */
+export const DEMO_KINDS = PROFILES.map((profile) => ({ kind: profile.kind, label: profile.label, name: profile.academy.name }));
+export function demoProfile(kind: string) {
+  return PROFILES.find((profile) => profile.kind === kind) ?? null;
 }
 
 async function main() {
@@ -1084,7 +1108,10 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+// 스크립트로 직접 실행할 때만(서버가 seedAcademy를 가져다 쓸 때는 돌지 않는다)
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });
+}
