@@ -145,6 +145,7 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 - 모델은 `Vehicle`·`Bus*`(`BusRoute`·`BusStop`·`BusRider`·`BusRun`·`BusEvent`)와 `PushSubscription`이다. **예전 `ShuttleRoute`·`ShuttleStop`(초기 기획)은 쓰지 않는다. 새 코드에서도 쓰지 않는다.**
 - 인솔 교사 공개 API는 `/public/shuttle/:guideToken/*`이다. PIN으로 받은 세션을 `x-shuttle-session` 헤더에 담는다(HMAC, 16시간). 학부모 API는 `/public/ride/:token/*`이다.
 - 웹 푸시는 `PushService`가 보낸다. `VAPID_*` 키가 없으면 보내지 않는다(`WebPushSetup.md`). 서비스 워커는 `apps/web/public/sw.js`다.
+- **웹 푸시 구독 DTO**: `PushSubscription.toJSON()`에는 `expirationTime`이 들어 있다. API는 `forbidNonWhitelisted`라 DTO에 없는 값이 있으면 400을 낸다(2026-11-30 고침). Nest 검증 오류의 `message`는 배열이다.
 - 문구·시각·안 내린 아이 판정은 `src/studio/bus.ts`(단위 테스트 있음)에 있다.
 - **알림 기준은 인솔 선생님이 누르는 버튼이다(GPS 없음).** 탔어요·안 탔어요·내렸어요는 그 원생 학부모에게, 곧 도착은 그 정류장 원생 학부모 모두에게 간다. 강사 차량 화면 ‘이렇게 작동해요’와 노선별 ‘알림 켠 학부모 n/m명’(`subscribedCount`)이 이를 보여 준다.
 

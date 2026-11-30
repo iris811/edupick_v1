@@ -448,6 +448,8 @@ export class PushKeysDto {
 export class PushSubscribeDto {
   @IsString() @MaxLength(1000) endpoint!: string;
   @ValidateNested() @Type(() => PushKeysDto) keys!: PushKeysDto;
+  /** 브라우저 PushSubscription.toJSON()에 늘 들어오는 값(대개 null). 쓰지 않지만 받아 둔다 */
+  @IsOptional() expirationTime?: number | null;
 }
 
 export class PushUnsubscribeDto {

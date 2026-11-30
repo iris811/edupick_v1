@@ -33,7 +33,10 @@ interface Ride {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE_URL}${path}`, { ...init, headers: { "Content-Type": "application/json" } });
   const body = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(typeof body?.message === "string" ? body.message : "요청에 실패했어요.");
+  if (!res.ok) {
+    const message = Array.isArray(body?.message) ? body.message[0] : body?.message;
+    throw new Error(typeof message === "string" ? message : "요청에 실패했어요.");
+  }
   return body as T;
 }
 
@@ -112,7 +115,8 @@ export default function RidePage({ params }: { params: Promise<{ token: string }
       const subscription =
         (await registration.pushManager.getSubscription()) ??
         (await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(data.pushPublicKey) }));
-      await request(`/public/ride/${encodeURIComponent(token)}/subscribe`, { method: "POST", body: JSON.stringify(subscription.toJSON()) });
+      const { endpoint, keys } = subscription.toJSON();
+      await request(`/public/ride/${encodeURIComponent(token)}/subscribe`, { method: "POST", body: JSON.stringify({ endpoint, keys }) });
       setPush("on");
       setMessage({ tone: "success", text: "이 휴대폰으로 차량 알림을 받아요." });
       void queryClient.invalidateQueries({ queryKey });
