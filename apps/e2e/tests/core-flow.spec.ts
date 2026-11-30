@@ -25,7 +25,9 @@ test.describe("강사 핵심 흐름", () => {
       await expect(page.getByRole("heading", { name: "강사 계정 만들기" }).first()).toBeVisible();
       await page.getByLabel("이름", { exact: true }).fill("자동 테스트 강사");
       await page.getByLabel("이메일").fill(email);
-      await page.getByLabel("휴대폰").fill("010-0000-0100");
+      // 숫자만 쳐도 대시가 붙는다
+      await page.getByLabel("휴대폰").pressSequentially("01000000100");
+      await expect(page.getByLabel("휴대폰")).toHaveValue("010-0000-0100");
       await page.getByLabel("비밀번호", { exact: true }).fill("e2e-password-1");
       await page.getByRole("checkbox").check();
       await page.getByRole("button", { name: "이메일로 회원가입" }).click();

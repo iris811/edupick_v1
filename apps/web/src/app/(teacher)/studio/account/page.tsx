@@ -14,6 +14,7 @@ import { PageHeader, Section, Skeleton } from "@/components/ui/Layout";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useProtectedPage } from "@/lib/use-protected-page";
+import { formatPhoneInput } from "@/lib/phone";
 
 interface UserProfile {
   id: string;
@@ -50,7 +51,7 @@ export default function TeacherAccountPage() {
   useEffect(() => {
     if (!profile.data) return;
     setName(profile.data.name ?? "");
-    setPhone(profile.data.phone ?? "");
+    setPhone(formatPhoneInput(profile.data.phone ?? ""));
   }, [profile.data]);
 
   const save = useMutation({
@@ -110,7 +111,7 @@ export default function TeacherAccountPage() {
               <Input value={name} onChange={(e) => setName(e.target.value)} />
             </Field>
             <Field label="휴대폰" hint="비밀번호를 잊었을 때 이 번호로 인증번호를 보내요.">
-              <Input inputMode="tel" placeholder="010-0000-0000" value={phone} onChange={(e) => setPhone(e.target.value)} />
+              <Input inputMode="tel" placeholder="숫자만 입력 (01012345678)" value={phone} onChange={(e) => setPhone(formatPhoneInput(e.target.value))} />
             </Field>
             {save.isSuccess ? <Notice tone="success">저장했어요.</Notice> : null}
             {save.error instanceof Error ? <Notice tone="danger">{save.error.message}</Notice> : null}

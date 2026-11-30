@@ -11,6 +11,7 @@ import { api } from "@/lib/api";
 import { rememberNext, takeNext } from "@/lib/next-path";
 import { useAuth } from "@/lib/auth";
 import { getRoleHomePath, parseRoleParam } from "@/lib/role-ui";
+import { formatPhoneInput } from "@/lib/phone";
 
 interface RegisterResponse {
   accessToken: string;
@@ -228,9 +229,9 @@ function SignupPageContent() {
                     <input
                       type="tel"
                       value={phone}
-                      onChange={(event) => setPhone(event.target.value)}
+                      onChange={(event) => setPhone(formatPhoneInput(event.target.value))}
                       className="w-full bg-transparent text-base text-text-primary outline-none placeholder:text-text-tertiary"
-                      placeholder="010-0000-0000"
+                      placeholder="숫자만 입력 (01012345678)"
                       autoComplete="tel"
                       inputMode="tel"
                       required

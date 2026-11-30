@@ -15,6 +15,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { isOperatorRole } from "@/lib/role-ui";
 import { useProtectedPage } from "@/lib/use-protected-page";
+import { formatPhoneInput } from "@/lib/phone";
 
 interface OwnedAcademy {
   id: string;
@@ -151,7 +152,7 @@ function AcademyForm({
         <Input value={form.address} onChange={(e) => set({ address: e.target.value })} placeholder="예: 서울 서초구 서초대로 123" />
       </Field>
       <Field label="학원 전화번호" optional hint="학부모 결제 안내 페이지에 ‘학원 문의’로 보여요.">
-        <Input inputMode="tel" value={form.phone} onChange={(e) => set({ phone: e.target.value })} placeholder="02-1234-5678" />
+        <Input inputMode="tel" value={form.phone} onChange={(e) => set({ phone: formatPhoneInput(e.target.value) })} placeholder="02-1234-5678" />
       </Field>
 
       <div className="rounded-xl border border-line p-4">

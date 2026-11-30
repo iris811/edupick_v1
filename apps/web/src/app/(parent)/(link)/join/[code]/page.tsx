@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/Card";
 import { Notice } from "@/components/ui/Feedback";
 import { Field, Input } from "@/components/ui/Field";
 import { EmptyState, Skeleton, StickyActionBar } from "@/components/ui/Layout";
+import { formatPhoneInput } from "@/lib/phone";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/v1";
 const KAKAO_KEY = process.env.NEXT_PUBLIC_KAKAO_REST_API_KEY ?? process.env.NEXT_PUBLIC_KAKAO_JS_KEY;
@@ -234,7 +235,7 @@ export default function JoinPage({ params }: { params: Promise<{ code: string }>
               <Input value={draft.parentName} maxLength={40} onChange={(e) => set({ parentName: e.target.value })} placeholder="김지은" />
             </Field>
             <Field label="보호자 휴대폰" hint="빈자리 안내를 이 번호의 카카오톡으로 보내요.">
-              <Input inputMode="tel" value={draft.parentPhone} onChange={(e) => set({ parentPhone: e.target.value })} placeholder="010-1234-5678" />
+              <Input inputMode="tel" value={draft.parentPhone} onChange={(e) => set({ parentPhone: formatPhoneInput(e.target.value) })} placeholder="숫자만 입력 (01012345678)" />
             </Field>
             <Field label="학원에 남길 말" optional>
               <Input value={draft.note} maxLength={200} onChange={(e) => set({ note: e.target.value })} placeholder="예: 화요일만 가능해요" />

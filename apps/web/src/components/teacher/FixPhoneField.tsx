@@ -6,6 +6,7 @@ import { Pencil } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Field";
 import { formatPhone } from "@/lib/studio";
+import { formatPhoneInput } from "@/lib/phone";
 
 /**
  * 발송 실패를 보여 주는 곳에서 번호를 바로 고친다(다른 화면으로 보내지 않는다 — 개발 원칙).
@@ -59,7 +60,7 @@ export function FixPhoneField({
           aria-label={`${name} 새 번호`}
           className="h-10 flex-1 text-sm"
           value={value}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={(e) => setValue(formatPhoneInput(e.target.value))}
           onKeyDown={(e) => e.key === "Enter" && mutation.mutate()}
         />
         <Button size="sm" disabled={mutation.isPending || !value.trim()} onClick={() => mutation.mutate()}>

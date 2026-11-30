@@ -28,6 +28,7 @@ import {
   won,
 } from "@/lib/studio";
 import { cn } from "@/lib/utils";
+import { formatPhoneInput } from "@/lib/phone";
 
 type Result = { tone: "success" | "warning" | "danger"; text: string } | null;
 const errorText = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback);
@@ -166,7 +167,7 @@ function AddEntryForm({ academyId, classId, onDone }: { academyId: string; class
         </Field>
       </div>
       <Field label="학부모 휴대폰">
-        <Input inputMode="tel" value={form.parentPhone} onChange={(e) => setForm({ ...form, parentPhone: e.target.value })} placeholder="010-1234-5678" />
+        <Input inputMode="tel" value={form.parentPhone} onChange={(e) => setForm({ ...form, parentPhone: formatPhoneInput(e.target.value) })} placeholder="숫자만 입력 (01012345678)" />
       </Field>
       <Field label="메모" optional>
         <Input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="예: 화요일만 가능" />

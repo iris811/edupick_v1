@@ -17,6 +17,7 @@ import {
   getRoleLabel,
   normalizeRole,
 } from "@/lib/role-ui";
+import { formatPhoneInput } from "@/lib/phone";
 
 interface UserProfile {
   id: string;
@@ -72,7 +73,7 @@ export default function SettingsPage() {
     }
 
     setName(profileQuery.data.name ?? "");
-    setPhone(profileQuery.data.phone ?? "");
+    setPhone(formatPhoneInput(profileQuery.data.phone ?? ""));
     setSelectedRole(normalizeRole(profileQuery.data.role));
   }, [profileQuery.data]);
 
@@ -153,9 +154,9 @@ export default function SettingsPage() {
             <span className="text-xs font-semibold text-text-secondary">전화번호</span>
             <input
               value={phone}
-              onChange={(event) => setPhone(event.target.value)}
+              onChange={(event) => setPhone(formatPhoneInput(event.target.value))}
               className="mt-1.5 w-full rounded-2xl border border-line bg-surface px-4 py-3 text-base text-text-primary shadow-card outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
-              placeholder="010-0000-0000"
+              placeholder="숫자만 입력 (01012345678)"
             />
           </label>
 

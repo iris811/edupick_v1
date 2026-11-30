@@ -32,6 +32,7 @@ import {
 } from "@/lib/admin";
 import { currentMonth, monthLabel, shiftMonth } from "@/lib/studio";
 import { cn } from "@/lib/utils";
+import { formatPhoneInput } from "@/lib/phone";
 
 interface Detail {
   billingMonth: string;
@@ -448,7 +449,7 @@ function ReasonField({ value, onChange, requestId }: { value: string; onChange: 
 function AcademyEditSheet({ academy, requestId, onClose, onDone }: { academy: Detail["academy"]; requestId?: string; onClose: () => void; onDone: (text: string) => void }) {
   const [form, setForm] = useState({
     name: academy.name,
-    phone: academy.phone ?? "",
+    phone: formatPhoneInput(academy.phone ?? ""),
     address: academy.address,
     bankName: academy.bankName ?? "",
     bankAccount: academy.bankAccount ?? "",
@@ -469,7 +470,7 @@ function AcademyEditSheet({ academy, requestId, onClose, onDone }: { academy: De
           <Input value={form.name} maxLength={60} onChange={set("name")} />
         </Field>
         <Field label="학원 전화" optional>
-          <Input value={form.phone} maxLength={30} onChange={set("phone")} />
+          <Input value={form.phone} inputMode="tel" maxLength={30} onChange={(e) => setForm({ ...form, phone: formatPhoneInput(e.target.value) })} />
         </Field>
         <Field label="주소">
           <Input value={form.address} maxLength={200} onChange={set("address")} />
@@ -538,7 +539,7 @@ function StudentEditSheet({ student, requestId, onClose, onDone }: { student: De
           <Input value={form.name} maxLength={30} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         </Field>
         <Field label="학부모 휴대폰">
-          <Input value={form.parentPhone} inputMode="tel" maxLength={20} onChange={(e) => setForm({ ...form, parentPhone: e.target.value })} />
+          <Input value={form.parentPhone} inputMode="tel" maxLength={20} onChange={(e) => setForm({ ...form, parentPhone: formatPhoneInput(e.target.value) })} />
         </Field>
         <div className="grid grid-cols-2 gap-2">
           <Field label="월 수강료" optional hint="비우면 그대로">

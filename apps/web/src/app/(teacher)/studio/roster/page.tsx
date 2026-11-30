@@ -27,6 +27,7 @@ import {
   todayKst,
   won,
 } from "@/lib/studio";
+import { formatPhoneInput } from "@/lib/phone";
 
 interface CreateResult {
   created: number;
@@ -139,7 +140,7 @@ function AddStudentsSheet({ academy, open, onClose, onCreated }: { academy: Stud
               <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} autoComplete="off" />
             </Field>
             <Field label="학부모 휴대폰" hint="수강료 안내와 공지가 이 번호로 가요.">
-              <Input inputMode="tel" placeholder="010-0000-0000" value={form.parentPhone} onChange={(e) => setForm({ ...form, parentPhone: e.target.value })} />
+              <Input inputMode="tel" placeholder="숫자만 입력 (01012345678)" value={form.parentPhone} onChange={(e) => setForm({ ...form, parentPhone: formatPhoneInput(e.target.value) })} />
             </Field>
             <Field label="수업 시작일" hint={payDayHint(academy, form.startDate)}>
               <Input type="date" aria-label="수업 시작일" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
@@ -362,7 +363,7 @@ function EditStudentSheet({
             <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           </Field>
           <Field label="학부모 휴대폰">
-            <Input inputMode="tel" value={form.parentPhone} onChange={(e) => setForm({ ...form, parentPhone: e.target.value })} />
+            <Input inputMode="tel" value={form.parentPhone} onChange={(e) => setForm({ ...form, parentPhone: formatPhoneInput(e.target.value) })} />
           </Field>
           {student.parentName ? (
             <Field label="학부모 이름" optional>
