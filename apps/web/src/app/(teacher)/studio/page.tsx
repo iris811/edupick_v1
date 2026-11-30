@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, BellRing, Bus, CalendarCheck, CalendarX2, Check, ChevronRight, ClipboardList, Megaphone, ReceiptText, UserPlus, UserRound, Users, UsersRound, WalletCards } from "lucide-react";
+import { AlertTriangle, BellRing, Bus, CalendarCheck, CalendarX2, Check, ChevronRight, ClipboardList, LifeBuoy, Megaphone, ReceiptText, UserPlus, UserRound, Users, UsersRound, WalletCards } from "lucide-react";
 import { BankAccountSheet } from "@/components/teacher/BankAccountSheet";
 import { StudioPageShell } from "@/components/teacher/StudioPageShell";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -268,6 +268,7 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
           <TodoRow href="/studio/notice?change=1" tone="info" icon={<CalendarX2 size={20} />} title="휴강·수업 변경 알리기" description="그날 수업이 있는 반 학부모에게 바로 알려요" />
           <TodoRow href="/studio/notice" tone="info" icon={<Megaphone size={20} />} title="공지 보내기" description="준비물, 행사, 학원 소식을 학부모 휴대폰으로" />
           <TodoRow href="/studio/team" tone="info" icon={<UsersRound size={20} />} title="선생님 초대·담당 반" description="원장·관리자·강사가 같은 학원을 함께 써요" />
+          <TodoRow href="/studio/support" tone="info" icon={<LifeBuoy size={20} />} title="운영팀에 요청하기" description="직접 고치기 어려운 데이터 수정, 궁금한 점을 남겨요" />
         </div>
       </Section>
 
@@ -299,6 +300,7 @@ function TeacherHome({ academy }: { academy: StudioAcademy }) {
           <TodoRow href="/studio/roster" tone="info" icon={<ClipboardList size={20} />} title="담당 반 원생 보기" description="이름, 반, 학부모 연락처를 확인해요" />
           <TodoRow href="/studio/notice?change=1" tone="info" icon={<CalendarX2 size={20} />} title="휴강·수업 변경 알리기" description="담당 반 학부모에게 바로 알려요" />
           <TodoRow href="/studio/notice" tone="info" icon={<Megaphone size={20} />} title="공지 보내기" description="담당 반 학부모에게 준비물, 행사 안내를" />
+          <TodoRow href="/studio/support" tone="info" icon={<LifeBuoy size={20} />} title="운영팀에 요청하기" description="직접 고치기 어려운 데이터 수정, 궁금한 점을 남겨요" />
         </div>
       </Section>
     </>

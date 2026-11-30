@@ -19,6 +19,7 @@ import {
   BusRouteDto,
   ShuttleNotifyDto,
   ShuttleSetupGuideDto,
+  CreateSupportRequestDto,
   VehicleDto,
   JoinSettingsDto,
   MoveWaitlistDto,
@@ -50,6 +51,7 @@ import {
   PayDaySettingsDto,
   TransferOwnerDto,
 } from './dto/studio.dto';
+import { SupportService } from './support.service';
 import { TeamService } from './team.service';
 import { StudioService } from './studio.service';
 import { AttendanceService } from './attendance.service';
@@ -75,6 +77,7 @@ export class StudioController {
     private readonly publicJoin: PublicJoinService,
     private readonly bus: BusService,
     private readonly team: TeamService,
+    private readonly support: SupportService,
   ) {}
 
   @Get('messaging/status')
@@ -356,6 +359,18 @@ export class StudioController {
   @ApiOperation({ summary: '차량 알림 종류(탑승·하차·곧 도착)' })
   shuttleNotify(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string, @Body() dto: ShuttleNotifyDto) {
     return this.bus.updateNotify(userId(req), academyId, dto);
+  }
+
+  @Post('academies/:academyId/support-requests')
+  @ApiOperation({ summary: '운영팀에 요청 보내기(데이터 수정·문의)' })
+  createSupportRequest(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string, @Body() dto: CreateSupportRequestDto) {
+    return this.support.create(userId(req), academyId, dto);
+  }
+
+  @Get('academies/:academyId/support-requests')
+  @ApiOperation({ summary: '이 학원이 보낸 운영팀 요청과 답변' })
+  supportRequests(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string) {
+    return this.support.list(userId(req), academyId);
   }
 
   @Post('academies/:academyId/shuttle/setup-guide')

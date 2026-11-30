@@ -1,15 +1,95 @@
-import { Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { AdminGuard } from './admin.guard';
 import { AdminService } from './admin.service';
+import { AdminConsoleService } from './admin-console.service';
+import { AdminAcademyUpdateDto, AdminErrorResolveDto, AdminRequestUpdateDto, AdminStudentUpdateDto } from './dto/admin.dto';
+
+const adminEmail = (req: Request) => String((req as unknown as { user: { email: string } }).user.email).toLowerCase();
 
 @ApiTags('Admin (운영자)')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, AdminGuard)
 @Controller('admin')
 export class AdminController {
-  constructor(private readonly admin: AdminService) {}
+  constructor(
+    private readonly admin: AdminService,
+    private readonly console: AdminConsoleService,
+  ) {}
+
+  @Get('me')
+  @ApiOperation({ summary: '운영자 확인(이 계정이 운영자인지)' })
+  me(@Req() req: Request) {
+    return { email: adminEmail(req) };
+  }
+
+  @Get('overview')
+  @ApiOperation({ summary: '현황: 학원·원생·이번 달 청구·발송·요청·오류' })
+  overview() {
+    return this.console.overview();
+  }
+
+  @Get('academies')
+  @ApiOperation({ summary: '학원 찾기(학원명·원장 이름·이메일·전화·원생 이름·학부모 번호)' })
+  academies(@Query('q') q?: string, @Query('includeTest') includeTest?: string) {
+    return this.console.academies(q, includeTest === 'true');
+  }
+
+  @Get('academies/:academyId')
+  @ApiOperation({ summary: '학원 상세(열람 기록이 남음)' })
+  academy(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string, @Query('month') month?: string) {
+    return this.console.academy(adminEmail(req), academyId, month);
+  }
+
+  @Patch('academies/:academyId')
+  @ApiOperation({ summary: '학원 정보 고치기(이유 필수, 작업 기록)' })
+  updateAcademy(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string, @Body() dto: AdminAcademyUpdateDto) {
+    return this.console.updateAcademy(adminEmail(req), academyId, dto);
+  }
+
+  @Patch('students/:studentId')
+  @ApiOperation({ summary: '원생 정보 고치기(이유 필수, 작업 기록)' })
+  updateStudent(@Req() req: Request, @Param('studentId', ParseUUIDPipe) studentId: string, @Body() dto: AdminStudentUpdateDto) {
+    return this.console.updateStudent(adminEmail(req), studentId, dto);
+  }
+
+  @Get('requests')
+  @ApiOperation({ summary: '운영팀 요청(기본: 끝나지 않은 것)' })
+  requests(@Query('status') status?: string) {
+    return this.console.requests(status);
+  }
+
+  @Patch('requests/:requestId')
+  @ApiOperation({ summary: '요청 답변·상태·내부 메모' })
+  updateRequest(@Req() req: Request, @Param('requestId', ParseUUIDPipe) requestId: string, @Body() dto: AdminRequestUpdateDto) {
+    return this.console.updateRequest(adminEmail(req), requestId, dto);
+  }
+
+  @Get('errors')
+  @ApiOperation({ summary: '서버·화면 오류(같은 종류끼리 묶음)' })
+  errors(@Query('status') status?: string) {
+    return this.console.errors(status);
+  }
+
+  @Patch('errors/:errorId')
+  @ApiOperation({ summary: '오류 해결 표시/다시 열기' })
+  resolveError(@Req() req: Request, @Param('errorId', ParseUUIDPipe) errorId: string, @Body() dto: AdminErrorResolveDto) {
+    return this.console.resolveError(adminEmail(req), errorId, dto.resolved);
+  }
+
+  @Get('failed-messages')
+  @ApiOperation({ summary: '최근 발송 실패(이유별)' })
+  failedMessages(@Query('days') days?: string) {
+    return this.console.failedMessages(Number(days) || 7);
+  }
+
+  @Get('audit')
+  @ApiOperation({ summary: '운영자 작업 기록' })
+  audit(@Query('academyId') academyId?: string, @Query('views') views?: string) {
+    return this.console.auditLog(academyId || undefined, views === 'true');
+  }
 
   @Get('pilot-metrics')
   @ApiOperation({ summary: '파일럿 지표: 강사별 청구, 링크 입금 알림, 완납 기간, 독촉' })

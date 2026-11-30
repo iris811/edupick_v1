@@ -3,6 +3,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { IsOptional, IsString, MaxLength } from 'class-validator';
 import { Sentry, sentryEnabled } from './sentry';
+import { ErrorStoreService } from './error-store.service';
 
 export class ClientErrorDto {
   @IsString() @MaxLength(500) message: string;
@@ -17,12 +18,15 @@ export class ClientErrorDto {
 export class ClientErrorsController {
   private readonly logger = new Logger('ClientError');
 
+  constructor(private readonly store: ErrorStoreService) {}
+
   @Post()
   @HttpCode(204)
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @ApiOperation({ summary: '웹 화면 오류 보고' })
   report(@Body() dto: ClientErrorDto) {
     this.logger.warn(`${dto.url ?? '-'} ${dto.message}`);
+    this.store.record({ source: 'web', route: dto.url ?? '-', message: dto.message, stack: dto.stack });
     if (sentryEnabled()) {
       Sentry.withScope((scope) => {
         scope.setTag('source', 'web');

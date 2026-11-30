@@ -103,7 +103,7 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 | 학부모 링크 | `app/(parent)/(link)/` | `/pay/[token]` | 항상 공개, 로그인 없음 |
 | 학부모 앱 | `app/(parent)/(app)/` | `/home`, `/discover`, `/calendar`, `/mypage` | **닫힘** → `/parents`로 이동 |
 | 로그인·가입 | `app/(auth)/` | `/login`, `/signup`, `/forgot-password`, `/kakao/callback`, `/onboarding` | 가입 기본 역할은 강사. 약관 동의·휴대폰 필수 |
-| 운영자 | `app/(admin)/` | `/admin` | `ADMIN_EMAILS` 계정만(파일럿 지표) |
+| 운영자 | `app/(admin)/` | `/admin`(현황), `/admin/academies`(찾기·상세·수정), `/admin/requests`, `/admin/errors`, `/admin/audit`, `/admin/pilot` | `ADMIN_EMAILS` 계정만. 공통 틀 `components/admin/AdminShell.tsx` |
 | 약관 | `app/(marketing)/` | `/terms`, `/privacy` | 사업자 정보는 `lib/company.ts` |
 
 - 컴포넌트도 영역별로 둔다: `components/teacher/`(StudioPageShell, TeacherNav, SwitchToTeacherCard), `components/parent/`(ParentNav), `components/marketing/`(CtaLink, CharacterSprite). 하단 탭은 공통 `components/ui/TabBar.tsx`를 쓴다.
@@ -145,6 +145,7 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 - 모델은 `Vehicle`·`Bus*`(`BusRoute`·`BusStop`·`BusRider`·`BusRun`·`BusEvent`)와 `PushSubscription`이다. **예전 `ShuttleRoute`·`ShuttleStop`(초기 기획)은 쓰지 않는다. 새 코드에서도 쓰지 않는다.**
 - 인솔 교사 공개 API는 `/public/shuttle/:guideToken/*`이다. PIN으로 받은 세션을 `x-shuttle-session` 헤더에 담는다(HMAC, 16시간). 학부모 API는 `/public/ride/:token/*`이다.
 - 웹 푸시는 `PushService`가 보낸다. `VAPID_*` 키가 없으면 보내지 않는다(`WebPushSetup.md`). 서비스 워커는 `apps/web/public/sw.js`다.
+- **운영자 화면**(2026-11-30): 모든 수정은 이유가 필수이고 `AdminAuditLog`에 바뀐 값 전·후가 남는다(지우는 API 없음). 학원 상세를 연 것도 `academy.view`로 남는다. 학원으로 로그인해 대신 쓰는 기능(impersonation)은 일부러 두지 않았다. 청구서는 학원이 직접 고칠 수 있어 운영자 화면에서는 보기만 한다. 서버 5xx와 화면 오류는 `ErrorStoreService`가 `ErrorEvent`에 종류별로 묶어 센다(경로의 ID·링크 토큰은 지워서 저장). ‘해결’로 표시한 오류가 다시 나면 자동으로 다시 열린다. 학원 요청은 `SupportRequest`(강사 `/studio/support`, 운영자 `/admin/requests`), 답변은 강사 화면에만 보이고 알림은 가지 않는다.
 - **차량 카톡 보완**(2026-11-30): 웹 푸시가 기본이다. 학원이 `shuttleKakaoFallback`을 켜면 웹 푸시가 0건 간 원생에게만 ‘곧 도착’ 알림톡(`SHUTTLE_ARRIVING`, 문자 대체 없음, 승인 템플릿 없으면 안 나감). 알림 켜기 안내는 `SHUTTLE_SETUP`(강사가 눌러서). 카톡 안 브라우저에서는 웹 푸시를 못 켜서 학부모 화면이 ‘크롬·사파리로 열기’를 보여 준다.
 - **웹 푸시 구독 DTO**: `PushSubscription.toJSON()`에는 `expirationTime`이 들어 있다. API는 `forbidNonWhitelisted`라 DTO에 없는 값이 있으면 400을 낸다(2026-11-30 고침). Nest 검증 오류의 `message`는 배열이다.
 - 문구·시각·안 내린 아이 판정은 `src/studio/bus.ts`(단위 테스트 있음)에 있다.

@@ -480,3 +480,12 @@ export class MemberClassesDto {
 export class TransferOwnerDto {
   @ApiProperty({ description: '새 원장(이 학원 선생님)의 사용자 ID' }) @IsUUID() userId!: string;
 }
+
+// ─── 운영팀 요청 ───
+
+export const SUPPORT_CATEGORIES = ['DATA_FIX', 'BILLING', 'MESSAGING', 'SHUTTLE', 'ACCOUNT', 'OTHER'] as const;
+
+export class CreateSupportRequestDto {
+  @ApiProperty({ enum: SUPPORT_CATEGORIES }) @IsIn(SUPPORT_CATEGORIES) category!: (typeof SUPPORT_CATEGORIES)[number];
+  @IsString() @MinLength(5, { message: '무엇을 도와 드릴지 조금 더 적어 주세요(5자 이상).' }) @MaxLength(2000) content!: string;
+}

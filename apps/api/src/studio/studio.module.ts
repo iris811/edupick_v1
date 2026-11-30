@@ -13,13 +13,14 @@ import { ClassChangesService } from './class-changes.service';
 import { PublicJoinService } from './public-join.service';
 import { PublicJoinController } from './public-join.controller';
 import { BusService } from './bus.service';
+import { SupportService } from './support.service';
 import { PushService } from './push.service';
 import { BusPublicController } from './bus-public.controller';
 import { PublicWaitlistController } from './public-waitlist.controller';
 
 @Module({
   controllers: [StudioController, PublicPayController, PublicWaitlistController, PublicJoinController, BusPublicController, PublicTeamController],
-  providers: [StudioService, AcademyAccessService, TeamService, AutoRemindService, AttendanceService, WaitlistService, ChargesService, ClassChangesService, PublicJoinService, BusService, PushService],
+  providers: [StudioService, AcademyAccessService, TeamService, AutoRemindService, AttendanceService, WaitlistService, ChargesService, ClassChangesService, PublicJoinService, BusService, PushService, SupportService],
   exports: [StudioService, AcademyAccessService],
 })
 export class StudioModule {}

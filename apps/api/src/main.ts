@@ -1,6 +1,7 @@
 import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { initSentry } from './monitoring/sentry';
+import { ErrorStoreService } from './monitoring/error-store.service';
 import { AllExceptionsFilter } from './monitoring/all-exceptions.filter';
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -13,7 +14,7 @@ async function bootstrap() {
 
   // Railway 같은 프록시 뒤에서 실제 사용자 IP로 호출 제한을 걸기 위해
   app.set('trust proxy', 1);
-  app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost).httpAdapter));
+  app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost).httpAdapter, app.get(ErrorStoreService)));
   const configService = app.get(ConfigService);
 
   // Global prefix

@@ -116,6 +116,7 @@ model User {
   wishes                Wish[]
   chatMessages          ChatMessage[]
   chatRoomMemberships   ChatRoomMember[]
+  supportRequests       SupportRequest[]
 
   @@index([kakaoId])
   @@index([email])
@@ -217,6 +218,7 @@ model Academy {
   shuttleRoutes  ShuttleRoute[]
   fundings       Funding[]
 
+  supportRequests        SupportRequest[]
   @@index([ownerId])
   @@index([lat, lng])
   @@index([status])
@@ -1031,4 +1033,87 @@ model PushSubscription {
   student RosterStudent @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   @@index([studentId])
+}
+
+// ─── 운영자(어드민) ───
+
+enum SupportRequestCategory {
+  DATA_FIX
+  BILLING
+  MESSAGING
+  SHUTTLE
+  ACCOUNT
+  OTHER
+}
+
+enum SupportRequestStatus {
+  OPEN
+  IN_PROGRESS
+  DONE
+}
+
+/// 학원이 운영팀에 보내는 요청(데이터 수정·문의). 운영자가 답하면 강사 화면에 보인다
+model SupportRequest {
+  id          String                 @id @default(uuid()) @db.Uuid
+  academyId   String                 @db.Uuid
+  userId      String                 @db.Uuid
+  category    SupportRequestCategory
+  content     String
+  status      SupportRequestStatus   @default(OPEN)
+  /// 운영자 답변(강사에게 보임)과 내부 메모(운영자끼리만)
+  reply       String?
+  repliedAt   DateTime?
+  adminNote   String?
+  /// 처리한 운영자 이메일
+  handledBy   String?
+  doneAt      DateTime?
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+
+  academy Academy @relation(fields: [academyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([academyId, createdAt])
+}
+
+/// 운영자가 한 일(조회·수정). 지우거나 고치지 않는다. 학원이 지워져도 남도록 관계를 걸지 않는다
+model AdminAuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  adminEmail String
+  /// 예: academy.view, academy.update, student.update, request.reply, error.resolve
+  action     String
+  academyId  String?  @db.Uuid
+  targetType String?
+  targetId   String?
+  /// 수정할 때는 반드시 적는 이유(요청 번호 등)
+  reason     String?
+  before     Json?
+  after      Json?
+  createdAt  DateTime @default(now())
+
+  @@index([academyId, createdAt])
+  @@index([createdAt])
+}
+
+/// 서버 5xx·웹 화면 오류를 같은 종류끼리 묶어 센다(fingerprint = 출처+경로+메시지)
+model ErrorEvent {
+  id            String    @id @default(uuid()) @db.Uuid
+  fingerprint   String    @unique
+  /// api | web
+  source        String
+  route         String
+  message       String
+  stack         String?
+  status        Int?
+  count         Int       @default(1)
+  firstSeenAt   DateTime  @default(now())
+  lastSeenAt    DateTime  @default(now())
+  lastUserId    String?   @db.Uuid
+  lastAcademyId String?   @db.Uuid
+  /// 운영자가 ‘해결’로 표시한 때. 같은 오류가 다시 나면 비운다
+  resolvedAt    DateTime?
+  resolvedBy    String?
+
+  @@index([resolvedAt, lastSeenAt])
 }
