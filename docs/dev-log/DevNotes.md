@@ -70,7 +70,8 @@ railway logs --build --service web <deploymentId>   # 빌드 로그
 | api | `ADMIN_NOTIFY_EMAILS` | 운영자 알림 메일 받는 주소(없으면 `ADMIN_EMAILS`) |
 | api | `NTS_API_KEY` | (선택) 공공데이터포털 국세청 사업자 상태 조회. 없으면 번호 형식만 확인 |
 | api | `NEW_ACADEMY_DAILY_LIMIT` | (선택) 확인 전 새 학원의 하루 발송 상한. 기본 50 |
-| api | `ADMIN_2FA`, `AUTH_RATE_LIMIT` | **e2e 전용**(`off`, `1000`). 운영에는 넣지 않는다 |
+| api | `ADMIN_2FA` | **운영에 지금 `off`**(2026-11-30, 데모 단계라 대표님 결정). ⚠️ **실제 학원이 처음 가입하기 전에 이 변수를 지워 2단계 인증을 켠다**(SMTP 또는 솔라피 먼저) |
+| api | `AUTH_RATE_LIMIT` | **e2e 전용**(`1000`). 운영에는 넣지 않는다 |
 | api | `SOLAPI_*`, `ALIMTALK_TEMPLATE_*` | 실제 발송. 넣는 순서는 `PilotPrepGuide.md`에 있다 |
 | api, web | `RAILWAY_DOCKERFILE_PATH` | 각 서비스의 Dockerfile 경로 |
 | web | `NEXT_PUBLIC_API_URL` | `https://api-production-2db62fae.up.railway.app/v1` |
@@ -156,7 +157,7 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 - 인솔 교사 공개 API는 `/public/shuttle/:guideToken/*`이다. PIN으로 받은 세션을 `x-shuttle-session` 헤더에 담는다(HMAC, 16시간). 학부모 API는 `/public/ride/:token/*`이다.
 - 웹 푸시는 `PushService`가 보낸다. `VAPID_*` 키가 없으면 보내지 않는다(`WebPushSetup.md`). 서비스 워커는 `apps/web/public/sw.js`다.
 - **학원 시작·새 학원 상한**(2026-11-30): 학원이 없으면 `/studio/start` 마법사. 새 학원(`verifiedAt` 없음, 체험 제외)은 `dispatch`에서 하루 50건(`NEW_ACADEMY_DAILY_LIMIT`), 넘친 것은 ‘실패(한도)’로 남는다. 운영자가 학원 상세에서 ‘확인하기’로 푼다. OWNER는 화면에서 ‘학원 관리자’, 직함은 `Academy.ownerTitle`·`AcademyMember.title`. 체험 학원은 `seedAcademy`(demo-seed.ts)로 만든다.
-- **운영자 2단계 인증·메일**(2026-11-30): `/admin`은 ADMIN_EMAILS + 휴대폰 인증번호(12시간 토큰, `x-admin-2fa`). 인증번호 길은 `pickOtpChannel`: 실제 발송(솔라피)이면 휴대폰 문자(번호 필수), 시험 발송 모드면 **운영자 메일만**(SMTP 필요, 휴대폰 번호 없어도 됨, 메일 실패 시 오류로 알림), SMTP도 없으면 api 로그에만. `ADMIN_2FA=off`는 e2e 전용이라 운영에 넣지 않는다. 요청 알림 메일은 `SMTP_*`·`ADMIN_NOTIFY_EMAILS`.
+- **운영자 2단계 인증·메일**(2026-11-30): `/admin`은 ADMIN_EMAILS + 휴대폰 인증번호(12시간 토큰, `x-admin-2fa`). 인증번호 길은 `pickOtpChannel`: 실제 발송(솔라피)이면 휴대폰 문자(번호 필수), 시험 발송 모드면 **운영자 메일만**(SMTP 필요, 휴대폰 번호 없어도 됨, 메일 실패 시 오류로 알림), SMTP도 없으면 api 로그에만. `ADMIN_2FA=off`는 원래 e2e용인데, **데모 단계 동안 운영에도 넣어 두었다(2026-11-30)**. 실제 학원 가입 전에 지운다. 요청 알림 메일은 `SMTP_*`·`ADMIN_NOTIFY_EMAILS`.
 - **운영자 화면**(2026-11-30): 모든 수정은 이유가 필수이고 `AdminAuditLog`에 바뀐 값 전·후가 남는다(지우는 API 없음). 학원 상세를 연 것도 `academy.view`로 남는다. 학원으로 로그인해 대신 쓰는 기능(impersonation)은 일부러 두지 않았다. 청구서는 학원이 직접 고칠 수 있어 운영자 화면에서는 보기만 한다. 서버 5xx와 화면 오류는 `ErrorStoreService`가 `ErrorEvent`에 종류별로 묶어 센다(경로의 ID·링크 토큰은 지워서 저장). ‘해결’로 표시한 오류가 다시 나면 자동으로 다시 열린다. 학원 요청은 `SupportRequest`(강사 `/studio/support`, 운영자 `/admin/requests`), 답변은 강사 화면에만 보이고 알림은 가지 않는다.
 - **차량 카톡 보완**(2026-11-30): 웹 푸시가 기본이다. 학원이 `shuttleKakaoFallback`을 켜면 웹 푸시가 0건 간 원생에게만 ‘곧 도착’ 알림톡(`SHUTTLE_ARRIVING`, 문자 대체 없음, 승인 템플릿 없으면 안 나감). 알림 켜기 안내는 `SHUTTLE_SETUP`(강사가 눌러서). 카톡 안 브라우저에서는 웹 푸시를 못 켜서 학부모 화면이 ‘크롬·사파리로 열기’를 보여 준다.
 - **웹 푸시 구독 DTO**: `PushSubscription.toJSON()`에는 `expirationTime`이 들어 있다. API는 `forbidNonWhitelisted`라 DTO에 없는 값이 있으면 400을 낸다(2026-11-30 고침). Nest 검증 오류의 `message`는 배열이다.
@@ -221,6 +222,10 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 - 예전 알림 스케줄러(cron)는 아직 돌아간다. 정리 대상이다.
 
 ## 5. 다음 할 일
+
+### ⚠️ 실제 학원 받기 전에 꼭
+- 운영 api의 `ADMIN_2FA=off`를 지워 운영자 2단계 인증을 켠다(`railway variables --service api --remove ADMIN_2FA` 또는 대시보드에서 삭제 → 재시작). 그 전에 SMTP(메일) 또는 솔라피(문자)가 들어가 있어야 인증번호를 받을 수 있다.
+- 실제 발송 전환 전 테스트 계정 2개 지우기(아래 ‘직접 해야 하는 일’).
 
 ### ▶ 다음에 시작할 곳 (2026-11-30 마감)
 여기까지 커밋·푸시하고 CI도 통과했다. **운영 배포는 아직이다**(위 1장 ‘운영 배포 상태’). 다음 세션은 아래 순서로 시작한다.
