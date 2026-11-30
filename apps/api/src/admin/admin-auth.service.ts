@@ -14,11 +14,26 @@ export const ADMIN_2FA_TTL_MS = 12 * 3600_000;
 export const ADMIN_2FA_HEADER = 'x-admin-2fa';
 
 const maskPhone = (digits: string) => `${digits.slice(0, 3)}-****-${digits.slice(-4)}`;
+const maskEmail = (email: string) => {
+  const [name, domain] = email.split('@');
+  if (!domain) return email;
+  return `${name.slice(0, 2)}${'*'.repeat(Math.max(1, name.length - 2))}@${domain}`;
+};
 
 /**
- * 운영자 2단계 인증: 로그인한 운영자 계정의 휴대폰으로 6자리 인증번호 → 맞으면 12시간짜리 서명 토큰.
+ * 인증번호를 보내는 길
+ * - sms: 실제 발송(솔라피)일 때 운영자 휴대폰으로 문자
+ * - mail: 시험 발송 모드 + 메일 설정(SMTP)이 있을 때 운영자 메일로(휴대폰 번호 없어도 됨)
+ * - log: 시험 발송 모드 + 메일 설정 없음 → 서버 로그에만 남는다
+ */
+export type AdminOtpChannel = 'sms' | 'mail' | 'log';
+export const pickOtpChannel = (providerName: string, mailEnabled: boolean): AdminOtpChannel =>
+  providerName !== 'mock' ? 'sms' : mailEnabled ? 'mail' : 'log';
+
+/**
+ * 운영자 2단계 인증: 6자리 인증번호 → 맞으면 12시간짜리 서명 토큰.
  * 운영자 API는 이 토큰(x-admin-2fa 헤더)이 있어야 열린다(AdminGuard).
- * 시험 발송 모드(문자가 실제로 안 나감)에서는 같은 번호를 운영자 메일로도 보낸다(메일 설정이 있을 때).
+ * 실제 발송(솔라피)이면 운영자 휴대폰 문자로, 그 전(시험 발송 모드)에는 운영자 메일(SMTP)로 보낸다.
  * ADMIN_2FA=off는 화면 자동 테스트 전용이다(운영에 넣지 않는다).
  */
 @Injectable()
@@ -69,6 +84,10 @@ export class AdminAuthService {
     }
   }
 
+  get channel(): AdminOtpChannel {
+    return pickOtpChannel(this.messageProvider.name, this.mail.enabled);
+  }
+
   async status(userId: string, token: string | undefined) {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { phone: true } });
     const phone = normalizePhone(user?.phone);
@@ -76,15 +95,16 @@ export class AdminAuthService {
       verified: this.verifyToken(token, userId),
       twoFactorOff: this.disabled,
       phone: phone ? maskPhone(phone) : null,
-      testMode: this.messageProvider.name === 'mock',
-      mailBackup: this.messageProvider.name === 'mock' && this.mail.enabled,
+      channel: this.channel,
     };
   }
 
   async sendCode(userId: string, email: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { phone: true } });
     const phone = normalizePhone(user?.phone);
-    if (!phone) throw new BadRequestException('운영자 계정에 휴대폰 번호가 없어요. 강사 화면 ‘계정’에서 휴대폰 번호를 넣어 주세요.');
+    const channel = this.channel;
+    if (channel === 'mail' && !email) throw new BadRequestException('운영자 계정에 이메일이 없어요. 이메일로 가입한 운영자 계정으로 들어와 주세요.');
+    if (channel !== 'mail' && !phone) throw new BadRequestException('운영자 계정에 휴대폰 번호가 없어요. 강사 화면 ‘계정’에서 휴대폰 번호를 넣어 주세요.');
     const recent = await this.prisma.adminOtp.findMany({
       where: { userId, createdAt: { gte: new Date(Date.now() - 24 * 3600_000) } },
       orderBy: { createdAt: 'desc' },
@@ -95,14 +115,33 @@ export class AdminAuthService {
       throw new HttpException('인증번호는 1분에 한 번 받을 수 있어요. 잠시 뒤 다시 눌러 주세요.', HttpStatus.TOO_MANY_REQUESTS);
     }
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    await this.prisma.adminOtp.create({ data: { userId, codeHash: this.hashCode(userId, code), expiresAt: new Date(Date.now() + CODE_TTL_MS) } });
+    const otp = await this.prisma.adminOtp.create({
+      data: { userId, codeHash: this.hashCode(userId, code), expiresAt: new Date(Date.now() + CODE_TTL_MS) },
+    });
     const text = `[에듀픽] 운영자 화면 인증번호는 ${code} 입니다. 10분 안에 입력해 주세요. 본인이 요청하지 않았다면 알려 주세요.`;
-    const [result] = await this.messageProvider.send([{ to: phone, text }]);
-    if (!result?.ok) this.logger.warn(`운영자 인증번호 문자 실패: ${result?.error ?? 'unknown'}`);
-    // 시험 발송 모드에서는 문자가 실제로 가지 않아 운영자 메일로도 보낸다
-    let mailed = false;
-    if (this.messageProvider.name === 'mock') mailed = await this.mail.send([email], '[에듀픽] 운영자 화면 인증번호', text);
-    return { phone: maskPhone(phone), mailed, testMode: this.messageProvider.name === 'mock' };
+
+    if (channel === 'mail') {
+      const ok = await this.mail.send([email], '[에듀픽] 운영자 화면 인증번호', text);
+      if (!ok) {
+        await this.prisma.adminOtp.delete({ where: { id: otp.id } });
+        throw new HttpException(
+          '인증번호 메일을 보내지 못했어요. 메일 설정(SMTP 주소·앱 비밀번호)을 확인해 주세요.',
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
+      }
+      return { channel, to: maskEmail(email) };
+    }
+
+    // sms: 실제 문자 / log: 시험 발송기라 서버 로그에만 남는다
+    const [result] = await this.messageProvider.send([{ to: phone!, text }]);
+    if (!result?.ok) {
+      this.logger.warn(`운영자 인증번호 문자 실패: ${result?.error ?? 'unknown'}`);
+      if (channel === 'sms') {
+        await this.prisma.adminOtp.delete({ where: { id: otp.id } });
+        throw new HttpException('인증번호 문자를 보내지 못했어요. 잠시 뒤 다시 받아 주세요.', HttpStatus.SERVICE_UNAVAILABLE);
+      }
+    }
+    return { channel, to: maskPhone(phone!) };
   }
 
   async verifyCode(userId: string, code: string) {
