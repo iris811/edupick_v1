@@ -37,9 +37,9 @@ export default function AdminAcademiesPage() {
   const [picked, setPicked] = useState<boolean | null>(null);
   const realCount = useQuery({
     queryKey: ["admin-overview"],
-    queryFn: () => api.get<{ academies: { total: number } }>("/admin/overview"),
+    queryFn: () => api.get<{ academies: { real: number } }>("/admin/overview"),
     staleTime: 60_000,
-    select: (data) => data.academies.total,
+    select: (data) => data.academies.real,
   });
   const includeTest = picked ?? realCount.data === 0;
   useEffect(() => {

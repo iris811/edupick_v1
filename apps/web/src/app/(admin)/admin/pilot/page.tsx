@@ -41,6 +41,7 @@ interface MetricRow {
 
 interface PilotMetrics {
   month: string;
+  includeTest: boolean;
   prevMonth: string;
   generatedAt: string;
   totals: {
@@ -104,12 +105,13 @@ function StatTile({
 export default function AdminPilotPage() {
   const { mounted, canUseProtectedApi } = useProtectedPage();
   const [month, setMonth] = useState(currentMonth());
-  const [includeTest, setIncludeTest] = useState(false);
+  // 고르지 않으면 서버가 정한다(실제 학원이 없으면 테스트·체험 학원까지)
+  const [picked, setPicked] = useState<boolean | null>(null);
   const [confirmRun, setConfirmRun] = useState(false);
 
   const metrics = useQuery({
-    queryKey: ["admin-pilot-metrics", month, includeTest],
-    queryFn: () => api.get<PilotMetrics>("/admin/pilot-metrics", { month, includeTest: includeTest ? "true" : undefined }),
+    queryKey: ["admin-pilot-metrics", month, picked],
+    queryFn: () => api.get<PilotMetrics>("/admin/pilot-metrics", { month, includeTest: picked === null ? undefined : String(picked) }),
     enabled: canUseProtectedApi,
     retry: false,
   });
@@ -127,6 +129,7 @@ export default function AdminPilotPage() {
 
   const forbidden = metrics.error instanceof Error && /운영자|403|Forbidden/i.test(metrics.error.message);
   const data = metrics.data;
+  const includeTest = picked ?? data?.includeTest ?? false;
   const t = data?.totals;
   const consecutiveShare = t && t.teachers ? t.consecutive / t.teachers : 0;
 
@@ -150,7 +153,7 @@ export default function AdminPilotPage() {
             <ChevronRight size={20} />
           </IconButton>
         </div>
-        <FilterChip selected={includeTest} onClick={() => setIncludeTest(!includeTest)}>
+        <FilterChip selected={includeTest} onClick={() => setPicked(!includeTest)}>
           테스트 계정 포함
         </FilterChip>
         <Button variant="outline" size="sm" className="ml-auto" onClick={() => setConfirmRun(true)}>

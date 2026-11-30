@@ -2,11 +2,10 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { StudioService } from '../studio/studio.service';
 import { median, summarizeInvoices } from './pilot-metrics';
+import { decideIncludeTest, isTestAcademy } from './admin-console.service';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
-/** 테스트 계정(이메일이 .local로 끝나는 계정)은 지표에서 뺀다 */
-const isTestEmail = (email: string | null) => !email || email.toLowerCase().endsWith('.local');
 
 function shiftMonth(month: string, diff: number) {
   const [year, m] = month.split('-').map(Number);
@@ -37,13 +36,15 @@ export class AdminService {
     return this.studio.runAutoInvoices();
   }
 
-  async pilotMetrics(month: string, includeTest: boolean) {
+  async pilotMetrics(month: string, picked?: boolean) {
     if (!MONTH_PATTERN.test(month)) throw new BadRequestException('month는 YYYY-MM 형식이어야 합니다.');
     const prevMonth = shiftMonth(month, -1);
     const { start, end } = monthRange(month);
     const now = new Date();
     const weekAgo = new Date(now.getTime() - 7 * DAY_MS);
 
+    const everyAcademy = await this.prisma.academy.findMany({ select: { isDemo: true, owner: { select: { email: true } } } });
+    const includeTest = decideIncludeTest(picked, everyAcademy.filter((academy) => !isTestAcademy(academy)).length);
     const academies = (
       await this.prisma.academy.findMany({
         where: { rosterStudents: { some: {} } },
@@ -52,12 +53,13 @@ export class AdminService {
           name: true,
           createdAt: true,
           autoRemindEnabled: true,
+          isDemo: true,
           owner: { select: { email: true, name: true } },
           _count: { select: { rosterStudents: { where: { status: 'ACTIVE' } } } },
         },
         orderBy: { createdAt: 'asc' },
       })
-    ).filter((academy) => includeTest || !isTestEmail(academy.owner.email));
+    ).filter((academy) => includeTest || !isTestAcademy(academy));
     const ids = academies.map((academy) => academy.id);
 
     const [invoices, prevSent, broadcasts, lastMessages, recentPaid] = await Promise.all([

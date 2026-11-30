@@ -10,6 +10,17 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const isTestAcademy = (academy: { isDemo: boolean; owner: { email: string | null } | null }) =>
   academy.isDemo || !academy.owner?.email || /\.(local|test)$/i.test(academy.owner.email);
 
+/**
+ * 테스트·체험 학원을 셀지. 운영자가 고르지 않았으면(undefined) 실제 학원이 한 곳도 없을 때만 함께 센다.
+ * 실제 학원이 생기면 자동으로 빠진다.
+ */
+export function decideIncludeTest(picked: boolean | undefined, realCount: number) {
+  return picked ?? realCount === 0;
+}
+
+/** 쿼리 문자열 'true'/'false'를 고른 값으로, 없으면 undefined(자동) */
+export const parsePicked = (value?: string) => (value === 'true' ? true : value === 'false' ? false : undefined);
+
 function kstMonth(date = new Date()) {
   const kst = new Date(date.getTime() + 9 * 3600_000);
   return `${kst.getUTCFullYear()}-${String(kst.getUTCMonth() + 1).padStart(2, '0')}`;
@@ -54,13 +65,15 @@ export class AdminConsoleService {
 
   // ─── 현황 ───
 
-  async overview() {
+  async overview(picked?: boolean) {
     const now = Date.now();
     const since7 = new Date(now - 7 * DAY_MS);
     const since1 = new Date(now - DAY_MS);
     const month = kstMonth();
     const academies = await this.prisma.academy.findMany({ select: { id: true, isDemo: true, createdAt: true, owner: { select: { email: true } } } });
-    const real = academies.filter((academy) => !isTestAcademy(academy));
+    const realOnly = academies.filter((academy) => !isTestAcademy(academy));
+    const includeTest = decideIncludeTest(picked, realOnly.length);
+    const real = includeTest ? academies : realOnly;
     const realIds = real.map((academy) => academy.id);
     const [students, invoices, messages, activeRows, openRequests, errors24h, openErrors, recentErrors, recentFailed, recentRequests] = await Promise.all([
       this.prisma.rosterStudent.count({ where: { academyId: { in: realIds }, status: RosterStudentStatus.ACTIVE } }),
@@ -89,7 +102,15 @@ export class AdminConsoleService {
     const failed = messages.find((row) => row.status === MessageStatus.FAILED)?._count ?? 0;
     return {
       month,
-      academies: { total: real.length, test: academies.length - real.length, new7d: real.filter((academy) => academy.createdAt >= since7).length, active7d: activeRows.length },
+      includeTest,
+      academies: {
+        total: real.length,
+        /** 실제 학원 수(테스트·체험 제외). 화면이 기본값을 정할 때 쓴다 */
+        real: realOnly.length,
+        test: academies.length - realOnly.length,
+        new7d: real.filter((academy) => academy.createdAt >= since7).length,
+        active7d: activeRows.length,
+      },
       students,
       invoices: {
         count: invoices.filter((row) => row.status !== InvoiceStatus.CANCELLED).reduce((sum, row) => sum + row._count, 0),
@@ -106,7 +127,7 @@ export class AdminConsoleService {
 
   // ─── 학원 ───
 
-  async academies(q?: string, includeTest = false) {
+  async academies(q?: string, picked?: boolean) {
     const term = q?.trim();
     const digits = term?.replace(/\D/g, '');
     const where: Prisma.AcademyWhereInput = term
@@ -136,6 +157,7 @@ export class AdminConsoleService {
         _count: { select: { members: true, rosterStudents: { where: { status: RosterStudentStatus.ACTIVE } }, supportRequests: { where: { status: { not: SupportRequestStatus.DONE } } } } },
       },
     });
+    const includeTest = decideIncludeTest(picked, await this.realAcademyCount());
     const list = rows.filter((academy) => includeTest || !isTestAcademy(academy));
     const ids = list.map((academy) => academy.id);
     const since7 = new Date(Date.now() - 7 * DAY_MS);
@@ -335,6 +357,11 @@ export class AdminConsoleService {
       where: { id: requestId, academyId, status: SupportRequestStatus.OPEN },
       data: { status: SupportRequestStatus.IN_PROGRESS, handledBy: adminEmail },
     });
+  }
+
+  async realAcademyCount() {
+    const academies = await this.prisma.academy.findMany({ select: { isDemo: true, owner: { select: { email: true } } } });
+    return academies.filter((academy) => !isTestAcademy(academy)).length;
   }
 
   // ─── 요청 ───

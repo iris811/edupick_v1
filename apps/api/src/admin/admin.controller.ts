@@ -4,7 +4,7 @@ import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { AdminGuard } from './admin.guard';
 import { AdminService } from './admin.service';
-import { AdminConsoleService } from './admin-console.service';
+import { AdminConsoleService, parsePicked } from './admin-console.service';
 import { AdminAcademyUpdateDto, AdminErrorResolveDto, AdminRequestUpdateDto, AdminStudentUpdateDto } from './dto/admin.dto';
 
 const adminEmail = (req: Request) => String((req as unknown as { user: { email: string } }).user.email).toLowerCase();
@@ -27,14 +27,14 @@ export class AdminController {
 
   @Get('overview')
   @ApiOperation({ summary: '현황: 학원·원생·이번 달 청구·발송·요청·오류' })
-  overview() {
-    return this.console.overview();
+  overview(@Query('includeTest') includeTest?: string) {
+    return this.console.overview(parsePicked(includeTest));
   }
 
   @Get('academies')
   @ApiOperation({ summary: '학원 찾기(학원명·원장 이름·이메일·전화·원생 이름·학부모 번호)' })
   academies(@Query('q') q?: string, @Query('includeTest') includeTest?: string) {
-    return this.console.academies(q, includeTest === 'true');
+    return this.console.academies(q, parsePicked(includeTest));
   }
 
   @Get('academies/:academyId')
@@ -94,7 +94,7 @@ export class AdminController {
   @Get('pilot-metrics')
   @ApiOperation({ summary: '파일럿 지표: 강사별 청구, 링크 입금 알림, 완납 기간, 독촉' })
   pilotMetrics(@Query('month') month: string, @Query('includeTest') includeTest?: string) {
-    return this.admin.pilotMetrics(month, includeTest === 'true');
+    return this.admin.pilotMetrics(month, parsePicked(includeTest));
   }
 
   @Post('auto-remind/run')

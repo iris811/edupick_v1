@@ -12,7 +12,8 @@ import { ago, errorText, MESSAGE_KIND_LABEL, SUPPORT_CATEGORY_LABEL, SUPPORT_STA
 
 interface Overview {
   month: string;
-  academies: { total: number; test: number; new7d: number; active7d: number };
+  includeTest: boolean;
+  academies: { total: number; real: number; test: number; new7d: number; active7d: number };
   students: number;
   invoices: { count: number; paid: number; paidAmount: number; unpaidAmount: number };
   messages7d: { sent: number; failed: number; failRate: number | null };
@@ -30,7 +31,14 @@ export default function AdminOverviewPage() {
 
   return (
     <>
-      <AdminTitle title="현황" description="테스트·체험 학원은 빼고 셌어요. 1분마다 새로 고쳐요." />
+      <AdminTitle
+        title="현황"
+        description={
+          data?.includeTest
+            ? "아직 실제 학원이 없어서 체험(데모)·테스트 학원까지 셌어요. 실제 학원이 생기면 자동으로 빠져요. 1분마다 새로 고쳐요."
+            : "테스트·체험 학원은 빼고 셌어요. 1분마다 새로 고쳐요."
+        }
+      />
       {overview.error ? (
         <Notice tone="danger" className="mt-4">
           {errorText(overview.error)}
@@ -45,7 +53,7 @@ export default function AdminOverviewPage() {
       ) : (
         <>
           <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatCard label="학원" value={`${data.academies.total}곳`} sub={`최근 7일 새 학원 ${data.academies.new7d} · 테스트 ${data.academies.test}`} href="/admin/academies" />
+            <StatCard label="학원" value={`${data.academies.total}곳`} sub={data.includeTest ? `실제 학원 ${data.academies.real} · 체험·테스트 ${data.academies.test}` : `최근 7일 새 학원 ${data.academies.new7d} · 테스트 ${data.academies.test}`} href="/admin/academies" />
             <StatCard label="최근 7일 쓴 학원" value={`${data.academies.active7d}곳`} sub="메시지를 보낸 학원" />
             <StatCard label="재원생" value={`${data.students.toLocaleString("ko-KR")}명`} />
             <StatCard label={`${Number(data.month.slice(5))}월 청구`} value={`${data.invoices.count}건`} sub={`완납 ${data.invoices.paid}건 · ${won(data.invoices.paidAmount)}`} />

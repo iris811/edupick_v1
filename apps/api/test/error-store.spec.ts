@@ -1,5 +1,5 @@
 import { errorFingerprint, normalizeMessage, normalizeRoute } from '../src/monitoring/error-store.service';
-import { isTestAcademy } from '../src/admin/admin-console.service';
+import { decideIncludeTest, isTestAcademy, parsePicked } from '../src/admin/admin-console.service';
 
 describe('오류 묶기', () => {
   it('경로의 ID·링크 토큰을 지운다(학부모 링크 토큰이 저장되지 않게)', () => {
@@ -20,5 +20,15 @@ describe('오류 묶기', () => {
     expect(isTestAcademy({ isDemo: true, owner: { email: 'a@b.com' } })).toBe(true);
     expect(isTestAcademy({ isDemo: false, owner: { email: 'e2e@edupick.test' } })).toBe(true);
     expect(isTestAcademy({ isDemo: false, owner: { email: 'owner@gmail.com' } })).toBe(false);
+  });
+
+  it('운영자가 고르지 않으면 실제 학원이 없을 때만 테스트·체험 학원을 센다', () => {
+    expect(decideIncludeTest(undefined, 0)).toBe(true);
+    expect(decideIncludeTest(undefined, 1)).toBe(false);
+    expect(decideIncludeTest(false, 0)).toBe(false);
+    expect(decideIncludeTest(true, 5)).toBe(true);
+    expect(parsePicked('true')).toBe(true);
+    expect(parsePicked('false')).toBe(false);
+    expect(parsePicked(undefined)).toBeUndefined();
   });
 });
