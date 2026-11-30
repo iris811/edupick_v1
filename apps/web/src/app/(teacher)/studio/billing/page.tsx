@@ -27,7 +27,7 @@ import { StudioPageShell } from "@/components/teacher/StudioPageShell";
 import { Button, ButtonLink, IconButton } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmSheet, Notice, SegmentedTabs, Sheet, Toast, type ToastMessage } from "@/components/ui/Feedback";
-import { Field, Input } from "@/components/ui/Field";
+import { Input } from "@/components/ui/Field";
 import { EmptyState, Section, Skeleton, StickyActionBar } from "@/components/ui/Layout";
 import { api } from "@/lib/api";
 import {
@@ -40,9 +40,7 @@ import {
   type InvoicePreview,
   monthLabel,
   type SendResult,
-  shiftDate,
   shiftMonth,
-  todayKst,
   type StudioAcademy,
   won,
 } from "@/lib/studio";

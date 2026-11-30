@@ -8,6 +8,24 @@ import {
 const BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/v1";
 
+/** 운영자 2단계 인증 토큰(12시간). /admin 호출에만 붙인다 */
+const ADMIN_2FA_KEY = "edupick.admin2fa";
+export function setAdmin2faToken(token: string | null) {
+  try {
+    if (token) window.localStorage.setItem(ADMIN_2FA_KEY, token);
+    else window.localStorage.removeItem(ADMIN_2FA_KEY);
+  } catch {
+    // 저장소를 못 쓰면 다시 인증한다
+  }
+}
+function admin2faToken() {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage.getItem(ADMIN_2FA_KEY);
+  } catch {
+    return null;
+  }
+}
+
 async function fetchWithAuth(
   url: string,
   options: RequestInit = {}
@@ -27,6 +45,11 @@ async function fetchWithAuth(
 
   if (accessToken) {
     (headers as Record<string, string>)["Authorization"] = `Bearer ${accessToken}`;
+  }
+
+  if (url.startsWith("/admin")) {
+    const adminToken = admin2faToken();
+    if (adminToken) (headers as Record<string, string>)["x-admin-2fa"] = adminToken;
   }
 
   let response = await fetch(`${BASE_URL}${url}`, {

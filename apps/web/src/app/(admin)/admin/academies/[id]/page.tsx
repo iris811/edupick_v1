@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Suspense, use, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Pencil, Search } from "lucide-react";
 import { AdminTitle } from "@/components/admin/AdminShell";
 import { AuditList, FIELD_LABEL, type AuditRow } from "@/components/admin/AuditList";

@@ -5,10 +5,11 @@ import { AdminController } from './admin.controller';
 import { AdminGuard } from './admin.guard';
 import { AdminService } from './admin.service';
 import { AdminConsoleService } from './admin-console.service';
+import { AdminAuthService } from './admin-auth.service';
 
 @Module({
   imports: [AuthModule, StudioModule],
   controllers: [AdminController],
-  providers: [AdminService, AdminConsoleService, AdminGuard],
+  providers: [AdminService, AdminConsoleService, AdminAuthService, AdminGuard],
 })
 export class AdminModule {}

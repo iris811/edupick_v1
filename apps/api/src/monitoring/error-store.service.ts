@@ -12,6 +12,9 @@ export interface ErrorReport {
   academyId?: string | null;
 }
 
+/** 로그인 없이 받는 화면 오류는 새 종류를 하루 이만큼까지만 만든다 */
+export const WEB_NEW_KINDS_PER_DAY = 200;
+
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
 /**
@@ -50,6 +53,19 @@ export class ErrorStoreService {
   constructor(private readonly prisma: PrismaService) {}
 
   record(report: ErrorReport) {
+    void this.recordAsync(report).catch((error: unknown) => this.logger.warn(`오류 기록 실패: ${error instanceof Error ? error.message : String(error)}`));
+  }
+
+  private async recordAsync(report: ErrorReport) {
+    // 화면 오류 보고는 로그인 없이 받으므로, 새 종류는 하루 WEB_NEW_KINDS_PER_DAY개까지만 만든다(가짜 보고로 목록이 넘치지 않게)
+    if (report.source === 'web') {
+      const fingerprint = errorFingerprint(report);
+      const known = await this.prisma.errorEvent.findUnique({ where: { fingerprint }, select: { id: true } });
+      if (!known) {
+        const fresh = await this.prisma.errorEvent.count({ where: { source: 'web', firstSeenAt: { gte: new Date(Date.now() - 24 * 3600_000) } } });
+        if (fresh >= WEB_NEW_KINDS_PER_DAY) return;
+      }
+    }
     const now = new Date();
     const route = normalizeRoute(report.route);
     const message = report.message.slice(0, 500);
@@ -60,13 +76,11 @@ export class ErrorStoreService {
       lastUserId: report.userId ?? null,
       lastAcademyId: report.academyId ?? null,
     };
-    void this.prisma.errorEvent
-      .upsert({
-        where: { fingerprint: errorFingerprint(report) },
-        create: { fingerprint: errorFingerprint(report), source: report.source, route, message, ...data },
-        // 해결로 표시했던 오류가 다시 나면 ‘해결’을 푼다
-        update: { ...data, message, count: { increment: 1 }, resolvedAt: null, resolvedBy: null },
-      })
-      .catch((error: unknown) => this.logger.warn(`오류 기록 실패: ${error instanceof Error ? error.message : String(error)}`));
+    await this.prisma.errorEvent.upsert({
+      where: { fingerprint: errorFingerprint(report) },
+      create: { fingerprint: errorFingerprint(report), source: report.source, route, message, ...data },
+      // 해결로 표시했던 오류가 다시 나면 ‘해결’을 푼다
+      update: { ...data, message, count: { increment: 1 }, resolvedAt: null, resolvedBy: null },
+    });
   }
 }

@@ -45,3 +45,7 @@ export class AdminRequestUpdateDto {
 export class AdminErrorResolveDto {
   @IsBoolean() resolved!: boolean;
 }
+
+export class AdminOtpVerifyDto {
+  @Matches(/^\d{6}$/, { message: '인증번호 6자리를 넣어 주세요.' }) code!: string;
+}

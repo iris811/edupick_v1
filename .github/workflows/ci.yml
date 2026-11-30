@@ -57,6 +57,8 @@ jobs:
       - run: pnpm install --frozen-lockfile --filter @edupick/web...
       - name: 타입 검사
         run: pnpm --filter @edupick/web exec tsc --noEmit -p .
+      - name: 코드 검사(ESLint)
+        run: pnpm --filter @edupick/web lint
       - name: 빌드
         run: pnpm --filter @edupick/web build
         env:

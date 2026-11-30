@@ -152,6 +152,8 @@ export default function RidePage({ params }: { params: Promise<{ token: string }
       }
       setPush("off");
       setMessage({ tone: "info", text: "이 휴대폰의 차량 알림을 껐어요." });
+    } catch (error) {
+      setMessage({ tone: "danger", text: error instanceof Error ? error.message : "알림을 끄지 못했어요. 잠시 뒤 다시 눌러 주세요." });
     } finally {
       setBusy(false);
     }

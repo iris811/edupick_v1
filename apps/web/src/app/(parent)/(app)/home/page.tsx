@@ -153,10 +153,6 @@ function formatTime(dateString: string) {
   }).format(new Date(dateString));
 }
 
-function formatCurrency(amount: number) {
-  return `${amount.toLocaleString()}원`;
-}
-
 function formatDistance(distanceM: number) {
   if (distanceM < 1000) {
     return `${distanceM}m`;

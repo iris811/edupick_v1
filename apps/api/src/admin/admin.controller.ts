@@ -1,12 +1,15 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { AdminGuard } from './admin.guard';
+import { AdminGuard, SkipAdmin2fa } from './admin.guard';
+import { ADMIN_2FA_HEADER, AdminAuthService } from './admin-auth.service';
 import { AdminService } from './admin.service';
 import { AdminConsoleService, parsePicked } from './admin-console.service';
-import { AdminAcademyUpdateDto, AdminErrorResolveDto, AdminRequestUpdateDto, AdminStudentUpdateDto } from './dto/admin.dto';
+import { AdminAcademyUpdateDto, AdminErrorResolveDto, AdminOtpVerifyDto, AdminRequestUpdateDto, AdminStudentUpdateDto } from './dto/admin.dto';
 
+const adminUserId = (req: Request) => String((req as unknown as { user: { id: string } }).user.id);
 const adminEmail = (req: Request) => String((req as unknown as { user: { email: string } }).user.email).toLowerCase();
 
 @ApiTags('Admin (운영자)')
@@ -17,12 +20,30 @@ export class AdminController {
   constructor(
     private readonly admin: AdminService,
     private readonly console: AdminConsoleService,
+    private readonly auth: AdminAuthService,
   ) {}
 
   @Get('me')
-  @ApiOperation({ summary: '운영자 확인(이 계정이 운영자인지)' })
-  me(@Req() req: Request) {
-    return { email: adminEmail(req) };
+  @SkipAdmin2fa()
+  @ApiOperation({ summary: '운영자 확인(운영자인지, 휴대폰 인증을 했는지)' })
+  async me(@Req() req: Request, @Headers(ADMIN_2FA_HEADER) token?: string) {
+    return { email: adminEmail(req), ...(await this.auth.status(adminUserId(req), token)) };
+  }
+
+  @Post('2fa/send')
+  @SkipAdmin2fa()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiOperation({ summary: '운영자 휴대폰 인증번호 보내기' })
+  sendCode(@Req() req: Request) {
+    return this.auth.sendCode(adminUserId(req), adminEmail(req));
+  }
+
+  @Post('2fa/verify')
+  @SkipAdmin2fa()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: '운영자 인증번호 확인 → 12시간 인증 토큰' })
+  verifyCode(@Req() req: Request, @Body() dto: AdminOtpVerifyDto) {
+    return this.auth.verifyCode(adminUserId(req), dto.code);
   }
 
   @Get('overview')

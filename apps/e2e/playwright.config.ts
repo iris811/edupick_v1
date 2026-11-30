@@ -46,6 +46,8 @@ export default defineConfig({
             MESSAGING_PROVIDER: "mock",
             // admin.spec.ts가 쓰는 운영자 계정
             ADMIN_EMAILS: "e2e-admin@edupick.test",
+            // 운영자 2단계 인증(휴대폰)은 자동 테스트에서만 끈다. 토큰 검사는 test/admin-auth.spec.ts
+            ADMIN_2FA: "off",
             // 테스트마다 계정을 만들어 가입 호출 제한(1분 10회)에 걸리지 않게
             AUTH_RATE_LIMIT: "1000",
             WEB_BASE_URL: WEB_URL,

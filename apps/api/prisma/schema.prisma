@@ -1117,3 +1117,16 @@ model ErrorEvent {
 
   @@index([resolvedAt, lastSeenAt])
 }
+
+/// 운영자 2단계 인증번호(휴대폰). 번호 자체는 저장하지 않고 HMAC만 남긴다
+model AdminOtp {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int       @default(0)
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
+}

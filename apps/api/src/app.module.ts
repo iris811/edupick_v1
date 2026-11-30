@@ -16,6 +16,7 @@ import { CalendarModule } from './calendar/calendar.module';
 import { PaymentModule } from './payment/payment.module';
 import { NotificationModule } from './notification/notification.module';
 import { MessagingModule } from './messaging/messaging.module';
+import { MailModule } from './mail/mail.service';
 import { StudioModule } from './studio/studio.module';
 
 @Module({
@@ -34,6 +35,7 @@ import { StudioModule } from './studio/studio.module';
     PaymentModule,
     NotificationModule,
     MessagingModule,
+    MailModule,
     StudioModule,
     MonitoringModule,
     MaintenanceModule,
