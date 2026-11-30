@@ -46,6 +46,8 @@ export default defineConfig({
             MESSAGING_PROVIDER: "mock",
             // admin.spec.ts가 쓰는 운영자 계정
             ADMIN_EMAILS: "e2e-admin@edupick.test",
+            // 테스트마다 계정을 만들어 가입 호출 제한(1분 10회)에 걸리지 않게
+            AUTH_RATE_LIMIT: "1000",
             WEB_BASE_URL: WEB_URL,
             // 화면 테스트는 시간대와 상관없이 돌아야 해서 순번대로 안내의 밤 시간 규칙을 끈다
             WAITLIST_QUIET_HOURS: "off",

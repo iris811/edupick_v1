@@ -17,13 +17,19 @@ import { Throttle } from '@nestjs/throttler';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { Request } from 'express';
 
+/**
+ * 가입·로그인 호출 제한: IP당 1분 10회. 화면 자동 테스트는 한 IP에서 계정을 많이 만들어서
+ * AUTH_RATE_LIMIT로만 늘린다(운영에서는 넣지 않는다).
+ */
+const AUTH_LIMIT = Number(process.env.AUTH_RATE_LIMIT) || 10;
+
 @ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('register')
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Throttle({ default: { limit: AUTH_LIMIT, ttl: 60_000 } })
   @ApiOperation({
     summary: '이메일 회원가입',
     description: '이메일/비밀번호로 회원가입 후 JWT 토큰 발급',
@@ -35,7 +41,7 @@ export class AuthController {
   }
 
   @Post('login')
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Throttle({ default: { limit: AUTH_LIMIT, ttl: 60_000 } })
   @ApiOperation({
     summary: '이메일 로그인',
     description: '이메일/비밀번호로 로그인 후 JWT 토큰 발급',
@@ -73,7 +79,7 @@ export class AuthController {
   }
 
   @Post('kakao/code')
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Throttle({ default: { limit: AUTH_LIMIT, ttl: 60_000 } })
   @ApiOperation({
     summary: '카카오 authorization code 로그인',
     description: '카카오 OAuth code를 access token으로 교환한 뒤 로그인 처리',
@@ -100,7 +106,7 @@ export class AuthController {
   }
 
   @Post('password-reset/confirm')
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Throttle({ default: { limit: AUTH_LIMIT, ttl: 60_000 } })
   @ApiOperation({ summary: '인증번호 확인 후 새 비밀번호로 변경' })
   async confirmPasswordReset(@Body() dto: PasswordResetConfirmDto) {
     return this.authService.confirmPasswordReset(dto);
