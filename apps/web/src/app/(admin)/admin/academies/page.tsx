@@ -33,7 +33,15 @@ interface AcademyRow {
 export default function AdminAcademiesPage() {
   const [input, setInput] = useState("");
   const [q, setQ] = useState("");
-  const [includeTest, setIncludeTest] = useState(false);
+  // 직접 고르기 전에는: 실제 학원이 없으면(데모뿐이면) 테스트·체험 학원도 보여 준다
+  const [picked, setPicked] = useState<boolean | null>(null);
+  const realCount = useQuery({
+    queryKey: ["admin-overview"],
+    queryFn: () => api.get<{ academies: { total: number } }>("/admin/overview"),
+    staleTime: 60_000,
+    select: (data) => data.academies.total,
+  });
+  const includeTest = picked ?? realCount.data === 0;
   useEffect(() => {
     const timer = setTimeout(() => setQ(input.trim()), 300);
     return () => clearTimeout(timer);
@@ -42,6 +50,8 @@ export default function AdminAcademiesPage() {
   const list = useQuery({
     queryKey: ["admin-academies", q, includeTest],
     queryFn: () => api.get<AcademyRow[]>("/admin/academies", { q: q || undefined, includeTest: includeTest ? "true" : undefined }),
+    // 실제 학원 수를 알기 전에는 기다린다(빈 목록이 잠깐 보이지 않게)
+    enabled: picked !== null || realCount.data !== undefined || realCount.isError,
   });
 
   return (
@@ -53,10 +63,13 @@ export default function AdminAcademiesPage() {
           <Search size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-tertiary" />
           <Input value={input} onChange={(e) => setInput(e.target.value)} placeholder="예: 해오름, kim@, 010-1234, 김가온" className="pl-10" />
         </label>
-        <FilterChip selected={includeTest} onClick={() => setIncludeTest(!includeTest)}>
+        <FilterChip selected={includeTest} onClick={() => setPicked(!includeTest)}>
           테스트·체험 학원 포함
         </FilterChip>
       </div>
+      {picked === null && realCount.data === 0 ? (
+        <p className="mt-2 text-xs text-text-tertiary">아직 실제 학원이 없어서 체험(데모)·테스트 학원을 함께 보여 드려요. 실제 학원이 생기면 기본으로 빠져요.</p>
+      ) : null}
 
       {list.error ? (
         <Notice tone="danger" className="mt-4">
