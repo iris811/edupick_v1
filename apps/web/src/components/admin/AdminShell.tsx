@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ShieldAlert, ShieldCheck } from "lucide-react";
 import { LoginRequiredCard } from "@/components/auth/LoginRequiredCard";
+import { Button } from "@/components/ui/Button";
 import { EmptyState, Skeleton } from "@/components/ui/Layout";
 import { Notice } from "@/components/ui/Feedback";
 import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { useProtectedPage } from "@/lib/use-protected-page";
 import { cn } from "@/lib/utils";
 
@@ -24,9 +26,12 @@ const NAV = [
 /** 운영자 화면 틀: 로그인·운영자 확인(ADMIN_EMAILS), 위쪽 메뉴. PC에서 넓게, 휴대폰에서도 볼 수 있게 */
 export function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const user = useAuth((state) => state.user);
+  const logout = useAuth((state) => state.logout);
   const { mounted, canUseProtectedApi } = useProtectedPage();
   const me = useQuery({
-    queryKey: ["admin-me"],
+    queryKey: ["admin-me", user?.id],
     queryFn: () => api.get<{ email: string }>("/admin/me"),
     enabled: canUseProtectedApi,
     retry: false,
@@ -42,7 +47,18 @@ export function AdminShell({ children }: { children: ReactNode }) {
         className="mt-8"
         icon={<ShieldAlert size={22} />}
         title="운영자만 볼 수 있어요"
-        description="서버(api) 환경 변수 ADMIN_EMAILS에 이 계정의 이메일을 넣으면 볼 수 있어요."
+        description={`지금 로그인한 계정: ${user?.email ?? "이메일 없음(카카오 로그인 등)"}. 운영자 이메일(api 환경 변수 ADMIN_EMAILS)로 로그인해 주세요.`}
+        action={
+          <Button
+            variant="outline"
+            onClick={() => {
+              logout();
+              router.push("/login?next=/admin");
+            }}
+          >
+            로그아웃하고 다른 계정으로
+          </Button>
+        }
       />
     ) : (
       <Notice tone="danger" className="mt-6">
