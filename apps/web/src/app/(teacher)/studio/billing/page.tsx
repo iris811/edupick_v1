@@ -1,6 +1,8 @@
 "use client";
 
 import { InvoicesExcelButton } from "@/components/teacher/ExcelExport";
+import { InvoiceTable } from "@/components/teacher/InvoiceTable";
+import { useIsDesktop } from "@/lib/use-media-query";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -55,6 +57,7 @@ type Pending =
   | { kind: "remind"; ids: string[] }
   | { kind: "cancel"; invoice: Invoice }
   | { kind: "confirmMismatch"; invoice: Invoice }
+  | { kind: "bulkPaid"; invoices: Invoice[] }
   | null;
 
 /** 청구서 보내기 시트: 원생별 금액 미리보기(일할 계산·형제 할인 반영) + 이번 달만 금액 바꾸기 */
@@ -217,6 +220,38 @@ function ConfirmList({ academyName, invoices, reminder }: { academyName: string;
         />
       ) : null}
     </span>
+  );
+}
+
+/** 여러 건 입금 확인 전: 누구의 얼마인지, 한 번 더 볼 것(이름 다름·입금 알림 없음) */
+function BulkPaidList({ invoices }: { invoices: Invoice[] }) {
+  const mismatch = invoices.filter((invoice) => invoice.depositorMismatch);
+  const noReport = invoices.filter((invoice) => invoice.status === "UNPAID");
+  return (
+    <div className="space-y-3">
+      <ul className="max-h-60 divide-y divide-line overflow-y-auto rounded-xl bg-surface-muted px-3 text-sm">
+        {invoices.map((invoice) => (
+          <li key={invoice.id} className="flex items-center justify-between gap-3 py-2">
+            <span className="min-w-0 truncate text-text-primary">
+              {invoice.student.name}
+              {invoice.depositorName ? <span className="text-text-tertiary"> · 입금자 {invoice.depositorName}</span> : null}
+            </span>
+            <span className="shrink-0 tabular-nums text-text-primary">{won(invoice.amount)}</span>
+          </li>
+        ))}
+      </ul>
+      {mismatch.length ? (
+        <Notice tone="warning">
+          <b>입금자명이 이름과 달라요</b> · {mismatch.map((invoice) => `${invoice.student.name}(${invoice.depositorName})`).join(", ")}. 통장에서 이 이름으로 들어왔는지 확인해 주세요.
+        </Notice>
+      ) : null}
+      {noReport.length ? (
+        <Notice tone="info">
+          <b>학부모 입금 알림이 없는 {noReport.length}건</b> · {noReport.map((invoice) => invoice.student.name).join(", ")}. 현금 등으로 직접 받았을 때만 확인해 주세요.
+        </Notice>
+      ) : null}
+      <p className="text-sm text-text-secondary">학부모에게 메시지는 가지 않아요. 확인한 뒤에도 되돌릴 수 있어요.</p>
+    </div>
   );
 }
 
@@ -419,11 +454,49 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
     onError,
   });
 
+  /** PC 표에서 여러 건 입금 확인. 한 건씩과 같은 API를 5건씩 부르고, 되돌리기는 원래 상태로 */
+  const bulkPaid = useMutation({
+    mutationFn: async (targets: Invoice[]) => {
+      const failedNames: string[] = [];
+      const done: Invoice[] = [];
+      for (let i = 0; i < targets.length; i += 5) {
+        const chunk = targets.slice(i, i + 5);
+        const results = await Promise.allSettled(chunk.map((invoice) => api.patch(`/studio/invoices/${invoice.id}`, { status: "PAID" })));
+        results.forEach((item, index) => (item.status === "fulfilled" ? done.push(chunk[index]) : failedNames.push(chunk[index].student.name)));
+      }
+      return { done, failedNames };
+    },
+    onSuccess: ({ done, failedNames }) => {
+      const total = done.reduce((sum, invoice) => sum + invoice.amount, 0);
+      setToast({
+        tone: failedNames.length ? "warning" : "success",
+        text:
+          `${done.length}건 ${won(total)} 입금 확인 완료 · ‘완납’으로 옮겼어요. 학부모에게 메시지는 가지 않아요.` +
+          (failedNames.length ? ` ${failedNames.join(", ")}은(는) 바꾸지 못했어요.` : ""),
+        action: done.length
+          ? {
+              label: "되돌리기",
+              onClick: () => {
+                void Promise.allSettled(done.map((invoice) => api.patch(`/studio/invoices/${invoice.id}`, { status: invoice.status }))).then(() => {
+                  setToast({ tone: "info", text: `${done.length}건을 원래 상태로 되돌렸어요.` });
+                  refresh();
+                });
+              },
+            }
+          : undefined,
+      });
+      setPending(null);
+      refresh();
+    },
+    onError,
+  });
+  const isDesktop = useIsDesktop();
+
   const data = board.data;
   const invoices = data?.invoices ?? [];
   const summary = data?.summary;
   const hasBank = data?.academy.hasBankAccount ?? academy.hasBankAccount;
-  const busy = generate.isPending || send.isPending || update.isPending;
+  const busy = generate.isPending || send.isPending || update.isPending || bulkPaid.isPending;
 
   const reported = invoices.filter((invoice) => invoice.status === "REPORTED");
   const unpaid = invoices.filter((invoice) => invoice.status === "UNPAID");
@@ -615,11 +688,27 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
           {activeTab === "WAITING" && waiting.length > 0 ? (
             <p className="mt-3 px-1 text-sm text-text-secondary">납부 안내를 보냈고 납부일을 기다리는 원생이에요. 납부일이 지나도 입금이 없으면 ‘미납’으로 옮겨져요.</p>
           ) : null}
-          <ul className="mt-3 space-y-2">
-            {visible.map((invoice) => (
-              <InvoiceRow key={invoice.id} invoice={invoice} busy={busy} onMore={() => setMoreFor(invoice)} onPrimary={() => onPrimaryRow(invoice)} />
-            ))}
-          </ul>
+          {isDesktop ? (
+            visible.length > 0 ? (
+              <div className="mt-3">
+                <InvoiceTable
+                  key={`${month}-${activeTab}`}
+                  invoices={visible}
+                  busy={busy}
+                  onPrimary={onPrimaryRow}
+                  onMore={setMoreFor}
+                  onBulkPaid={(list) => setPending({ kind: "bulkPaid", invoices: list })}
+                  onBulkSend={(ids, mode) => setPending({ kind: mode, ids })}
+                />
+              </div>
+            ) : null
+          ) : (
+            <ul className="mt-3 space-y-2">
+              {visible.map((invoice) => (
+                <InvoiceRow key={invoice.id} invoice={invoice} busy={busy} onMore={() => setMoreFor(invoice)} onPrimary={() => onPrimaryRow(invoice)} />
+              ))}
+            </ul>
+          )}
           {visible.length === 0 ? (
             <p className="py-8 text-center text-sm text-text-tertiary">
               {activeTab === "REPORTED" ? "새 입금 알림이 없어요." : activeTab === "DUE" ? "미납이 없어요." : activeTab === "WAITING" ? "납부일을 기다리는 원생이 없어요." : "아직 완납이 없어요."}
@@ -708,6 +797,15 @@ function BillingBoard({ academy }: { academy: StudioAcademy }) {
         busy={busy}
         onClose={() => setPending(null)}
         onConfirm={() => pending?.kind === "confirmMismatch" && update.mutate({ invoice: pending.invoice, body: { status: "PAID" } })}
+      />
+      <ConfirmSheet
+        open={pending?.kind === "bulkPaid"}
+        title={pending?.kind === "bulkPaid" ? `${pending.invoices.length}건 ${won(pending.invoices.reduce((sum, invoice) => sum + invoice.amount, 0))}을 입금 확인할까요?` : ""}
+        description={pending?.kind === "bulkPaid" ? <BulkPaidList invoices={pending.invoices} /> : undefined}
+        confirmLabel={pending?.kind === "bulkPaid" ? `입금 확인 ${pending.invoices.length}건` : "입금 확인"}
+        busy={busy}
+        onClose={() => setPending(null)}
+        onConfirm={() => pending?.kind === "bulkPaid" && bulkPaid.mutate(pending.invoices)}
       />
       <ConfirmSheet
         open={pending?.kind === "cancel"}
