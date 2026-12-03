@@ -37,7 +37,7 @@
 - 링크는 이미 학부모가 받는 화면(수강료 결제 안내 등)에서도 찾을 수 있게 한다.
 
 **R5-2. 요금제에 없는 기능은 숨기지 않고 ‘무엇이 더해지는지’와 신청 버튼을 보여 준다.**
-- 요금제 판단은 서버 `studio/plan.ts`(403 `PLAN_REQUIRED`)와 웹 `lib/plans.ts` 한 곳씩에서 한다. 요금제 이름(가칭 Basic·Plus)은 `lib/plans.ts`의 `label`만 고치면 바뀐다.
+- 요금제 판단은 서버 `studio/plan.ts`(403 `PLAN_REQUIRED`)와 웹 `lib/plans.ts` 한 곳씩에서 한다. 요금제 이름(에듀픽 / 에듀픽 셔틀 / 에듀픽 케어)은 `lib/plans.ts`의 `label`·`badge`만 고치면 바뀐다.
 
 ## 2. 발송 실패
 

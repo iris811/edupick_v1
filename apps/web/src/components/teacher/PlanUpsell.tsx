@@ -48,7 +48,7 @@ export function PlanUpsell({ academy, feature, intro }: { academy: StudioAcademy
           ))}
         </ul>
         <p className="mt-2 px-1 text-xs leading-5 text-text-tertiary">
-          {PLANS.BASIC.label}의 기능({PLANS.BASIC.includes.slice(0, 3).join(", ")} 등)은 그대로 쓸 수 있어요.
+          {PLANS.BASIC.label} 기본 기능({PLANS.BASIC.includes.slice(0, 3).join(", ")} 등)은 그대로 쓸 수 있어요.
         </p>
       </Section>
 

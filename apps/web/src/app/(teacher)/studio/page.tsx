@@ -11,7 +11,7 @@ import { Card } from "@/components/ui/Card";
 import { Section, Skeleton } from "@/components/ui/Layout";
 import { api } from "@/lib/api";
 import { type AcceptedWaitlistEntry, canManage, currentMonth, type InvoiceBoard, monthLabel, ROLE_LABEL, type SeatSlot, type StudioAcademy, won } from "@/lib/studio";
-import { planAllows, planLabel, requiredPlan } from "@/lib/plans";
+import { planAllows, planBadge, requiredPlan } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 
 interface SetupStep {
@@ -314,7 +314,7 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
             icon={<Bus size={20} />}
             title="차량 운행·승하차 알림"
             description="인솔 선생님이 누르면 학부모에게 바로 카톡으로"
-            badge={planAllows(academy, "SHUTTLE") ? undefined : planLabel(requiredPlan("SHUTTLE"))}
+            badge={planAllows(academy, "SHUTTLE") ? undefined : planBadge(requiredPlan("SHUTTLE"))}
           />
           <TodoRow href="/studio/waitlist" tone="info" icon={<Users size={20} />} title="타임·대기자 관리" description="빈자리가 생기면 대기자에게 한 번에 알려요" />
           <TodoRow href="/studio/notice?change=1" tone="info" icon={<CalendarX2 size={20} />} title="휴강·수업 변경 알리기" description="그날 수업이 있는 반 학부모에게 바로 알려요" />

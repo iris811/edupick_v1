@@ -1,18 +1,22 @@
 /**
  * 학원 요금제(2026-12-03). **화면에 보이는 요금제 이름은 이 파일 한 곳에서만 정한다.**
- * 이름을 바꿀 때는 `label`만 고치면 된다(코드 값 BASIC·PLUS는 서버와 같아야 하므로 그대로 둔다).
+ * 이름(2026-12-03 확정): 에듀픽 / 에듀픽 셔틀 / 에듀픽 케어(PREMIUM, 예정).
+ * 이름을 바꿀 때는 `label`·`badge`만 고치면 된다(코드 값 BASIC·PLUS는 서버와 같아야 하므로 그대로 둔다).
+ * 요금 금액·청구·결제는 아직 없다(운영자가 운영자 화면에서 요금제를 바꾼다). 계획은 docs/dev-log/DevNotes.md ‘요금제 다음 단계’.
  *
  * - BASIC: 차량을 뺀 모든 기능(원생·수납·공지·출결·대기·수업 변경·선생님)
  * - PLUS: BASIC + 차량(노선·지도, 인솔 운행 화면, 학부모 승하차 카톡)
- * - PREMIUM(예정): 아이 피드백·학부모 소통. 개발 전이라 아직 코드 값이 없다
+ * - PREMIUM(예정, ‘에듀픽 케어’): 아이 피드백·학부모 소통. 개발 전이라 아직 코드 값이 없다
  */
 export type AcademyPlan = "BASIC" | "PLUS";
 
 export type PlanFeature = "SHUTTLE";
 
 interface PlanInfo {
-  /** 화면 이름(가칭) */
+  /** 화면 이름 */
   label: string;
+  /** 작은 표시(홈 바로 가기·운영자 목록)용 짧은 이름 */
+  badge: string;
   /** 한 줄 설명 */
   summary: string;
   /** 이 요금제에서 더해지는 것 */
@@ -21,13 +25,15 @@ interface PlanInfo {
 
 export const PLANS: Record<AcademyPlan, PlanInfo> = {
   BASIC: {
-    label: "Basic",
+    label: "에듀픽",
+    badge: "기본",
     summary: "수납·공지·출결을 카톡 하나로",
     includes: ["원생·반 관리", "월 수강료 청구와 입금 확인", "납부 안내·다시 안내 카톡", "공지·휴강·수업 변경 카톡", "출결·결석 알림", "대기자·빈자리 안내", "여러 선생님"],
   },
   PLUS: {
-    label: "Plus",
-    summary: "Basic + 차량 승하차 카톡",
+    label: "에듀픽 셔틀",
+    badge: "셔틀",
+    summary: "에듀픽 + 차량 승하차 카톡",
     includes: ["노선·정류장을 지도로", "인솔 선생님 운행 화면(링크+PIN)", "탔어요·내렸어요·곧 도착을 학부모 카톡으로", "안 내린 아이 확인"],
   },
 };
@@ -48,3 +54,4 @@ export function requiredPlan(feature: PlanFeature) {
 }
 
 export const planLabel = (plan: AcademyPlan) => PLANS[plan].label;
+export const planBadge = (plan: AcademyPlan) => PLANS[plan].badge;
