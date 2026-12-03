@@ -7,6 +7,8 @@ import { AdminGuard, SkipAdmin2fa } from './admin.guard';
 import { ADMIN_2FA_HEADER, AdminAuthService } from './admin-auth.service';
 import { AdminService } from './admin.service';
 import { AdminConsoleService, parsePicked } from './admin-console.service';
+import { SubscriptionService } from '../subscription/subscription.service';
+import { AdminPlatformInvoiceActionDto, AdminSubscriptionUpdateDto } from '../subscription/subscription.dto';
 import { AdminAcademyUpdateDto, AdminErrorResolveDto, AdminOtpVerifyDto, AdminRequestUpdateDto, AdminStudentUpdateDto, AdminVerifyAcademyDto } from './dto/admin.dto';
 
 const adminUserId = (req: Request) => String((req as unknown as { user: { id: string } }).user.id);
@@ -21,6 +23,7 @@ export class AdminController {
     private readonly admin: AdminService,
     private readonly console: AdminConsoleService,
     private readonly auth: AdminAuthService,
+    private readonly subscriptions: SubscriptionService,
   ) {}
 
   @Get('me')
@@ -110,6 +113,38 @@ export class AdminController {
   @ApiOperation({ summary: '최근 발송 실패(이유별)' })
   failedMessages(@Query('days') days?: string) {
     return this.console.failedMessages(Number(days) || 7);
+  }
+
+  // ─── 에듀픽 이용료 ───
+
+  @Get('billing')
+  @ApiOperation({ summary: '이용료 청구서(기본: 미납·입금 알림)·구독 현황' })
+  billing(@Query('filter') filter?: string) {
+    return this.subscriptions.adminOverview(filter === 'paid' || filter === 'all' ? filter : 'open');
+  }
+
+  @Post('billing/run')
+  @ApiOperation({ summary: '이용료 작업을 지금 한 번(매일 9시 작업과 같은 규칙: 청구서 만들기·미납 안내·요금제 내림)' })
+  runBilling() {
+    return this.subscriptions.runDaily();
+  }
+
+  @Patch('platform-invoices/:invoiceId')
+  @ApiOperation({ summary: '이용료 입금 확인·되돌리기·면제·세금계산서 표시(이유 필수, 작업 기록)' })
+  platformInvoice(@Req() req: Request, @Param('invoiceId', ParseUUIDPipe) invoiceId: string, @Body() dto: AdminPlatformInvoiceActionDto) {
+    return this.subscriptions.adminInvoiceAction(adminEmail(req), invoiceId, dto);
+  }
+
+  @Get('academies/:academyId/subscription')
+  @ApiOperation({ summary: '학원 이용료(구독·청구서)' })
+  academySubscription(@Param('academyId', ParseUUIDPipe) academyId: string) {
+    return this.subscriptions.adminForAcademy(academyId);
+  }
+
+  @Patch('academies/:academyId/subscription')
+  @ApiOperation({ summary: '학원 이용료 고치기: 파일럿 가격·체험 종료일·해지(이유 필수)' })
+  updateSubscription(@Req() req: Request, @Param('academyId', ParseUUIDPipe) academyId: string, @Body() dto: AdminSubscriptionUpdateDto) {
+    return this.subscriptions.adminUpdateSubscription(adminEmail(req), academyId, dto);
   }
 
   @Get('audit')

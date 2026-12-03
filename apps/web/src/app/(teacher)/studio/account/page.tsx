@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, ChevronRight, ClipboardList, LogOut, Bus } from "lucide-react";
+import { Building2, ChevronRight, ClipboardList, CreditCard, LogOut, Bus } from "lucide-react";
 import { LoginRequiredCard } from "@/components/auth/LoginRequiredCard";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -30,6 +30,7 @@ interface UserProfile {
 const manageLinks = [
   { href: "/studio/academies", label: "학원 정보", description: "학원 이름, 주소, 연락처", icon: Building2 },
   { href: "/studio/classes", label: "반 관리", description: "반별 시간표와 월 수강료", icon: ClipboardList },
+  { href: "/studio/plan", label: "요금제·이용료", description: "지금 요금제, 무료 체험, 이용료 청구서와 입금", icon: CreditCard },
   { href: "/studio/shuttle", label: "차량", description: `노선·지도, 인솔 선생님 링크, 학부모 승하차 카톡(${PLANS.PLUS.label} 요금제)`, icon: Bus },
 ] as const;
 
@@ -111,7 +112,7 @@ export default function TeacherAccountPage() {
             <Field label="이름">
               <Input value={name} onChange={(e) => setName(e.target.value)} />
             </Field>
-            <Field label="휴대폰" hint="비밀번호를 잊었을 때 이 번호로 인증번호를 보내요.">
+            <Field label="휴대폰" hint="비밀번호를 잊었을 때 인증번호를, 학원 관리자라면 에듀픽 이용료 안내를 이 번호로 보내요.">
               <Input inputMode="tel" placeholder="숫자만 입력 (01012345678)" value={phone} onChange={(e) => setPhone(formatPhoneInput(e.target.value))} />
             </Field>
             {save.isSuccess ? <Notice tone="success">저장했어요.</Notice> : null}

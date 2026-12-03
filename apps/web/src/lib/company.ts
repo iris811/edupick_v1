@@ -15,4 +15,4 @@ export const COMPANY = {
 } as const;
 
 /** 약관·개인정보처리방침 버전(시행일). API의 TERMS_VERSION과 같아야 한다 */
-export const TERMS_VERSION = "2026-11-28";
+export const TERMS_VERSION = "2026-12-03";

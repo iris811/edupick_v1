@@ -19,6 +19,7 @@ const NAV = [
   { href: "/admin", label: "현황", exact: true },
   { href: "/admin/academies", label: "학원" },
   { href: "/admin/requests", label: "요청" },
+  { href: "/admin/billing", label: "이용료" },
   { href: "/admin/errors", label: "오류·발송" },
   { href: "/admin/audit", label: "작업 기록" },
   { href: "/admin/pilot", label: "파일럿 지표" },

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Items, LegalDocument, type LegalSection } from "@/components/marketing/LegalDocument";
 import { COMPANY, TERMS_VERSION } from "@/lib/company";
 
@@ -42,6 +43,7 @@ const sections: LegalSection[] = [
         <li>원생·학부모 명단 관리</li>
         <li>월 수강료 청구서 작성과 문자·알림톡 안내, 입금 확인, 미납 안내</li>
         <li>학부모 공지 발송</li>
+        <li>요금제에 따라 차량 승하차 안내 등 추가 기능</li>
         <li>그 밖에 회사가 추가로 정해 제공하는 기능</li>
       </Items>
     ),
@@ -76,9 +78,17 @@ const sections: LegalSection[] = [
   {
     title: "이용 요금",
     body: (
-      <p>
-        회사는 서비스를 무료로 제공하거나 유료 요금제를 둘 수 있습니다. 유료로 바꾸거나 요금을 바꿀 때는 시행 30일 전에 알리며, 회원이 동의하지 않으면 추가 요금 없이 탈퇴할 수 있습니다.
-      </p>
+      <>
+        <p>
+          서비스는 월 이용료를 받는 유료 요금제로 제공합니다. 요금제별 금액, 무료 체험, 청구·납부, 해지와 환불 기준은{" "}
+          <Link href="/pricing" className="underline">
+            요금 안내
+          </Link>
+          에 따릅니다.
+        </p>
+        <p>회원은 청구된 이용료를 납부일까지 내야 합니다. 납부일이 지나고 유예 기간 안에 입금이 확인되지 않으면 회사는 상위 요금제 기능을 제한할 수 있으며, 이때도 회원의 자료는 지우지 않습니다.</p>
+        <p>회사가 요금을 바꾸거나 요금제를 새로 둘 때는 시행 30일 전에 알리며, 회원이 동의하지 않으면 추가 요금 없이 해지할 수 있습니다.</p>
+      </>
     ),
   },
   {

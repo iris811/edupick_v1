@@ -79,7 +79,7 @@ export class AdminConsoleService {
       this.prisma.rosterStudent.count({ where: { academyId: { in: realIds }, status: RosterStudentStatus.ACTIVE } }),
       this.prisma.invoice.groupBy({ by: ['status'], where: { academyId: { in: realIds }, billingMonth: month }, _count: true, _sum: { amount: true } }),
       this.prisma.messageLog.groupBy({ by: ['status'], where: { academyId: { in: realIds }, createdAt: { gte: since7 } }, _count: true }),
-      this.prisma.messageLog.groupBy({ by: ['academyId'], where: { academyId: { in: realIds }, createdAt: { gte: since7 } } }),
+      this.prisma.messageLog.groupBy({ by: ['academyId'], where: { academyId: { in: realIds }, kind: { not: 'PLATFORM' }, createdAt: { gte: since7 } } }),
       this.prisma.supportRequest.count({ where: { status: { not: SupportRequestStatus.DONE } } }),
       this.prisma.errorEvent.count({ where: { lastSeenAt: { gte: since1 } } }),
       this.prisma.errorEvent.count({ where: { resolvedAt: null } }),
@@ -190,7 +190,7 @@ export class AdminConsoleService {
     const ids = list.map((academy) => academy.id);
     const since7 = new Date(Date.now() - 7 * DAY_MS);
     const [lastMessage, lastInvoice, failed7] = await Promise.all([
-      this.prisma.messageLog.groupBy({ by: ['academyId'], where: { academyId: { in: ids } }, _max: { createdAt: true } }),
+      this.prisma.messageLog.groupBy({ by: ['academyId'], where: { academyId: { in: ids }, kind: { not: 'PLATFORM' } }, _max: { createdAt: true } }),
       this.prisma.invoice.groupBy({ by: ['academyId'], where: { academyId: { in: ids } }, _max: { updatedAt: true } }),
       this.prisma.messageLog.groupBy({ by: ['academyId'], where: { academyId: { in: ids }, status: MessageStatus.FAILED, createdAt: { gte: since7 } }, _count: true }),
     ]);

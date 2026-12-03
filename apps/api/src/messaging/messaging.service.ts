@@ -107,9 +107,10 @@ export class MessagingService {
     // 넘친 것(목록 뒤쪽)은 보낸 것 뒤에 붙여, 결과 순서가 items 순서와 같게 한다(호출하는 쪽이 순서로 맞춘다)
     let blockedOutcomes: DispatchOutcome[] = [];
     if (academy && !academy.isDemo && !academy.verifiedAt) {
-      const used = await this.prisma.messageLog.count({ where: { academyId, status: MessageStatus.SENT, createdAt: { gte: kstDayStart() } } });
+      // 에듀픽이 원장에게 보내는 이용료 안내는 한도와 상관없이 보내고, 세지도 않는다
+      const used = await this.prisma.messageLog.count({ where: { academyId, status: MessageStatus.SENT, kind: { not: MessageKind.PLATFORM }, createdAt: { gte: kstDayStart() } } });
       const room = Math.max(0, NEW_ACADEMY_DAILY_LIMIT - used);
-      if (items.length > room) {
+      if (items.some((item) => item.kind !== MessageKind.PLATFORM) && items.length > room) {
         sendable = items.slice(0, room);
         const blocked = items.slice(room);
         await this.prisma.messageLog.createMany({

@@ -54,6 +54,7 @@ export function LegalDocument({
         <div className="mt-12 flex flex-wrap gap-x-5 gap-y-2 border-t border-line pt-6 text-sm text-text-tertiary">
           <Link href="/terms" className="hover:text-text-primary">이용약관</Link>
           <Link href="/privacy" className="hover:text-text-primary">개인정보처리방침</Link>
+          <Link href="/pricing" className="hover:text-text-primary">요금 안내</Link>
           <Link href="/" className="hover:text-text-primary">에듀픽 홈</Link>
         </div>
       </article>

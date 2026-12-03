@@ -25,6 +25,7 @@ export const MESSAGE_KIND_LABEL: Record<string, string> = {
   ATTENDANCE: "출결",
   WAITLIST: "대기자",
   SHUTTLE: "차량",
+  PLATFORM: "에듀픽 이용료(원장)",
 };
 export const ROLE_LABEL: Record<string, string> = { OWNER: "학원 관리자", MANAGER: "관리자", TEACHER: "강사" };
 
@@ -37,6 +38,11 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   "request.update": "요청 답변·상태",
   "error.resolve": "오류 해결 표시",
   "error.reopen": "오류 다시 열기",
+  "subscription.update": "이용료 설정 수정",
+  "platformInvoice.confirm": "이용료 입금 확인",
+  "platformInvoice.unconfirm": "이용료 입금 확인 되돌림",
+  "platformInvoice.void": "이용료 면제·취소",
+  "platformInvoice.tax_invoice": "세금계산서 발행 표시",
 };
 
 export function dateTime(iso: string | null | undefined) {

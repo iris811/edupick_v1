@@ -23,7 +23,12 @@ export type TemplateCode =
   | 'SHUTTLE_BOARD'
   | 'SHUTTLE_ALIGHT'
   | 'SHUTTLE_SKIP'
-  | 'SHUTTLE_ARRIVING';
+  | 'SHUTTLE_ARRIVING'
+  | 'PLATFORM_TRIAL_END'
+  | 'PLATFORM_INVOICE'
+  | 'PLATFORM_OVERDUE'
+  | 'PLATFORM_SUSPEND_SOON'
+  | 'PLATFORM_SUSPENDED';
 
 export interface AlimtalkTemplate {
   /** 솔라피·카카오에 등록할 템플릿 이름 */
@@ -226,6 +231,79 @@ export const ALIMTALK_TEMPLATES: Record<TemplateCode, AlimtalkTemplate> = {
     ].join('\n'),
     button: { name: '차량 현황 보기', urlPath: '/r/#{토큰}' },
   },
+  // 에듀픽 이용료(2026-12-03): 학원이 아니라 에듀픽이 원장님께 보내는 안내. 원장 휴대폰으로, 알림톡이 안 되면 문자.
+  // 버튼은 원장 화면 ‘요금제·이용료’(로그인 필요, 토큰 없음)
+  PLATFORM_TRIAL_END: {
+    name: '에듀픽_무료체험종료안내',
+    body: [
+      '[에듀픽] 무료 체험 종료 안내',
+      '',
+      '안녕하세요, #{학원명} 원장님.',
+      '에듀픽 무료 체험이 #{체험종료일}에 끝납니다. 그다음 날부터 아래와 같이 이용료가 청구됩니다.',
+      '',
+      '- 요금제: #{요금제}',
+      '- 월 이용료: #{금액}(부가세 포함)',
+      '- 첫 청구일: #{청구일}',
+      '',
+      '요금제 변경이나 해지는 아래 버튼에서 확인하실 수 있습니다.',
+    ].join('\n'),
+    button: { name: '이용료 보기', urlPath: '/studio/plan' },
+  },
+  PLATFORM_INVOICE: {
+    name: '에듀픽_이용료안내',
+    body: [
+      '[에듀픽] 이용료 안내',
+      '',
+      '안녕하세요, #{학원명} 원장님.',
+      '에듀픽 이용료를 안내드립니다.',
+      '',
+      '- 요금제: #{요금제}',
+      '- 기간: #{기간}',
+      '- 금액: #{금액}(부가세 포함)',
+      '- 납부일: #{납부일}',
+      '',
+      '아래 버튼에서 입금 계좌를 확인하실 수 있습니다. 입금하신 뒤 "입금했어요"를 눌러 주세요.',
+    ].join('\n'),
+    button: { name: '이용료 보기', urlPath: '/studio/plan' },
+  },
+  PLATFORM_OVERDUE: {
+    name: '에듀픽_이용료확인요청',
+    body: [
+      '[에듀픽] 이용료 확인 요청',
+      '',
+      '안녕하세요, #{학원명} 원장님.',
+      '#{납부일}까지였던 에듀픽 이용료(#{금액}) 입금이 아직 확인되지 않아 안내드립니다.',
+      '',
+      '이미 입금하셨다면 아래 버튼에서 "입금했어요"를 눌러 주세요. 확인이 늦어 안내가 겹쳤다면 양해 부탁드립니다.',
+    ].join('\n'),
+    button: { name: '이용료 보기', urlPath: '/studio/plan' },
+  },
+  PLATFORM_SUSPEND_SOON: {
+    name: '에듀픽_기능제한예정안내',
+    body: [
+      '[에듀픽] 차량 기능 제한 예정 안내',
+      '',
+      '안녕하세요, #{학원명} 원장님.',
+      '에듀픽 이용료(#{금액}) 입금이 아직 확인되지 않았습니다.',
+      '',
+      '#{제한일}까지 확인되지 않으면 요금제가 에듀픽으로 바뀌어 차량 승하차 안내가 멈춥니다. 노선과 운행 기록은 그대로 남습니다.',
+      '',
+      '입금하셨다면 아래 버튼에서 "입금했어요"를 눌러 주세요.',
+    ].join('\n'),
+    button: { name: '이용료 보기', urlPath: '/studio/plan' },
+  },
+  PLATFORM_SUSPENDED: {
+    name: '에듀픽_기능제한안내',
+    body: [
+      '[에듀픽] 차량 기능 제한 안내',
+      '',
+      '안녕하세요, #{학원명} 원장님.',
+      '에듀픽 이용료(#{금액}) 입금이 확인되지 않아 오늘부터 차량 승하차 안내를 멈췄습니다. 노선과 운행 기록은 그대로 남아 있습니다.',
+      '',
+      '입금이 확인되면 바로 다시 켜 드립니다.',
+    ].join('\n'),
+    button: { name: '이용료 보기', urlPath: '/studio/plan' },
+  },
 };
 
 export const TEMPLATE_CODES = Object.keys(ALIMTALK_TEMPLATES) as TemplateCode[];
@@ -398,4 +476,15 @@ export function shuttleMessage(input: {
   const template = ALIMTALK_TEMPLATES[code];
   const used = `${template.body}${template.button?.urlPath ?? ''}`;
   return build(code, Object.fromEntries(Object.entries(all).filter(([key]) => used.includes(`#{${key}}`))), input.url);
+}
+
+export type PlatformNoticeCode = 'PLATFORM_TRIAL_END' | 'PLATFORM_INVOICE' | 'PLATFORM_OVERDUE' | 'PLATFORM_SUSPEND_SOON' | 'PLATFORM_SUSPENDED';
+
+/**
+ * 에듀픽 이용료 안내(원장에게). 값은 템플릿에 있는 변수만 넘긴다.
+ * url은 원장 화면 ‘요금제·이용료’ 전체 주소(문자로 대신 보낼 때 붙인다)
+ */
+export function platformNoticeMessage(code: PlatformNoticeCode, values: Record<string, string>, url: string) {
+  const used = ALIMTALK_TEMPLATES[code].body;
+  return build(code, Object.fromEntries(Object.entries(values).filter(([key]) => used.includes(`#{${key}}`))), url);
 }

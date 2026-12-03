@@ -87,7 +87,7 @@ export class AdminService {
       }),
       this.prisma.messageLog.groupBy({
         by: ['academyId'],
-        where: { academyId: { in: ids } },
+        where: { academyId: { in: ids }, kind: { not: 'PLATFORM' } },
         _max: { createdAt: true },
       }),
       this.prisma.invoice.findMany({

@@ -2,12 +2,16 @@
  * 학원 요금제(2026-12-03). **화면에 보이는 요금제 이름은 이 파일 한 곳에서만 정한다.**
  * 이름(2026-12-03 확정): 에듀픽 / 에듀픽 셔틀 / 에듀픽 케어(PREMIUM, 예정).
  * 이름을 바꿀 때는 `label`·`badge`만 고치면 된다(코드 값 BASIC·PLUS는 서버와 같아야 하므로 그대로 둔다).
- * 요금 금액·청구·결제는 아직 없다(운영자가 운영자 화면에서 요금제를 바꾼다). 계획은 docs/dev-log/DevNotes.md ‘요금제 다음 단계’.
+ * 요금 금액은 서버 `subscription/pricing.ts` 한 곳에서 정하고, 화면은 GET /pricing(`usePricing`)으로 받는다(2026-12-03).
+ * 청구는 매달 이용료 청구서 → 계좌이체 → 운영자 입금 확인. 카드 자동 결제는 아직 없다(DevNotes ‘요금제 다음 단계’ 3).
  *
  * - BASIC: 차량을 뺀 모든 기능(원생·수납·공지·출결·대기·수업 변경·선생님)
  * - PLUS: BASIC + 차량(노선·지도, 인솔 운행 화면, 학부모 승하차 카톡)
  * - PREMIUM(예정, ‘에듀픽 케어’): 아이 피드백·학부모 소통. 개발 전이라 아직 코드 값이 없다
  */
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+
 export type AcademyPlan = "BASIC" | "PLUS";
 
 export type PlanFeature = "SHUTTLE";
@@ -55,3 +59,32 @@ export function requiredPlan(feature: PlanFeature) {
 
 export const planLabel = (plan: AcademyPlan) => PLANS[plan].label;
 export const planBadge = (plan: AcademyPlan) => PLANS[plan].badge;
+
+// ─── 요금(서버 요금표) ───
+
+export interface PriceBreakdown {
+  supply: number;
+  vat: number;
+  total: number;
+}
+
+export interface Pricing {
+  currency: "KRW";
+  vatIncluded: boolean;
+  vatRate: number;
+  trialDays: number;
+  dueDays: number;
+  graceDays: number;
+  plans: Record<AcademyPlan, PriceBreakdown>;
+}
+
+/** 공개 요금표. 로그인 없이 볼 수 있고 잘 바뀌지 않는다 */
+export function usePricing() {
+  return useQuery({ queryKey: ["pricing"], queryFn: () => api.get<Pricing>("/pricing"), staleTime: 60 * 60_000 });
+}
+
+/** ‘월 29,000원(부가세 별도)’ */
+export function monthlyPriceText(pricing: Pricing | undefined, plan: AcademyPlan) {
+  if (!pricing) return "";
+  return `월 ${pricing.plans[plan].supply.toLocaleString("ko-KR")}원${pricing.vatIncluded ? "" : "(부가세 별도)"}`;
+}

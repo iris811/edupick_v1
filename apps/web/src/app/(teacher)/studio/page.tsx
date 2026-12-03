@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, BellRing, Bus, CalendarCheck, CalendarX2, Check, ChevronRight, ClipboardList, LifeBuoy, Megaphone, ReceiptText, UserPlus, UserRound, Users, UsersRound, WalletCards } from "lucide-react";
+import { AlertTriangle, BellRing, CreditCard, Bus, CalendarCheck, CalendarX2, Check, ChevronRight, ClipboardList, LifeBuoy, Megaphone, ReceiptText, UserPlus, UserRound, Users, UsersRound, WalletCards } from "lucide-react";
 import { BankAccountSheet } from "@/components/teacher/BankAccountSheet";
 import { StudioPageShell } from "@/components/teacher/StudioPageShell";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -12,6 +12,7 @@ import { Section, Skeleton } from "@/components/ui/Layout";
 import { api } from "@/lib/api";
 import { type AcceptedWaitlistEntry, canManage, currentMonth, type InvoiceBoard, monthLabel, ROLE_LABEL, type SeatSlot, type StudioAcademy, won } from "@/lib/studio";
 import { planAllows, planBadge, requiredPlan } from "@/lib/plans";
+import { daysUntil, kstDay, useStudioSubscription } from "@/lib/subscription";
 import { cn } from "@/lib/utils";
 
 interface SetupStep {
@@ -127,6 +128,8 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
     queryFn: () => api.get<AcceptedWaitlistEntry[]>(`/studio/academies/${academy.id}/waitlist/accepted`),
   });
 
+  const subscription = useStudioSubscription(academy.id, !academy.isDemo);
+
   if (board.isLoading) return <Skeleton className="mt-5 h-64" />;
 
   const acceptedCount = accepted.data?.length ?? 0;
@@ -180,6 +183,7 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
           <ChevronRight size={18} className="shrink-0 text-text-tertiary" />
         </Link>
       ) : null}
+      <SubscriptionNotice data={subscription.data} />
       {joinCount > 0 ? (
         <div className="mt-3">
           <TodoRow
@@ -327,6 +331,43 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
       <BankAccountSheet key={`${academy.id}-${bankOpen}`} academy={academy} open={bankOpen} onClose={() => setBankOpen(false)} />
     </>
   );
+}
+
+/** 이용료: 입금 전 청구서가 있거나 무료 체험이 7일 안에 끝날 때만 */
+function SubscriptionNotice({ data }: { data: ReturnType<typeof useStudioSubscription>["data"] }) {
+  if (!data?.subscription) return null;
+  const due = data.invoices.filter((invoice) => invoice.status === "UNPAID");
+  if (due.length) {
+    const overdue = due.some((invoice) => invoice.overdue);
+    const total = due.reduce((sum, invoice) => sum + invoice.amount, 0);
+    return (
+      <div className="mt-3">
+        <TodoRow
+          href="/studio/plan"
+          tone={overdue ? "danger" : "warning"}
+          icon={<CreditCard size={20} />}
+          title={overdue ? `에듀픽 이용료 납부일이 지났어요 · ${won(total)}` : `에듀픽 이용료 ${won(total)}`}
+          description={overdue ? "입금하고 ‘입금했어요’를 눌러 주세요." : `납부일 ${kstDay(due[0].dueDate)}. 계좌로 보내고 ‘입금했어요’를 눌러 주세요.`}
+        />
+      </div>
+    );
+  }
+  const sub = data.subscription;
+  const left = daysUntil(sub.trialEndsAt);
+  if (sub.status === "TRIAL" && left <= 7 && data.nextCharge && data.nextCharge.total > 0) {
+    return (
+      <div className="mt-3">
+        <TodoRow
+          href="/studio/plan"
+          tone="info"
+          icon={<CreditCard size={20} />}
+          title={left <= 1 ? "무료 체험이 오늘 끝나요" : `무료 체험 ${left}일 남았어요`}
+          description={`${kstDay(data.nextCharge.date)}부터 월 ${won(data.nextCharge.total)}(부가세 포함)이 청구돼요.`}
+        />
+      </div>
+    );
+  }
+  return null;
 }
 
 /** 강사 홈: 담당 반과 강사가 쓰는 화면만(수납·차량·대기는 학원 관리자·관리자) */

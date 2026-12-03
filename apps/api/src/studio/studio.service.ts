@@ -930,7 +930,8 @@ export class StudioService {
   async listMessages(userId: string, academyId: string) {
     await this.assertAcademy(userId, academyId);
     return this.prisma.messageLog.findMany({
-      where: { academyId },
+      // 에듀픽이 원장에게 보낸 이용료 안내는 학부모 발송 기록이 아니다
+      where: { academyId, kind: { not: 'PLATFORM' } },
       orderBy: { createdAt: 'desc' },
       take: 100,
       include: { student: { select: { id: true, name: true } } },

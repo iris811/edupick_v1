@@ -24,6 +24,26 @@ enum AcademyPlan {
   PLUS
 }
 
+/// 학원 → 에듀픽 이용료 구독 상태(2026-12-03)
+enum SubscriptionStatus {
+  /// 첫 30일 무료 체험
+  TRIAL
+  ACTIVE
+  /// 납부일이 지난 이용료가 있음
+  PAST_DUE
+  /// 해지(다음 기간부터 청구하지 않음)
+  CANCELED
+}
+
+enum PlatformInvoiceStatus {
+  UNPAID
+  /// 원장이 ‘입금했어요’를 눌렀고 운영팀 확인 전
+  REPORTED
+  PAID
+  /// 면제·취소
+  VOID
+}
+
 enum AcademyStatus {
   ACTIVE
   INACTIVE
@@ -222,27 +242,30 @@ model Academy {
   createdAt              DateTime      @default(now())
   updatedAt              DateTime      @updatedAt
 
-  owner          User            @relation("AcademyOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  members        AcademyMember[]
-  teamInvites    AcademyInvite[]
-  classes        Class[]
-  rosterStudents RosterStudent[]
-  invoices       Invoice[]
-  broadcasts     Broadcast[]
-  messageLogs    MessageLog[]
-  attendances    Attendance[]
-  waitlist       WaitlistEntry[]
-  seatOffers     SeatOffer[]
-  charges        Charge[]
-  classChanges   ClassChange[]
-  vehicles       Vehicle[]
-  busRoutes      BusRoute[]
-  reviews        Review[]
-  shuttleRoutes  ShuttleRoute[]
-  fundings       Funding[]
+  owner            User                 @relation("AcademyOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members          AcademyMember[]
+  teamInvites      AcademyInvite[]
+  classes          Class[]
+  rosterStudents   RosterStudent[]
+  invoices         Invoice[]
+  broadcasts       Broadcast[]
+  messageLogs      MessageLog[]
+  attendances      Attendance[]
+  waitlist         WaitlistEntry[]
+  seatOffers       SeatOffer[]
+  subscription     AcademySubscription?
+  platformInvoices PlatformInvoice[]
+  charges          Charge[]
+  classChanges     ClassChange[]
+  vehicles         Vehicle[]
+  busRoutes        BusRoute[]
+  reviews          Review[]
+  shuttleRoutes    ShuttleRoute[]
+  fundings         Funding[]
 
-  supportRequests        SupportRequest[]
-  joinRequests           AcademyJoinRequest[]
+  supportRequests SupportRequest[]
+  joinRequests    AcademyJoinRequest[]
+
   @@index([ownerId])
   @@index([lat, lng])
   @@index([status])
@@ -527,6 +550,8 @@ enum MessageKind {
   ATTENDANCE
   WAITLIST
   SHUTTLE
+  /// 에듀픽 이용료 안내(원장에게, 학부모 아님). 새 학원 하루 한도·학원 발송 기록에서 뺀다
+  PLATFORM
 }
 
 /// 차량 노선 방향: 등원(학원으로) / 하원(집으로)
@@ -675,13 +700,13 @@ model RosterStudent {
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
 
-  academy           Academy            @relation(fields: [academyId], references: [id], onDelete: Cascade)
-  class             Class?             @relation(fields: [classId], references: [id], onDelete: SetNull)
-  invoices          Invoice[]
-  messages          MessageLog[]
-  attendances       Attendance[]
-  busRiders         BusRider[]
-  busEvents         BusEvent[]
+  academy     Academy      @relation(fields: [academyId], references: [id], onDelete: Cascade)
+  class       Class?       @relation(fields: [classId], references: [id], onDelete: SetNull)
+  invoices    Invoice[]
+  messages    MessageLog[]
+  attendances Attendance[]
+  busRiders   BusRider[]
+  busEvents   BusEvent[]
 
   @@index([academyId, status])
   @@index([classId])
@@ -1018,14 +1043,14 @@ model BusRider {
 
 /// 날짜별 운행 한 번
 model BusRun {
-  id         String    @id @default(uuid()) @db.Uuid
-  routeId    String    @db.Uuid
+  id           String    @id @default(uuid()) @db.Uuid
+  routeId      String    @db.Uuid
   /// 'YYYY-MM-DD'(한국 시간)
-  date       String
-  startedAt  DateTime  @default(now())
-  finishedAt DateTime?
+  date         String
+  startedAt    DateTime  @default(now())
+  finishedAt   DateTime?
   /// 이 운행에서 이미 카톡을 보낸 것('BOARD:<원생>', 'ARRIVING:<정류장>' …). 되돌렸다 다시 눌러도 두 번 보내지 않는다
-  notifiedKeys String[] @default([])
+  notifiedKeys String[]  @default([])
 
   route  BusRoute   @relation(fields: [routeId], references: [id], onDelete: Cascade)
   events BusEvent[]
@@ -1071,21 +1096,21 @@ enum SupportRequestStatus {
 
 /// 학원이 운영팀에 보내는 요청(데이터 수정·문의). 운영자가 답하면 강사 화면에 보인다
 model SupportRequest {
-  id          String                 @id @default(uuid()) @db.Uuid
-  academyId   String                 @db.Uuid
-  userId      String                 @db.Uuid
-  category    SupportRequestCategory
-  content     String
-  status      SupportRequestStatus   @default(OPEN)
+  id        String                 @id @default(uuid()) @db.Uuid
+  academyId String                 @db.Uuid
+  userId    String                 @db.Uuid
+  category  SupportRequestCategory
+  content   String
+  status    SupportRequestStatus   @default(OPEN)
   /// 운영자 답변(강사에게 보임)과 내부 메모(운영자끼리만)
-  reply       String?
-  repliedAt   DateTime?
-  adminNote   String?
+  reply     String?
+  repliedAt DateTime?
+  adminNote String?
   /// 처리한 운영자 이메일
-  handledBy   String?
-  doneAt      DateTime?
-  createdAt   DateTime               @default(now())
-  updatedAt   DateTime               @updatedAt
+  handledBy String?
+  doneAt    DateTime?
+  createdAt DateTime               @default(now())
+  updatedAt DateTime               @updatedAt
 
   academy Academy @relation(fields: [academyId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1156,21 +1181,84 @@ enum JoinRequestStatus {
 
 /// 이미 등록된 학원에 함께 쓰겠다는 요청(같은 학원을 또 만들려던 선생님). 학원 관리자·관리자가 승인하면 선생님이 된다
 model AcademyJoinRequest {
-  id         String            @id @default(uuid()) @db.Uuid
-  academyId  String            @db.Uuid
-  userId     String            @db.Uuid
-  title      String?
-  message    String?
-  status     JoinRequestStatus @default(PENDING)
+  id        String            @id @default(uuid()) @db.Uuid
+  academyId String            @db.Uuid
+  userId    String            @db.Uuid
+  title     String?
+  message   String?
+  status    JoinRequestStatus @default(PENDING)
   /// 승인할 때 고른 권한
-  role       AcademyRole?
-  decidedBy  String?           @db.Uuid
-  decidedAt  DateTime?
-  createdAt  DateTime          @default(now())
+  role      AcademyRole?
+  decidedBy String?           @db.Uuid
+  decidedAt DateTime?
+  createdAt DateTime          @default(now())
 
   academy Academy @relation(fields: [academyId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([academyId, status])
   @@index([userId, status])
+}
+
+/// 학원이 에듀픽에 내는 이용료 구독(2026-12-03). 학부모 수강료(Invoice)와 섞지 않는다.
+/// 요금제(기능)는 Academy.plan이 정하고, 여기는 언제 얼마를 청구할지만 정한다. 체험(데모) 학원은 만들지 않는다
+model AcademySubscription {
+  id            String             @id @default(uuid()) @db.Uuid
+  academyId     String             @unique @db.Uuid
+  status        SubscriptionStatus @default(TRIAL)
+  /// 무료 체험이 끝나는 때(한국 시간 자정). 이때부터 첫 청구 기간이 시작되고, 매달 같은 날이 청구일이다
+  trialEndsAt   DateTime
+  /// 지금 청구 기간(체험 중이면 비어 있음)
+  periodStart   DateTime?
+  periodEnd     DateTime?
+  /// 운영자가 정한 월 공급가(파일럿 가격). 비어 있으면 요금표대로, 0이면 무료(청구서를 만들지 않음)
+  customPrice   Int?
+  canceledAt    DateTime?
+  /// 체험 끝나기 전 안내를 보낸 때
+  trialNoticeAt DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  academy Academy @relation(fields: [academyId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+}
+
+/// 월별 에듀픽 이용료 청구서. 거래 기록이라 학원이 지워져도 5년 남긴다(학원 이름·사업자번호를 함께 적어 둔다)
+model PlatformInvoice {
+  id                String                @id @default(uuid()) @db.Uuid
+  academyId         String?               @db.Uuid
+  academyName       String
+  bizNo             String?
+  /// 청구할 때의 요금제(요금제를 바꾸면 다음 청구부터 반영)
+  plan              AcademyPlan
+  periodStart       DateTime
+  periodEnd         DateTime
+  /// 공급가·부가세·합계(원)
+  supplyAmount      Int
+  vatAmount         Int
+  amount            Int
+  status            PlatformInvoiceStatus @default(UNPAID)
+  /// 납부일(한국 시간 자정). 이날이 지나면 미납, 유예 기간 뒤 에듀픽 셔틀은 에듀픽으로 내린다
+  dueDate           DateTime
+  reportedAt        DateTime?
+  depositorName     String?
+  paidAt            DateTime?
+  /// 입금 확인·면제한 운영자 이메일
+  confirmedBy       String?
+  /// 세금계산서를 (수동으로) 발행한 때
+  taxInvoiceAt      DateTime?
+  /// 납부일 지남 안내를 보낸 때, 미납으로 요금제를 내린 때
+  overdueNotifiedAt DateTime?
+  /// 유예 마지막 날 안내(셔틀은 ‘내일부터 차량 잠김’, 기본은 한 번 더 확인 요청)를 보낸 때
+  finalNoticeAt     DateTime?
+  downgradedAt      DateTime?
+  memo              String?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  academy Academy? @relation(fields: [academyId], references: [id], onDelete: SetNull)
+
+  @@unique([academyId, periodStart])
+  @@index([status, dueDate])
 }

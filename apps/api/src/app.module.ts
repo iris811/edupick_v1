@@ -18,6 +18,7 @@ import { NotificationModule } from './notification/notification.module';
 import { MessagingModule } from './messaging/messaging.module';
 import { MailModule } from './mail/mail.service';
 import { StudioModule } from './studio/studio.module';
+import { SubscriptionModule } from './subscription/subscription.module';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { StudioModule } from './studio/studio.module';
     MessagingModule,
     MailModule,
     StudioModule,
+    SubscriptionModule,
     MonitoringModule,
     MaintenanceModule,
     AdminModule,

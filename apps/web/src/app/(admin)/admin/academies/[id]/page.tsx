@@ -14,6 +14,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { FilterChip } from "@/components/ui/FilterChip";
 import { EmptyState, Section, Skeleton } from "@/components/ui/Layout";
 import { api } from "@/lib/api";
+import { AdminSubscriptionPanel } from "@/components/admin/AdminSubscriptionPanel";
 import { type AcademyPlan, PLANS, planAllows, planLabel, requiredPlan } from "@/lib/plans";
 import {
   INVOICE_STATUS_LABEL,
@@ -188,7 +189,12 @@ function AcademyDetail({ id }: { id: string }) {
         ))}
       </div>
 
-      {tab === "info" ? <InfoTab data={data} onEdit={() => setEditAcademy(true)} /> : null}
+      {tab === "info" ? (
+        <>
+          <InfoTab data={data} onEdit={() => setEditAcademy(true)} />
+          <AdminSubscriptionPanel academyId={a.id} isDemo={a.isDemo} onDone={setDone} />
+        </>
+      ) : null}
       {tab === "students" ? <StudentsTab students={data.students} onEdit={setEditStudent} /> : null}
       {tab === "invoices" ? <InvoicesTab data={data} month={month} setMonth={setMonth} /> : null}
       {tab === "messages" ? <MessagesTab messages={data.messages} /> : null}
@@ -543,7 +549,7 @@ function AcademyEditSheet({ academy, requestId, onClose, onDone }: { academy: De
             </Select>
           </Field>
         </div>
-        <Field label="요금제" hint={`차량 기능은 ${planLabel(requiredPlan("SHUTTLE"))}부터예요. 낮추면 차량 화면·운행 링크·학부모 차량 링크가 바로 잠겨요(노선 기록은 남아요).`}>
+        <Field label="요금제" hint={`차량 기능은 ${planLabel(requiredPlan("SHUTTLE"))}부터예요. 낮추면 차량 화면·운행 링크·학부모 차량 링크가 바로 잠겨요(노선 기록은 남아요). 바뀐 요금은 다음 이용료 청구부터 적용돼요.`}>
           <Select value={form.plan} onChange={(e) => setForm({ ...form, plan: e.target.value as AcademyPlan })}>
             {(Object.keys(PLANS) as AcademyPlan[]).map((plan) => (
               <option key={plan} value={plan}>
