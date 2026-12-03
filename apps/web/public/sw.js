@@ -1,35 +1,10 @@
-/* 에듀픽 서비스 워커: 차량 알림 웹 푸시를 받아 알림으로 보여 준다 */
+/*
+ * 예전 차량 알림 웹 푸시용 서비스 워커(2026-12-03에 그만둠: 차량 알림은 카카오 알림톡으로 간다).
+ * 예전에 알림을 켠 휴대폰에 남은 등록을 스스로 지운다. 이 파일은 그 정리를 위해서만 남겨 둔다.
+ */
 self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
-
-self.addEventListener("push", (event) => {
-  let data = {};
-  try {
-    data = event.data ? event.data.json() : {};
-  } catch (e) {
-    data = { title: "에듀픽", body: event.data ? event.data.text() : "" };
-  }
+self.addEventListener("activate", (event) => {
   event.waitUntil(
-    self.registration.showNotification(data.title || "에듀픽", {
-      body: data.body || "",
-      tag: data.tag,
-      renotify: Boolean(data.tag),
-      icon: "/icon-192.png",
-      badge: "/icon-192.png",
-      data: { url: data.url || "/" },
-    }),
-  );
-});
-
-self.addEventListener("notificationclick", (event) => {
-  event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || "/";
-  event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
-      for (const client of list) {
-        if (client.url.includes(url) && "focus" in client) return client.focus();
-      }
-      return self.clients.openWindow(url);
-    }),
+    self.registration.unregister(),
   );
 });

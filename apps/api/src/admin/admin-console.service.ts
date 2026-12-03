@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { AcademyStatus, InvoiceStatus, MessageStatus, Prisma, RosterStudentStatus, SupportRequestStatus } from '@prisma/client';
+import { AcademyPlan, AcademyStatus, InvoiceStatus, MessageStatus, Prisma, RosterStudentStatus, SupportRequestStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { friendlySendError, normalizePhone } from '../messaging/messaging.types';
 import { AdminAcademyUpdateDto, AdminRequestUpdateDto, AdminStudentUpdateDto } from './dto/admin.dto';
@@ -177,6 +177,7 @@ export class AdminConsoleService {
         name: true,
         status: true,
         isDemo: true,
+        plan: true,
         categories: true,
         createdAt: true,
         verifiedAt: true,
@@ -203,6 +204,7 @@ export class AdminConsoleService {
       id: academy.id,
       name: academy.name,
       status: academy.status,
+      plan: academy.plan,
       categories: academy.categories,
       isTest: isTestAcademy(academy),
       verified: Boolean(academy.verifiedAt),
@@ -235,7 +237,7 @@ export class AdminConsoleService {
         payDayMode: true,
         autoRemindEnabled: true,
         joinEnabled: true,
-        shuttleKakaoFallback: true,
+        plan: true,
         createdAt: true,
         verifiedAt: true,
         verifiedBy: true,
@@ -267,7 +269,6 @@ export class AdminConsoleService {
           classId: true,
           createdAt: true,
           updatedAt: true,
-          _count: { select: { pushSubscriptions: true } },
         },
       }),
       this.prisma.invoice.findMany({
@@ -312,10 +313,9 @@ export class AdminConsoleService {
     return {
       academy,
       billingMonth,
-      students: students.map(({ _count, classId, ...student }) => ({
+      students: students.map(({ classId, ...student }) => ({
         ...student,
         className: classId ? (className.get(classId) ?? null) : null,
-        pushSubscribed: _count.pushSubscriptions > 0,
       })),
       invoices: invoices.map(({ student, ...invoice }) => ({ ...invoice, studentName: student.name })),
       messages: messages.map(({ student, ...message }) => ({
@@ -341,6 +341,7 @@ export class AdminConsoleService {
       bankHolder: dto.bankHolder === undefined ? undefined : dto.bankHolder.trim() || null,
       status: dto.status as AcademyStatus | undefined,
       isDemo: dto.isDemo,
+      plan: dto.plan as AcademyPlan | undefined,
     };
     const { before, after, changed } = diff(academy as unknown as Record<string, unknown>, patch);
     if (!changed) throw new BadRequestException('바뀐 내용이 없어요.');

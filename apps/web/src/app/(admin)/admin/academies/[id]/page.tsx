@@ -14,6 +14,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { FilterChip } from "@/components/ui/FilterChip";
 import { EmptyState, Section, Skeleton } from "@/components/ui/Layout";
 import { api } from "@/lib/api";
+import { type AcademyPlan, PLANS, planAllows, planLabel, requiredPlan } from "@/lib/plans";
 import {
   INVOICE_STATUS_LABEL,
   MESSAGE_KIND_LABEL,
@@ -56,7 +57,7 @@ interface Detail {
     payDayMode: string;
     autoRemindEnabled: boolean;
     joinEnabled: boolean;
-    shuttleKakaoFallback: boolean;
+    plan: AcademyPlan;
     createdAt: string;
     owner: { id: string; name: string | null; email: string | null; phone: string | null; createdAt: string };
     members: Array<{ role: string; title: string | null; createdAt: string; user: { id: string; name: string | null; email: string | null; phone: string | null } }>;
@@ -72,7 +73,6 @@ interface Detail {
     payDay: number | null;
     memo: string | null;
     className: string | null;
-    pushSubscribed: boolean;
     updatedAt: string;
   }>;
   invoices: Array<{
@@ -284,6 +284,7 @@ function InfoTab({ data, onEdit }: { data: Detail; onEdit: () => void }) {
           <Row label="주소">{a.address}</Row>
           <Row label="입금 계좌">{a.bankAccount ? `${a.bankName ?? ""} ${a.bankAccount} (${a.bankHolder ?? "예금주 없음"})` : "등록 안 함"}</Row>
           <Row label="상태">{a.status === "ACTIVE" ? "사용 중" : "중지"}{a.isDemo ? " · 체험 학원(문자 안 나감)" : ""}</Row>
+          <Row label="요금제">{planLabel(a.plan)}</Row>
         </dl>
       </Section>
       <Section title="설정">
@@ -292,7 +293,7 @@ function InfoTab({ data, onEdit }: { data: Detail; onEdit: () => void }) {
           <Row label="자동 다시 안내">{a.autoRemindEnabled ? "켬" : "끔"}</Row>
           <Row label="대기 신청 링크">{a.joinEnabled ? "켬" : "끔"}</Row>
           <Row label="차량">
-            차량 {data.counts.vehicles}대 · 노선 {data.counts.routes}개{a.shuttleKakaoFallback ? " · 곧 도착 카톡 켬" : ""}
+            {planAllows(a, "SHUTTLE") ? `차량 ${data.counts.vehicles}대 · 노선 ${data.counts.routes}개` : `${planLabel(requiredPlan("SHUTTLE"))} 요금제가 아니라 꺼져 있음`}
           </Row>
           <Row label="대기자">{data.counts.waitlist}명</Row>
         </dl>
@@ -355,7 +356,6 @@ function StudentsTab({ students, onEdit }: { students: Detail["students"]; onEdi
               <span className="text-text-secondary">학부모 {phone(student.parentPhone)}</span>
               <span className="text-text-secondary">{student.monthlyFee != null ? won(student.monthlyFee) : "수강료 반 기준"}</span>
               <span className="text-text-tertiary">시작 {dateOnly(student.startDate)}</span>
-              {student.pushSubscribed ? <StatusBadge tone="info">차량 알림 켬</StatusBadge> : null}
               <Button size="sm" variant="ghost" className="ml-auto" onClick={() => onEdit(student)}>
                 <Pencil size={14} /> 고치기
               </Button>
@@ -498,6 +498,7 @@ function AcademyEditSheet({ academy, requestId, onClose, onDone }: { academy: De
     bankHolder: academy.bankHolder ?? "",
     status: academy.status,
     isDemo: academy.isDemo,
+    plan: academy.plan,
   });
   const [reason, setReason] = useState(requestId ? "학원 요청 처리" : "");
   const save = useMutation({
@@ -542,6 +543,15 @@ function AcademyEditSheet({ academy, requestId, onClose, onDone }: { academy: De
             </Select>
           </Field>
         </div>
+        <Field label="요금제" hint={`차량 기능은 ${planLabel(requiredPlan("SHUTTLE"))}부터예요. 낮추면 차량 화면·운행 링크·학부모 차량 링크가 바로 잠겨요(노선 기록은 남아요).`}>
+          <Select value={form.plan} onChange={(e) => setForm({ ...form, plan: e.target.value as AcademyPlan })}>
+            {(Object.keys(PLANS) as AcademyPlan[]).map((plan) => (
+              <option key={plan} value={plan}>
+                {PLANS[plan].label} · {PLANS[plan].summary}
+              </option>
+            ))}
+          </Select>
+        </Field>
         <ReasonField value={reason} onChange={setReason} requestId={requestId} />
         {save.error ? <Notice tone="danger">{errorText(save.error)}</Notice> : null}
         <Button size="lg" className="w-full" disabled={reason.trim().length < 2 || save.isPending} onClick={() => save.mutate()}>

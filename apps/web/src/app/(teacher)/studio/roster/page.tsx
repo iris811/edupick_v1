@@ -27,6 +27,7 @@ import {
   todayKst,
   won,
 } from "@/lib/studio";
+import { planAllows } from "@/lib/plans";
 import { formatPhoneInput } from "@/lib/phone";
 
 interface CreateResult {
@@ -225,22 +226,18 @@ function AddStudentsSheet({ academy, open, onClose, onCreated }: { academy: Stud
 /** 원생 정보 수정 시트: 정보, 상태, 삭제 */
 type SeatHint = { classId: string; label: string; openSeats: number; waitingCount: number };
 
-/** 학부모 차량 알림 링크(누르면 만들고 복사). 차량을 타는 원생의 학부모에게 카카오톡 대화방 등으로 보내면 된다 */
+/** 학부모 차량 현황 링크(누르면 만들고 복사). 승하차 카톡 버튼과 같은 화면. 학부모가 카톡을 놓쳤을 때 보내 주면 된다(PLUS 요금제) */
 function ShuttleLinkRow({ studentId }: { studentId: string }) {
   const [state, setState] = useState<"idle" | "copied" | "error">("idle");
-  const [subscribed, setSubscribed] = useState<boolean | null>(null);
   return (
     <div className="flex items-center gap-2 rounded-xl bg-surface-muted px-4 py-2.5 text-sm text-text-secondary">
-      <span className="min-w-0 flex-1">
-        차량 알림 링크{subscribed === null ? "" : subscribed ? " · 학부모가 알림 받는 중" : " · 아직 알림 안 켬"}
-      </span>
+      <span className="min-w-0 flex-1">차량 현황 링크(오늘 승하차)</span>
       <Button
         size="sm"
         variant="secondary"
         onClick={async () => {
           try {
-            const link = await api.get<{ url: string; subscribed: boolean }>(`/studio/students/${studentId}/shuttle-link`);
-            setSubscribed(link.subscribed);
+            const link = await api.get<{ url: string }>(`/studio/students/${studentId}/shuttle-link`);
             await navigator.clipboard.writeText(link.url);
             setState("copied");
           } catch {
@@ -329,7 +326,11 @@ function EditStudentSheet({
     <>
       <Sheet open onClose={onClose} title={`${student.name} 정보`}>
         <div className="space-y-4">
-          {readOnly ? <Notice tone="info">원생 정보는 학원 관리자·관리자가 바꿀 수 있어요.</Notice> : <ShuttleLinkRow studentId={student.id} />}
+          {readOnly ? (
+            <Notice tone="info">원생 정보는 학원 관리자·관리자가 바꿀 수 있어요.</Notice>
+          ) : planAllows(academy, "SHUTTLE") ? (
+            <ShuttleLinkRow studentId={student.id} />
+          ) : null}
           {attendance.data ? (
             <div className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-text-secondary">
               {monthLabel(month)} 출결 · 출석 <b className="text-success">{attendance.data.present}</b> · 지각{" "}

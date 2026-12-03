@@ -1,6 +1,6 @@
 # 개발 인수인계 메모
 
-> 마지막 갱신: 2026-11-30 · 다음에 개발을 다시 시작할 때 이 문서부터 읽는다. 날짜별 기록은 같은 폴더의 `YYYY-MM-DD.md`, 기록 규칙은 `README.md`.
+> 마지막 갱신: 2026-12-03 · 다음에 개발을 다시 시작할 때 이 문서부터 읽는다. 날짜별 기록은 같은 폴더의 `YYYY-MM-DD.md`, 기록 규칙은 `README.md`.
 
 ## 1. 지금 어디까지 왔나
 
@@ -8,6 +8,7 @@
 - **완료**: 원생 명단, 월 수납(계좌이체), 공지 발송, 학부모 결제 안내 페이지, 발송 추상화(mock/솔라피)를 만들었다. Railway 운영 배포까지 마쳤다.
 - **발송**: 아직 테스트 모드(`MESSAGING_PROVIDER=mock`)라 실제 문자는 나가지 않는다.
 - **운영 배포 상태(2026-11-30 마감)**: 운영 서버는 `41fc1b1`(운영자 화면, 숫자만 치는 전화번호, 데모 기본 포함)까지다. **`4734ce6`(운영자 2단계 인증·요청 메일·방침) 이후와 온보딩(`5d77a39`~`f60b7a3`)은 커밋·CI 통과, 운영 배포 전**이다. 배포하면 마이그레이션 `20261130150000_admin_otp`, `20261201090000_onboarding`이 적용된다.
+- **요금제·차량 카톡 전환(2026-12-03)**: BASIC/PLUS 요금제, 차량 알림 웹 푸시 → 알림톡, 정류장 지도. 커밋만 했고 **운영 배포 전**이다. 배포하면 마이그레이션 `20261203090000_plans_shuttle_kakao`가 적용된다(체험 학원·차량을 만든 학원은 PLUS로, 웹 푸시 구독 테이블 삭제).
 - **전체 화면·기능 목록**: `2026-11-30_화면과기능정리.md`(Word판 `.docx`, 캡처 포함).
 - **진행 보고서**: `docs/dev-log/2026-11-28_진행보고.docx`
 
@@ -150,7 +151,13 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 - 청구서는 (원생, 월, `chargeKey`)마다 하나다. 월 수강료는 `chargeKey = 'TUITION'`(상수 `TUITION`)이고, 추가 청구는 `Charge.id`다. **월 수강료를 다루는 쿼리에는 반드시 `chargeKey: TUITION`을 넣는다.** 넣지 않으면 추가 청구가 섞인다.
 - 추가 청구 문자는 `title`이 있는 청구서에서 `extraChargeMessage`로 만든다. 알림톡은 쓰지 않는다(항목형 템플릿 승인 전).
 
-### 차량 알림 1단계
+### 차량(PLUS 요금제, 2026-12-03 카톡 전환)
+- **요금제**: `Academy.plan`(BASIC·PLUS). 서버 판단은 `src/studio/plan.ts`(`assertPlan` → 403 `code: PLAN_REQUIRED`), 웹은 `lib/plans.ts`(요금제 이름은 여기 `label`만). 차량 API(강사·인솔·학부모 링크)와 결제 안내의 차량 링크가 모두 PLUS를 본다. 요금제는 운영자 화면 학원 고치기에서 바꾼다. 강사 ‘신청하기’는 `SupportRequest`(category `PLAN`).
+- **학부모 알림은 알림톡만**: `BusService.notifyParents` → `shuttleMessage`(탑승·하차·미탑승·곧 도착 4개 템플릿) → `composeAlimtalkOnly`(문자 대체 없음, 승인 템플릿 없으면 안 보냄). 같은 운행의 같은 알림은 `BusRun.notifiedKeys`로 한 번만(되돌렸다 다시 눌러도). 곧 도착은 그날 휴강·휴원 원생 제외. `BusEvent.notified`는 보낸 카톡 수.
+- **웹 푸시는 없앴다**: `PushService`·`web-push`·`PushSubscription`·`/public/ride/*/subscribe` 삭제. `public/sw.js`는 예전 등록을 스스로 지우는 용도로만 남겼다. 운영 api의 `VAPID_*` 변수는 이제 안 쓰니 지워도 된다.
+- **지도**: `components/map/KakaoMap.tsx`(카카오맵 JS SDK, 키는 `NEXT_PUBLIC_KAKAO_JS_KEY`). 정류장 `BusStop.lat/lng/address`(선택). 노선 만들기에서 장소·주소 검색이나 지도를 눌러 고르고, 인솔 운행 화면 아래에 노선 지도(다음 정류장·끝난 정류장·내 위치)를 보여 준다. **2026-12-03 로컬 확인 때 카카오가 `SuspendedAppException`을 돌려줘 지도가 안 떴다** → 카카오 개발자 콘솔에서 이 앱의 ‘카카오맵’ 사용 설정을 켜고, 플랫폼 Web에 운영 도메인·`http://localhost:3000`을 등록해야 한다. 지도가 안 떠도 다른 기능은 그대로 된다.
+
+#### (이전) 차량 알림 1단계 메모 — 웹 푸시 관련 줄은 2026-12-03부터 해당 없음
 - **운영 웹 푸시 키**: 2026-11-29 적용 완료(키 짝 확인, 학부모 링크 API가 공개 키를 줌). `VAPID_SUBJECT`는 아직 없어 기본값(`https://edupick.app`)을 쓴다. 키는 바꾸지 않는다(바꾸면 구독이 모두 끊김).
 - **체험 학원 운행 화면 PIN은 `2580`**(`DEMO_SHUTTLE_PIN`). 링크는 데모를 다시 만들면 바뀐다(`test-accounts.local.md`).
 - 모델은 `Vehicle`·`Bus*`(`BusRoute`·`BusStop`·`BusRider`·`BusRun`·`BusEvent`)와 `PushSubscription`이다. **예전 `ShuttleRoute`·`ShuttleStop`(초기 기획)은 쓰지 않는다. 새 코드에서도 쓰지 않는다.**
@@ -227,7 +234,13 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 - 운영 api의 `ADMIN_2FA=off`를 지워 운영자 2단계 인증을 켠다(`railway variables --service api --remove ADMIN_2FA` 또는 대시보드에서 삭제 → 재시작). 그 전에 SMTP(메일) 또는 솔라피(문자)가 들어가 있어야 인증번호를 받을 수 있다.
 - 실제 발송 전환 전 테스트 계정 2개 지우기(아래 ‘직접 해야 하는 일’).
 
-### ▶ 다음에 시작할 곳 (2026-11-30 마감)
+### ▶ 다음에 시작할 곳 (2026-12-03 갱신)
+**2026-12-03 추가**: 요금제·차량 카톡 전환은 커밋만 했다. 아래 1·2번 배포 때 함께 나간다. 그 전에 할 것:
+- 카카오 개발자 콘솔: ‘카카오맵’ 사용 설정, Web 플랫폼 도메인 등록(지도).
+- 알림톡 템플릿 검수 목록이 14개로 바뀌었다(`AlimtalkTemplates.md`: 차량 4개, `SHUTTLE_SETUP` 없앰).
+- 요금제 이름(가칭 Basic·Plus)과 요금을 정해 `lib/plans.ts`에 반영. PREMIUM(아이 피드백·소통)은 뒤로 미룸.
+
+#### (2026-11-30 마감 때 적은 순서)
 여기까지 커밋·푸시하고 CI도 통과했다. **운영 배포는 아직이다**(위 1장 ‘운영 배포 상태’). 다음 세션은 아래 순서로 시작한다.
 1. **운영자 메일(SMTP) 넣기**: Gmail 앱 비밀번호를 대표님이 직접 넣는다(`! railway variables --service api --set SMTP_HOST=smtp.gmail.com --set SMTP_PORT=465 --set SMTP_USER=… --set SMTP_PASS=… --skip-deploys`). 비밀번호는 대화·문서에 남기지 않는다. Gmail을 쓰면 개인정보처리방침 처리 위탁에 Google을 더한다.
 2. **api·web 배포**(대표님 승인 뒤): `railway up --service api --detach` → `railway up --service web --detach`. 배포하면 운영자 화면에 휴대폰 인증이 걸린다. 확인할 것: 운영자 로그인 인증번호, 새 학원 가입 → 마법사 → 홈 ‘새 학원’ 안내 → 운영자 ‘새 학원 확인’, 체험 학원 만들기.

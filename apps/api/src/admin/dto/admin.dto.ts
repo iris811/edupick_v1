@@ -24,6 +24,8 @@ export class AdminAcademyUpdateDto extends ReasonDto {
   @IsOptional() @IsString() @MaxLength(30) bankHolder?: string;
   @IsOptional() @IsIn(['ACTIVE', 'INACTIVE']) status?: 'ACTIVE' | 'INACTIVE';
   @IsOptional() @IsBoolean() isDemo?: boolean;
+  /** 요금제(차량 기능은 PLUS) */
+  @IsOptional() @IsIn(['BASIC', 'PLUS']) plan?: 'BASIC' | 'PLUS';
 }
 
 export class AdminStudentUpdateDto extends ReasonDto {

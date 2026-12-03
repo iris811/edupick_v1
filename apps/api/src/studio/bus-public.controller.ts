@@ -1,13 +1,13 @@
 import { Body, Controller, Delete, Get, Headers, Param, Post } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { BusEventDto, BusFinishDto, GuideSessionDto, PushSubscribeDto, PushUnsubscribeDto } from './dto/studio.dto';
+import { BusEventDto, BusFinishDto, GuideSessionDto } from './dto/studio.dto';
 import { BusService } from './bus.service';
 
 /**
  * 차량 알림 공개 API(로그인 없음).
  * - 인솔 교사: /public/shuttle/:guideToken (PIN으로 받은 세션을 x-shuttle-session 헤더로)
- * - 학부모: /public/ride/:token
+ * - 학부모: /public/ride/:token (오늘 승하차 현황, 알림톡 버튼으로 들어온다)
  */
 @ApiTags('Public shuttle')
 @Controller('public')
@@ -36,7 +36,7 @@ export class BusPublicController {
 
   @Post('shuttle/:guideToken/runs/:runId/events')
   @Throttle({ default: { limit: 240, ttl: 60_000 } })
-  @ApiOperation({ summary: '탔어요·안 탔어요·내렸어요·곧 도착 기록(학부모 웹 푸시)' })
+  @ApiOperation({ summary: '탔어요·안 탔어요·내렸어요·곧 도착 기록(학부모 알림톡)' })
   event(@Param('guideToken') guideToken: string, @Param('runId') runId: string, @Headers('x-shuttle-session') session = '', @Body() dto: BusEventDto) {
     return this.bus.recordEvent(guideToken, session, runId, dto);
   }
@@ -63,26 +63,5 @@ export class BusPublicController {
   @ApiOperation({ summary: '학부모: 오늘 승하차 현황' })
   ride(@Param('token') token: string) {
     return this.bus.rideStatus(token);
-  }
-
-  @Post('ride/:token/subscribe')
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  @ApiOperation({ summary: '학부모: 이 휴대폰으로 차량 알림 받기(웹 푸시)' })
-  subscribe(@Param('token') token: string, @Body() dto: PushSubscribeDto) {
-    return this.bus.subscribe(token, dto);
-  }
-
-  @Post('ride/:token/unsubscribe')
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  @ApiOperation({ summary: '학부모: 알림 끄기' })
-  unsubscribe(@Param('token') token: string, @Body() dto: PushUnsubscribeDto) {
-    return this.bus.unsubscribe(token, dto.endpoint);
-  }
-
-  @Post('ride/:token/test')
-  @Throttle({ default: { limit: 3, ttl: 60_000 } })
-  @ApiOperation({ summary: '학부모: 알림 시험' })
-  test(@Param('token') token: string) {
-    return this.bus.testPush(token);
   }
 }

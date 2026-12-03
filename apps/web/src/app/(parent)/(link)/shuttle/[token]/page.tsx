@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmSheet, Notice } from "@/components/ui/Feedback";
 import { Field, Input } from "@/components/ui/Field";
 import { EmptyState, Skeleton, StickyActionBar } from "@/components/ui/Layout";
+import { KakaoMap, type MapStop } from "@/components/map/KakaoMap";
 import { cn } from "@/lib/utils";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/v1";
@@ -19,7 +20,8 @@ interface BusEvent {
   studentId: string | null;
   stopId: string | null;
   at: string;
-  pushSent: number;
+  /** 학부모에게 간 카톡 수 */
+  notified: number;
 }
 interface GuideRoute {
   id: string;
@@ -27,12 +29,19 @@ interface GuideRoute {
   direction: "PICKUP" | "DROPOFF";
   departTime: string;
   run: { id: string; startedAt: string; finishedAt: string | null; events: BusEvent[] } | null;
-  stops: Array<{ id: string; name: string; time: string | null; riders: Array<{ studentId: string; name: string; skipReason: string | null }> }>;
+  stops: Array<{
+    id: string;
+    name: string;
+    time: string | null;
+    lat: number | null;
+    lng: number | null;
+    riders: Array<{ studentId: string; name: string; skipReason: string | null }>;
+  }>;
 }
 interface GuideToday {
   date: string;
   vehicle: { name: string };
-  academy: { name: string };
+  academy: { name: string; lat: number | null; lng: number | null };
   routes: GuideRoute[];
 }
 
@@ -44,9 +53,20 @@ function lastOf(events: BusEvent[], studentId: string) {
   return [...events].reverse().find((event) => event.studentId === studentId && event.type !== "ARRIVING") ?? null;
 }
 
+/** 정류장 처리 끝: 등원은 모두 탔거나 안 탔음, 하원은 모두 내림(휴강·휴원 제외). 원생이 없으면 ‘곧 도착’을 눌렀을 때 */
+function stopDone(stop: GuideRoute["stops"][number], events: BusEvent[], pickup: boolean) {
+  const riders = stop.riders.filter((rider) => !rider.skipReason);
+  if (riders.length === 0) return events.some((event) => event.type === "ARRIVING" && event.stopId === stop.id);
+  return riders.every((rider) => {
+    const state = lastOf(events, rider.studentId)?.type;
+    return pickup ? state === "BOARD" || state === "SKIP" : state === "ALIGHT";
+  });
+}
+
 /**
  * 인솔 교사 운행 화면(링크 + PIN, 강사 계정 없음). 한 손으로 누르기 쉽게 큰 버튼.
  * 정류장마다 탔어요·안 탔어요(등원) / 탔어요·내렸어요(하원), 곧 도착 알리기, 운행 끝(안 내린 아이 확인).
+ * 누를 때마다 그 아이 학부모에게 카톡이 간다. 화면 아래에 노선 지도(정류장 순서, 다음 정류장, 내 위치)를 둔다.
  */
 export default function GuidePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params);
@@ -193,6 +213,14 @@ export default function GuidePage({ params }: { params: Promise<{ token: string 
   const events = run?.events ?? [];
   const pickup = route.direction === "PICKUP";
   const onBoardCount = route.stops.flatMap((stop) => stop.riders).filter((rider) => lastOf(events, rider.studentId)?.type === "BOARD").length;
+  const doneIds = new Set(run ? route.stops.filter((stop) => stopDone(stop, events, pickup)).map((stop) => stop.id) : []);
+  const nextStopId = run && !run.finishedAt ? (route.stops.find((stop) => !doneIds.has(stop.id))?.id ?? null) : null;
+  const mapStops: MapStop[] = route.stops.flatMap((stop, index) =>
+    stop.lat !== null && stop.lng !== null
+      ? [{ id: stop.id, label: String(index + 1), name: stop.name, lat: stop.lat, lng: stop.lng, tone: stop.id === nextStopId ? "next" : doneIds.has(stop.id) ? "done" : "todo" }]
+      : [],
+  );
+  const academyPoint = data?.academy.lat != null && data.academy.lng != null ? { lat: data.academy.lat, lng: data.academy.lng } : null;
 
   return (
     <main id="main-content" className="mx-auto min-h-screen max-w-lg px-4 pb-36 pt-4">
@@ -203,7 +231,7 @@ export default function GuidePage({ params }: { params: Promise<{ token: string 
         {pickup ? "등원" : "하원"} · {route.name} <span className="text-base font-medium text-text-secondary">{route.departTime}</span>
       </h1>
       <p className="mt-1 text-sm text-text-secondary">
-        {run ? (run.finishedAt ? `운행 끝 · ${clock(run.finishedAt)}` : `운행 중 · 차 안 ${onBoardCount}명`) : "운행을 시작하면 학부모에게 승하차 알림이 가요."}
+        {run ? (run.finishedAt ? `운행 끝 · ${clock(run.finishedAt)}` : `운행 중 · 차 안 ${onBoardCount}명`) : "운행을 시작하고 누르면 학부모에게 카톡이 가요."}
       </p>
       {error ? (
         <Notice tone="danger" className="mt-3" onClose={() => setError(null)}>
@@ -215,7 +243,7 @@ export default function GuidePage({ params }: { params: Promise<{ token: string 
         {route.stops.map((stop, index) => {
           const arriving = events.find((event) => event.type === "ARRIVING" && event.stopId === stop.id);
           return (
-            <li key={stop.id} className="rounded-2xl bg-surface p-4 shadow-card">
+            <li key={stop.id} id={`stop-${stop.id}`} className={cn("scroll-mt-4 rounded-2xl bg-surface p-4 shadow-card", stop.id === nextStopId && "ring-2 ring-primary")}>
               <div className="flex items-center gap-2">
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-bold text-primary">{index + 1}</span>
                 <p className="min-w-0 flex-1 text-[15px] font-semibold text-text-primary">
@@ -284,7 +312,28 @@ export default function GuidePage({ params }: { params: Promise<{ token: string 
           );
         })}
       </ol>
-      {run && !run.finishedAt ? <p className="mt-3 px-1 text-xs text-text-tertiary">잘못 눌렀으면 같은 버튼을 한 번 더 누르면 되돌려져요(이미 간 알림은 되돌릴 수 없어요).</p> : null}
+      {run && !run.finishedAt ? (
+        <p className="mt-3 px-1 text-xs text-text-tertiary">잘못 눌렀으면 같은 버튼을 한 번 더 누르면 되돌려져요. 이미 간 카톡은 되돌릴 수 없고, 다시 눌러도 두 번 가지 않아요.</p>
+      ) : null}
+
+      {mapStops.length > 0 ? (
+        <section className="mt-5" aria-label="노선 지도">
+          <h2 className="mb-2 px-1 text-sm font-semibold text-text-secondary">
+            노선 지도{nextStopId ? ` · 다음 ${route.stops.findIndex((stop) => stop.id === nextStopId) + 1}번 ${route.stops.find((stop) => stop.id === nextStopId)?.name ?? ""}` : ""}
+          </h2>
+          <KakaoMap
+            className="h-72"
+            academy={academyPoint}
+            stops={mapStops}
+            path={route.direction}
+            locateButton
+            onStopClick={(id) => document.getElementById(`stop-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })}
+          />
+          <p className="mt-1.5 px-1 text-xs leading-5 text-text-tertiary">
+            번호를 누르면 그 정류장으로 가요. 초록은 끝난 정류장, 파랑은 다음 정류장이에요. ‘내 위치’는 이 휴대폰 화면에만 보이고 학원·학부모에게 보내지 않아요.
+          </p>
+        </section>
+      ) : null}
 
       <StickyActionBar aboveTabBar={false}>
         {!run ? (

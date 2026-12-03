@@ -10,6 +10,7 @@ import {
   IsEnum,
   IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -405,6 +406,10 @@ export class VehicleDto {
 export class BusStopInputDto {
   @IsString() @MinLength(1) @MaxLength(40) name!: string;
   @IsOptional() @Matches(/^\d{2}:\d{2}$/) time?: string;
+  /** 지도 위치(선택, 한국 안) */
+  @IsOptional() @IsNumber() @Min(33) @Max(39) lat?: number;
+  @IsOptional() @IsNumber() @Min(124) @Max(132) lng?: number;
+  @IsOptional() @IsString() @MaxLength(200) address?: string;
   @IsArray() @ArrayMaxSize(60) @IsUUID('all', { each: true }) studentIds!: string[];
 }
 
@@ -421,13 +426,6 @@ export class ShuttleNotifyDto {
   @IsBoolean() board!: boolean;
   @IsBoolean() alight!: boolean;
   @IsBoolean() arriving!: boolean;
-  /** 웹 푸시를 못 받는 학부모에게 ‘곧 도착’을 알림톡으로(건당 요금) */
-  @IsOptional() @IsBoolean() kakaoFallback?: boolean;
-}
-
-export class ShuttleSetupGuideDto {
-  /** true면 안내를 이미 받았어도 알림 안 켠 학부모 모두에게 다시 */
-  @IsOptional() @IsBoolean() resend?: boolean;
 }
 
 export class GuideSessionDto {
@@ -445,22 +443,6 @@ export class BusFinishDto {
   @IsOptional() @IsBoolean() alightAll?: boolean;
   /** 안 내린 아이가 있어도 끝내기(확인한 뒤) */
   @IsOptional() @IsBoolean() force?: boolean;
-}
-
-export class PushKeysDto {
-  @IsString() @MaxLength(200) p256dh!: string;
-  @IsString() @MaxLength(100) auth!: string;
-}
-
-export class PushSubscribeDto {
-  @IsString() @MaxLength(1000) endpoint!: string;
-  @ValidateNested() @Type(() => PushKeysDto) keys!: PushKeysDto;
-  /** 브라우저 PushSubscription.toJSON()에 늘 들어오는 값(대개 null). 쓰지 않지만 받아 둔다 */
-  @IsOptional() expirationTime?: number | null;
-}
-
-export class PushUnsubscribeDto {
-  @IsString() @MaxLength(1000) endpoint!: string;
 }
 
 // ─── 선생님(팀) ───
@@ -483,7 +465,7 @@ export class TransferOwnerDto {
 
 // ─── 운영팀 요청 ───
 
-export const SUPPORT_CATEGORIES = ['DATA_FIX', 'BILLING', 'MESSAGING', 'SHUTTLE', 'ACCOUNT', 'OTHER'] as const;
+export const SUPPORT_CATEGORIES = ['DATA_FIX', 'BILLING', 'MESSAGING', 'SHUTTLE', 'ACCOUNT', 'PLAN', 'OTHER'] as const;
 
 export class CreateSupportRequestDto {
   @ApiProperty({ enum: SUPPORT_CATEGORIES }) @IsIn(SUPPORT_CATEGORIES) category!: (typeof SUPPORT_CATEGORIES)[number];

@@ -3,10 +3,13 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import type { AcademyPlan } from "@/lib/plans";
 
 export interface StudioAcademy {
   /** 영업 설명용 체험 학원(문자가 실제로 나가지 않음) */
   isDemo?: boolean;
+  /** 요금제(차량은 PLUS부터). 이름은 lib/plans.ts */
+  plan?: AcademyPlan;
   address?: string;
   categories?: string[];
   /** 학원 관리자(만든 사람)의 직함 */

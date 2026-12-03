@@ -13,6 +13,7 @@ export function KakaoPreview({
   values,
   caption,
   className,
+  alimtalkOnly = false,
 }: {
   code: TemplateCode;
   /** 템플릿 변수 값(키는 ‘#{}’ 없이) */
@@ -20,6 +21,8 @@ export function KakaoPreview({
   /** 위에 붙일 설명(예: ‘신라온 학부모가 받을 메시지’) */
   caption?: string;
   className?: string;
+  /** 문자로 대신 보내지 않는 메시지(차량 승하차) */
+  alimtalkOnly?: boolean;
 }) {
   const templates = useMessageTemplates();
   const template = templates.data?.templates[code];
@@ -41,9 +44,13 @@ export function KakaoPreview({
         </div>
       )}
       <p className="mt-2 px-1 text-[11px] leading-4 text-[#3c4b5c]">
-        {templates.data && !templates.data.approved[code]
-          ? "카카오 검수 전이라 지금은 같은 내용이 문자로 가요."
-          : "카카오톡이 없거나 받지 못하면 같은 내용이 문자로 가요."}
+        {alimtalkOnly
+          ? templates.data && !templates.data.approved[code]
+            ? "카카오 검수 전이라 지금은 보내지지 않아요(문자로 대신 보내지 않아요)."
+            : "카카오톡으로만 보내요. 카카오톡이 없으면 받지 못해요(문자로 대신 보내지 않아요)."
+          : templates.data && !templates.data.approved[code]
+            ? "카카오 검수 전이라 지금은 같은 내용이 문자로 가요."
+            : "카카오톡이 없거나 받지 못하면 같은 내용이 문자로 가요."}
       </p>
     </div>
   );

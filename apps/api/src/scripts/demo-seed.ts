@@ -17,6 +17,7 @@ import {
   DayOfWeek,
   DiscountType,
   InvoicePaidMethod,
+  AcademyPlan,
   PayDayMode,
   InvoiceStatus,
   MessageChannel,
@@ -338,6 +339,16 @@ const BUS_PLANS: Partial<Record<Kind, BusPlan[]>> = {
 };
 const DEMO_SHUTTLE_PIN = process.env.DEMO_SHUTTLE_PIN ?? '2580';
 
+/** 체험 학원 정류장 좌표: 학원을 가운데 두고 차량마다 다른 방향으로 고리 모양(등원·하원 같은 정류장은 같은 자리) */
+function demoStopPosition(center: { lat: number; lng: number }, index: number, count: number, vehicleIndex: number) {
+  const angle = (vehicleIndex * 150 + (index * 200) / Math.max(1, count - 1) - 100) * (Math.PI / 180);
+  const km = 0.9 + 0.35 * index;
+  return {
+    lat: Number((center.lat + (km / 111) * Math.sin(angle)).toFixed(6)),
+    lng: Number((center.lng + (km / 88) * Math.cos(angle)).toFixed(6)),
+  };
+}
+
 function hashPin(pin: string) {
   const salt = randomBytes(16).toString('hex');
   return `${salt}:${scryptSync(pin, salt, 32).toString('hex')}`;
@@ -442,6 +453,8 @@ export async function seedAcademy(
       verifiedBy: 'demo',
       ...profile.bank,
       isDemo: true,
+      // 차량(PLUS 요금제)까지 보여 줄 수 있게
+      plan: AcademyPlan.PLUS,
       // 대기 신청 링크도 켜 둔다(설명하며 QR을 보여 줄 수 있게)
       joinEnabled: true,
       joinCode: randomBytes(5).toString('hex').slice(0, 8),
@@ -997,6 +1010,8 @@ export async function seedAcademy(
             order: index,
             name,
             time: addMinutes(depart, 8 + index * 7),
+            // 지도 시연용: 학원 둘레 1~2km에 정류장을 둔다(이름과 실제 장소는 맞지 않는다)
+            ...demoStopPosition(profile.academy, plan.stops.indexOf(name), plan.stops.length, vehicles),
             riders: { create: stopRiders.map((rider) => ({ routeId: route.id, studentId: rider.id })) },
           },
         });

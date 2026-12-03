@@ -20,8 +20,10 @@ export type TemplateCode =
   | "SEAT_OFFER"
   | "SEAT_OFFER_TURN"
   | "ENROLL_CONFIRM"
-  | "SHUTTLE_ARRIVING"
-  | "SHUTTLE_SETUP";
+  | "SHUTTLE_BOARD"
+  | "SHUTTLE_ALIGHT"
+  | "SHUTTLE_SKIP"
+  | "SHUTTLE_ARRIVING";
 
 export interface MessagingTemplates {
   alimtalkEnabled: boolean;

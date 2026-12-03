@@ -11,6 +11,7 @@ import { Card } from "@/components/ui/Card";
 import { Section, Skeleton } from "@/components/ui/Layout";
 import { api } from "@/lib/api";
 import { type AcceptedWaitlistEntry, canManage, currentMonth, type InvoiceBoard, monthLabel, ROLE_LABEL, type SeatSlot, type StudioAcademy, won } from "@/lib/studio";
+import { planAllows, planLabel, requiredPlan } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 
 interface SetupStep {
@@ -73,13 +74,31 @@ function SetupChecklist({ steps }: { steps: SetupStep[] }) {
   );
 }
 
-function TodoRow({ href, icon, title, description, tone }: { href: string; icon: ReactNode; title: string; description: string; tone: "warning" | "danger" | "info" }) {
+function TodoRow({
+  href,
+  icon,
+  title,
+  description,
+  tone,
+  badge,
+}: {
+  href: string;
+  icon: ReactNode;
+  title: string;
+  description: string;
+  tone: "warning" | "danger" | "info";
+  /** 요금제 표시 등 */
+  badge?: string;
+}) {
   const toneClass = { warning: "bg-warning-soft text-warning", danger: "bg-danger-soft text-danger", info: "bg-primary-soft text-primary" }[tone];
   return (
     <Link href={href} className="flex min-h-16 items-center gap-3 rounded-2xl bg-surface px-4 py-3 shadow-card hover:bg-surface-muted">
       <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", toneClass)}>{icon}</span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-semibold text-text-primary">{title}</span>
+        <span className="block text-[15px] font-semibold text-text-primary">
+          {title}
+          {badge ? <span className="ml-1.5 rounded-full bg-primary-soft px-2 py-0.5 align-[2px] text-[11px] font-bold text-primary">{badge}</span> : null}
+        </span>
         <span className="block text-sm text-text-secondary">{description}</span>
       </span>
       <ChevronRight size={18} className="shrink-0 text-text-tertiary" />
@@ -289,7 +308,14 @@ function StudioHome({ academy }: { academy: StudioAcademy }) {
       <Section title="바로 가기">
         <div className="space-y-2">
           <TodoRow href="/studio/attendance" tone="info" icon={<CalendarCheck size={20} />} title="오늘 출결 체크하기" description="결석한 원생은 학부모에게 바로 알릴 수 있어요" />
-          <TodoRow href="/studio/shuttle" tone="info" icon={<Bus size={20} />} title="차량 운행·승하차 알림" description="인솔 선생님이 누르면 학부모에게 바로(무료)" />
+          <TodoRow
+            href="/studio/shuttle"
+            tone="info"
+            icon={<Bus size={20} />}
+            title="차량 운행·승하차 알림"
+            description="인솔 선생님이 누르면 학부모에게 바로 카톡으로"
+            badge={planAllows(academy, "SHUTTLE") ? undefined : planLabel(requiredPlan("SHUTTLE"))}
+          />
           <TodoRow href="/studio/waitlist" tone="info" icon={<Users size={20} />} title="타임·대기자 관리" description="빈자리가 생기면 대기자에게 한 번에 알려요" />
           <TodoRow href="/studio/notice?change=1" tone="info" icon={<CalendarX2 size={20} />} title="휴강·수업 변경 알리기" description="그날 수업이 있는 반 학부모에게 바로 알려요" />
           <TodoRow href="/studio/notice" tone="info" icon={<Megaphone size={20} />} title="공지 보내기" description="준비물, 행사, 학원 소식을 학부모 휴대폰으로" />

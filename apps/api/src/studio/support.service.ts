@@ -12,6 +12,7 @@ const CATEGORY_LABEL: Record<string, string> = {
   MESSAGING: '알림·문자',
   SHUTTLE: '차량',
   ACCOUNT: '계정·선생님',
+  PLAN: '요금제',
   OTHER: '기타 문의',
 };
 

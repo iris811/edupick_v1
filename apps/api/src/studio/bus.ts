@@ -1,4 +1,4 @@
-import { BusDirection, BusEventType } from '@prisma/client';
+import { BusEventType } from '@prisma/client';
 import { dayOfWeekOf } from './class-change';
 
 /** 한국 시간 오늘 'YYYY-MM-DD' */
@@ -17,43 +17,21 @@ export function runsOn(days: string[], date: string) {
   return days.includes(dayOfWeekOf(date));
 }
 
-/** 받침에 따라 ‘이/가’ */
-export function withIga(word: string) {
-  const code = word.trim().slice(-1).charCodeAt(0) - 0xac00;
-  const batchim = code >= 0 && code <= 11171 && code % 28 !== 0;
-  return `${word.trim()}${batchim ? '이' : '가'}`;
+/**
+ * 같은 운행에서 같은 알림을 두 번 보내지 않기 위한 열쇠.
+ * 탔어요·내렸어요·안 탔어요는 (종류, 원생), 곧 도착은 (정류장, 원생)마다 한 번.
+ * 잘못 눌러 되돌린 뒤 다시 눌러도 카톡은 다시 가지 않는다(이미 간 카톡은 되돌릴 수 없으므로).
+ */
+export function notifyKey(type: BusEventType, studentId: string, stopId?: string | null) {
+  return type === BusEventType.ARRIVING ? `ARRIVING:${stopId}:${studentId}` : `${type}:${studentId}`;
 }
 
-/** 학부모 웹 푸시 문구 */
-export function busPushText(input: {
-  academyName: string;
-  studentName: string;
-  vehicleName: string;
-  direction: BusDirection;
-  type: BusEventType;
-  stopName: string | null;
-  at: Date;
-}) {
-  const time = clockLabel(input.at);
-  const title = `[${input.academyName}] ${input.vehicleName}`;
-  switch (input.type) {
-    case BusEventType.BOARD:
-      return { title, body: `${input.studentName} 학생이 ${time}에 ${input.vehicleName}에 탔어요.` };
-    case BusEventType.ALIGHT:
-      return {
-        title,
-        body:
-          input.direction === BusDirection.PICKUP
-            ? `${input.studentName} 학생이 ${time}에 학원에 도착해 내렸어요.`
-            : `${input.studentName} 학생이 ${time}에 ${input.stopName ?? '정류장'}에서 내렸어요.`,
-      };
-    case BusEventType.SKIP:
-      return { title, body: `${input.studentName} 학생이 오늘 ${input.stopName ?? '정류장'}에서 ${input.vehicleName}에 타지 않았어요.` };
-    case BusEventType.ARRIVING:
-      return { title, body: `${withIga(input.vehicleName)} 곧 ${input.stopName ?? '정류장'}에 도착해요.` };
-    default:
-      return { title, body: `${input.vehicleName} 운행이 끝났어요.` };
-  }
+/**
+ * 한 번 운행에 원생 한 명의 학부모에게 카톡이 최대 몇 건 가는지(켜 둔 알림 종류 기준). 비용 안내용.
+ * 등원: 곧 도착 → 탔어요 → 학원 도착(내렸어요), 하원: 탔어요 → 곧 도착 → 내렸어요
+ */
+export function messagesPerRider(notify: { board: boolean; alight: boolean; arriving: boolean }) {
+  return Number(notify.board) + Number(notify.alight) + Number(notify.arriving);
 }
 
 /**

@@ -20,8 +20,10 @@ export type TemplateCode =
   | 'SEAT_OFFER'
   | 'SEAT_OFFER_TURN'
   | 'ENROLL_CONFIRM'
-  | 'SHUTTLE_ARRIVING'
-  | 'SHUTTLE_SETUP';
+  | 'SHUTTLE_BOARD'
+  | 'SHUTTLE_ALIGHT'
+  | 'SHUTTLE_SKIP'
+  | 'SHUTTLE_ARRIVING';
 
 export interface AlimtalkTemplate {
   /** 솔라피·카카오에 등록할 템플릿 이름 */
@@ -164,6 +166,51 @@ export const ALIMTALK_TEMPLATES: Record<TemplateCode, AlimtalkTemplate> = {
       '함께하게 되어 반갑습니다. 궁금한 점은 학원으로 편하게 연락 주세요.',
     ].join('\n'),
   },
+  // 차량(PLUS 요금제): 인솔 선생님이 운행 화면에서 누를 때마다 그 아이 학부모에게. 알림톡만(문자 대체 없음, 건당 요금)
+  SHUTTLE_BOARD: {
+    name: '에듀픽_차량탑승안내',
+    body: [
+      '[#{학원명}] 차량 탑승 안내',
+      '',
+      '안녕하세요, 학부모님.',
+      '#{원생명} 학생이 #{시각}에 #{방향} 차량에 탔습니다.',
+      '',
+      '- 차량: #{차량}',
+      '- 정류장: #{정류장}',
+      '',
+      '아래 버튼에서 오늘 승하차 기록을 보실 수 있습니다.',
+    ].join('\n'),
+    button: { name: '차량 현황 보기', urlPath: '/r/#{토큰}' },
+  },
+  SHUTTLE_ALIGHT: {
+    name: '에듀픽_차량하차안내',
+    body: [
+      '[#{학원명}] 차량 하차 안내',
+      '',
+      '안녕하세요, 학부모님.',
+      '#{원생명} 학생이 #{시각}에 #{하차장소}에 도착해 차량에서 내렸습니다.',
+      '',
+      '- 차량: #{차량}',
+      '',
+      '아래 버튼에서 오늘 승하차 기록을 보실 수 있습니다.',
+    ].join('\n'),
+    button: { name: '차량 현황 보기', urlPath: '/r/#{토큰}' },
+  },
+  SHUTTLE_SKIP: {
+    name: '에듀픽_차량미탑승안내',
+    body: [
+      '[#{학원명}] 차량 미탑승 안내',
+      '',
+      '안녕하세요, 학부모님.',
+      '#{원생명} 학생이 오늘 #{정류장}에서 #{방향} 차량에 타지 않았습니다.',
+      '',
+      '- 차량: #{차량}',
+      '- 확인 시각: #{시각}',
+      '',
+      '다른 일정이 있으셨다면 괜찮습니다. 확인이 필요하시면 학원으로 연락 부탁드립니다.',
+    ].join('\n'),
+    button: { name: '차량 현황 보기', urlPath: '/r/#{토큰}' },
+  },
   SHUTTLE_ARRIVING: {
     name: '에듀픽_차량도착안내',
     body: [
@@ -178,20 +225,6 @@ export const ALIMTALK_TEMPLATES: Record<TemplateCode, AlimtalkTemplate> = {
       '아래 버튼에서 오늘 승하차 기록을 보실 수 있습니다.',
     ].join('\n'),
     button: { name: '차량 현황 보기', urlPath: '/r/#{토큰}' },
-  },
-  SHUTTLE_SETUP: {
-    name: '에듀픽_차량알림켜기안내',
-    body: [
-      '[#{학원명}] 차량 알림 안내',
-      '',
-      '안녕하세요, 학부모님.',
-      '#{원생명} 학생이 타는 학원 차량의 승하차 알림을 휴대폰으로 받으실 수 있습니다.',
-      '',
-      '아래 버튼을 누르고 "알림 받기"를 한 번만 눌러 주세요. 차에 탔을 때, 내렸을 때, 곧 도착할 때 바로 알려 드립니다. 요금은 들지 않습니다.',
-      '',
-      '※ 화면에 나오는 안내에 따라 크롬이나 사파리로 열어 주세요.',
-    ].join('\n'),
-    button: { name: '차량 알림 켜기', urlPath: '/r/#{토큰}' },
   },
 };
 
@@ -326,8 +359,21 @@ export function enrollConfirmMessage(input: { academyName: string; childName: st
   return build('ENROLL_CONFIRM', { 학원명: input.academyName, 원생명: input.childName, 타임: input.slot, 첫수업: first });
 }
 
-/** 곧 도착(웹 푸시를 받지 못하는 학부모에게만 알림톡으로) */
-export function shuttleArrivingMessage(input: {
+export type ShuttleEventKind = 'BOARD' | 'ALIGHT' | 'SKIP' | 'ARRIVING';
+
+const SHUTTLE_CODE: Record<ShuttleEventKind, TemplateCode> = {
+  BOARD: 'SHUTTLE_BOARD',
+  ALIGHT: 'SHUTTLE_ALIGHT',
+  SKIP: 'SHUTTLE_SKIP',
+  ARRIVING: 'SHUTTLE_ARRIVING',
+};
+
+/**
+ * 차량 승하차 알림톡(탔어요·내렸어요·안 탔어요·곧 도착).
+ * 하차 장소: 등원은 ‘학원’, 하원은 그 아이 정류장
+ */
+export function shuttleMessage(input: {
+  type: ShuttleEventKind;
   academyName: string;
   studentName: string;
   direction: 'PICKUP' | 'DROPOFF';
@@ -337,22 +383,19 @@ export function shuttleArrivingMessage(input: {
   time: string;
   url: string;
 }) {
-  return build(
-    'SHUTTLE_ARRIVING',
-    {
-      학원명: input.academyName,
-      원생명: input.studentName,
-      방향: input.direction === 'PICKUP' ? '등원' : '하원',
-      정류장: input.stopName,
-      차량: input.vehicleName,
-      시각: input.time,
-      토큰: tokenOf(input.url),
-    },
-    input.url,
-  );
-}
-
-/** 차량 알림 켜기 안내(한 번) */
-export function shuttleSetupMessage(input: { academyName: string; studentName: string; url: string }) {
-  return build('SHUTTLE_SETUP', { 학원명: input.academyName, 원생명: input.studentName, 토큰: tokenOf(input.url) }, input.url);
+  const code = SHUTTLE_CODE[input.type];
+  const all: Record<string, string> = {
+    학원명: input.academyName,
+    원생명: input.studentName,
+    방향: input.direction === 'PICKUP' ? '등원' : '하원',
+    정류장: input.stopName,
+    하차장소: input.direction === 'PICKUP' ? '학원' : input.stopName,
+    차량: input.vehicleName,
+    시각: input.time,
+    토큰: tokenOf(input.url),
+  };
+  // 템플릿에 있는 변수만 보낸다(알림톡은 템플릿에 없는 변수를 받으면 실패할 수 있다)
+  const template = ALIMTALK_TEMPLATES[code];
+  const used = `${template.body}${template.button?.urlPath ?? ''}`;
+  return build(code, Object.fromEntries(Object.entries(all).filter(([key]) => used.includes(`#{${key}}`))), input.url);
 }

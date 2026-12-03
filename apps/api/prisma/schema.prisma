@@ -15,6 +15,15 @@ enum Role {
   INSTRUCTOR
 }
 
+/// 학원 요금제(2026-12-03). 화면 이름은 web lib/plans.ts 한 곳에서 정한다
+/// - BASIC: 수납·공지·출결·대기·수업 변경 등 차량 알림을 뺀 모든 기능
+/// - PLUS: BASIC + 차량(노선·운행 화면·학부모 승하차 카톡)
+/// - PREMIUM(예정): PLUS + 아이 피드백·학부모 소통. 개발 전이라 아직 값이 없다
+enum AcademyPlan {
+  BASIC
+  PLUS
+}
+
 enum AcademyStatus {
   ACTIVE
   INACTIVE
@@ -184,12 +193,12 @@ model Academy {
   joinShowWaitCount      Boolean       @default(true)
   /// 카카오로 본인 확인한 신청만 받을지(카카오 로그인 설정이 없으면 확인 없이 받고 ‘미확인’으로 표시)
   joinRequireKakao       Boolean       @default(true)
-  /// 차량 알림 종류(학부모 웹 푸시): 탑승·하차·곧 도착
+  /// 요금제. 차량 기능은 PLUS부터(운영자 화면에서 바꾼다)
+  plan                   AcademyPlan   @default(BASIC)
+  /// 차량 알림 종류(학부모 카카오 알림톡, 건당 요금): 탑승·안 탐 / 하차 / 곧 도착
   shuttleNotifyBoard     Boolean       @default(true)
   shuttleNotifyAlight    Boolean       @default(true)
   shuttleNotifyArriving  Boolean       @default(true)
-  /// 웹 푸시를 켜지 않은(또는 받지 못한) 학부모에게만 ‘곧 도착’을 알림톡으로 대신 보낸다(건당 요금, 기본 꺼짐, 문자 대체 없음)
-  shuttleKakaoFallback   Boolean       @default(false)
   /// 운영팀이 확인한 때. 비어 있으면 ‘새 학원’이라 학부모 발송이 하루 50건까지다(체험 학원은 해당 없음)
   verifiedAt             DateTime?
   /// 확인한 운영자 이메일(체험 학원은 'demo')
@@ -661,10 +670,8 @@ model RosterStudent {
   startDate    DateTime?
   /// 이 원생만 따로 정한 납부일(1~31). 비우면 학원 방식(고정일 또는 수업 시작일의 날짜)을 따른다
   payDay       Int?
-  /// 학부모 차량 알림 링크(/r/[shuttleToken])
+  /// 학부모 차량 현황 링크(/r/[shuttleToken]). 승하차 카톡의 버튼이 여기로 온다
   shuttleToken String?             @unique
-  /// 차량 알림 켜기 안내(알림톡)를 마지막으로 보낸 때
-  shuttleGuideSentAt DateTime?
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
 
@@ -675,7 +682,6 @@ model RosterStudent {
   attendances       Attendance[]
   busRiders         BusRider[]
   busEvents         BusEvent[]
-  pushSubscriptions PushSubscription[]
 
   @@index([academyId, status])
   @@index([classId])
@@ -983,6 +989,11 @@ model BusStop {
   name    String
   /// 예정 시각 'HH:MM'
   time    String?
+  /// 지도 위치(선택). 강사가 노선 만들 때 지도에서 고른다
+  lat     Float?
+  lng     Float?
+  /// 찾은 주소(도로명 또는 지번, 선택)
+  address String?
 
   route  BusRoute   @relation(fields: [routeId], references: [id], onDelete: Cascade)
   riders BusRider[]
@@ -1013,6 +1024,8 @@ model BusRun {
   date       String
   startedAt  DateTime  @default(now())
   finishedAt DateTime?
+  /// 이 운행에서 이미 카톡을 보낸 것('BOARD:<원생>', 'ARRIVING:<정류장>' …). 되돌렸다 다시 눌러도 두 번 보내지 않는다
+  notifiedKeys String[] @default([])
 
   route  BusRoute   @relation(fields: [routeId], references: [id], onDelete: Cascade)
   events BusEvent[]
@@ -1027,29 +1040,14 @@ model BusEvent {
   studentId String?      @db.Uuid
   stopId    String?      @db.Uuid
   at        DateTime     @default(now())
-  /// 학부모에게 보낸 웹 푸시 수(성공)
-  pushSent  Int          @default(0)
+  /// 학부모에게 보낸 카톡 수(성공)
+  notified  Int          @default(0)
 
   run     BusRun         @relation(fields: [runId], references: [id], onDelete: Cascade)
   student RosterStudent? @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   @@index([runId])
   @@index([studentId, at])
-}
-
-/// 학부모 휴대폰의 웹 푸시 구독(차량 알림, 무료). 원생마다 여러 기기 가능
-model PushSubscription {
-  id            String    @id @default(uuid()) @db.Uuid
-  studentId     String    @db.Uuid
-  endpoint      String    @unique
-  p256dh        String
-  auth          String
-  createdAt     DateTime  @default(now())
-  lastSuccessAt DateTime?
-
-  student RosterStudent @relation(fields: [studentId], references: [id], onDelete: Cascade)
-
-  @@index([studentId])
 }
 
 // ─── 운영자(어드민) ───
@@ -1060,6 +1058,8 @@ enum SupportRequestCategory {
   MESSAGING
   SHUTTLE
   ACCOUNT
+  /// 요금제 신청·변경
+  PLAN
   OTHER
 }
 

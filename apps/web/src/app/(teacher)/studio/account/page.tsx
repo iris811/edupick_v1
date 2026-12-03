@@ -15,6 +15,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useProtectedPage } from "@/lib/use-protected-page";
 import { formatPhoneInput } from "@/lib/phone";
+import { PLANS } from "@/lib/plans";
 
 interface UserProfile {
   id: string;
@@ -29,7 +30,7 @@ interface UserProfile {
 const manageLinks = [
   { href: "/studio/academies", label: "학원 정보", description: "학원 이름, 주소, 연락처", icon: Building2 },
   { href: "/studio/classes", label: "반 관리", description: "반별 시간표와 월 수강료", icon: ClipboardList },
-  { href: "/studio/shuttle", label: "차량", description: "노선·정류장, 인솔 선생님 링크, 학부모 승하차 알림", icon: Bus },
+  { href: "/studio/shuttle", label: "차량", description: `노선·지도, 인솔 선생님 링크, 학부모 승하차 카톡(${PLANS.PLUS.label} 요금제)`, icon: Bus },
 ] as const;
 
 /** 강사 계정: 내 정보 수정, 학원·반 관리로 이동, 로그아웃 */

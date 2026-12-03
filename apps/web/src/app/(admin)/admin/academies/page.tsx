@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Building2, Search } from "lucide-react";
 import { AdminTitle } from "@/components/admin/AdminShell";
 import { StatusBadge } from "@/components/ui/Badge";
+import { type AcademyPlan, planLabel } from "@/lib/plans";
 import { Notice } from "@/components/ui/Feedback";
 import { Input } from "@/components/ui/Field";
 import { FilterChip } from "@/components/ui/FilterChip";
@@ -17,6 +18,7 @@ interface AcademyRow {
   id: string;
   name: string;
   status: "ACTIVE" | "INACTIVE";
+  plan: AcademyPlan;
   categories: string[];
   isTest: boolean;
   verified: boolean;
@@ -152,6 +154,7 @@ function Flags({ academy }: { academy: AcademyRow }) {
       {academy.failed7d ? <StatusBadge tone="danger">발송 실패 {academy.failed7d}</StatusBadge> : null}
       {academy.status === "INACTIVE" ? <StatusBadge>중지</StatusBadge> : null}
       {academy.isTest ? <StatusBadge tone="info">테스트</StatusBadge> : null}
+      {academy.plan !== "BASIC" ? <StatusBadge tone="info">{planLabel(academy.plan)}</StatusBadge> : null}
     </span>
   );
 }

@@ -21,6 +21,7 @@ import { friendlySendError, normalizePhone } from '../messaging/messaging.types'
 import { draftInvoices, dueDateOf, nextMonthStartKst } from './billing-calc';
 import { depositorMatches } from './depositor-match';
 import { isDueForAutoReminder } from './auto-remind';
+import { planAllows } from './plan';
 import { AcademyAccessService, type Need } from './academy-access.service';
 import {
   AutoRemindSettingsDto,
@@ -106,6 +107,7 @@ export class StudioService {
         siblingDiscountType: true,
         siblingDiscountValue: true,
         isDemo: true,
+        plan: true,
         address: true,
         categories: true,
         ownerTitle: true,
@@ -942,15 +944,15 @@ export class StudioService {
       where: { payToken: token },
       include: {
         student: { select: { id: true, name: true, shuttleToken: true, _count: { select: { busRiders: true } } } },
-        academy: { select: { name: true, phone: true, bankName: true, bankAccount: true, bankHolder: true } },
+        academy: { select: { name: true, phone: true, bankName: true, bankAccount: true, bankHolder: true, plan: true } },
       },
     });
     if (!invoice || invoice.status === InvoiceStatus.CANCELLED) {
       throw new NotFoundException('결제 안내를 찾을 수 없습니다.');
     }
-    // 차량을 타는 원생이면 학부모가 여기서 차량 알림 링크로 갈 수 있게(문자 비용 없이 알리는 길)
+    // 차량을 타는 원생이면(PLUS 요금제) 여기서도 오늘 차량 현황으로 갈 수 있게
     let shuttlePath: string | null = null;
-    if (invoice.student._count.busRiders > 0) {
+    if (invoice.student._count.busRiders > 0 && planAllows(invoice.academy.plan, 'SHUTTLE')) {
       let token = invoice.student.shuttleToken;
       if (!token) {
         token = randomBytes(18).toString('base64url');
@@ -960,7 +962,7 @@ export class StudioService {
     }
     return {
       shuttlePath,
-      academy: invoice.academy,
+      academy: { name: invoice.academy.name, phone: invoice.academy.phone, bankName: invoice.academy.bankName, bankAccount: invoice.academy.bankAccount, bankHolder: invoice.academy.bankHolder },
       studentName: invoice.student.name,
       billingMonth: invoice.billingMonth,
       /** 추가 청구 항목 이름(월 수강료면 null) */

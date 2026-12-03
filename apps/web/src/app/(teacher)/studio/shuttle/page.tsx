@@ -2,26 +2,33 @@
 
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Bell, Bus, Check, ChevronRight, Copy, ExternalLink, Hand, KeyRound, Plus, Search, Smartphone, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Bus, Check, ChevronRight, Copy, ExternalLink, Hand, KeyRound, MapPin, MessageCircle, Plus, Search, Smartphone, Trash2, X } from "lucide-react";
 import { StudioPageShell } from "@/components/teacher/StudioPageShell";
+import { PlanUpsell } from "@/components/teacher/PlanUpsell";
 import { StatusBadge } from "@/components/ui/Badge";
 import { Button, IconButton } from "@/components/ui/Button";
 import { ConfirmSheet, Notice, SegmentedTabs, Sheet } from "@/components/ui/Feedback";
 import { Field, Input, Select } from "@/components/ui/Field";
 import { EmptyState, Section, Skeleton, StickyActionBar } from "@/components/ui/Layout";
 import { KakaoPreview } from "@/components/teacher/KakaoPreview";
+import { addressOf, KakaoMap, type LatLng, type MapStop, type PlaceResult, searchPlaces } from "@/components/map/KakaoMap";
 import { api } from "@/lib/api";
+import { useMessageTemplates } from "@/lib/messaging";
+import { planAllows } from "@/lib/plans";
 import { type RosterStudent, type StudioAcademy } from "@/lib/studio";
 import { cn } from "@/lib/utils";
 
 type Day = "MON" | "TUE" | "WED" | "THU" | "FRI" | "SAT" | "SUN";
 const DAYS: Day[] = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 const DAY_LABEL: Record<Day, string> = { MON: "월", TUE: "화", WED: "수", THU: "목", FRI: "금", SAT: "토", SUN: "일" };
+/** 알림톡 한 건 비용(부가세 포함 추정). 화면 안내용 */
+const KAKAO_WON = 14.3;
+const SHUTTLE_CODES = ["SHUTTLE_BOARD", "SHUTTLE_ALIGHT", "SHUTTLE_SKIP", "SHUTTLE_ARRIVING"] as const;
 
 interface Overview {
-  notify: { board: boolean; alight: boolean; arriving: boolean; kakaoFallback: boolean };
-  pushReady: boolean;
-  setup: { unsubscribed: number; notGuided: number; unsubscribedNames: string[]; kakaoThisMonth: number };
+  notify: { board: boolean; alight: boolean; arriving: boolean };
+  academy: { lat: number; lng: number; address: string };
+  kakao: { thisMonth: number; perRiderPerRun: number };
   vehicles: Array<{ id: string; name: string; note: string | null; guideUrl: string }>;
   routes: Array<{
     id: string;
@@ -31,9 +38,17 @@ interface Overview {
     days: Day[];
     departTime: string;
     riderCount: number;
-    subscribedCount: number;
     runsToday: boolean;
-    stops: Array<{ id: string; order: number; name: string; time: string | null; riders: Array<{ studentId: string; name: string }> }>;
+    stops: Array<{
+      id: string;
+      order: number;
+      name: string;
+      time: string | null;
+      lat: number | null;
+      lng: number | null;
+      address: string | null;
+      riders: Array<{ studentId: string; name: string }>;
+    }>;
     today: { startedAt: string; finishedAt: string | null; boarded: number; alighted: number; onBoard: number } | null;
   }>;
 }
@@ -43,6 +58,9 @@ interface StopDraft {
   name: string;
   time: string;
   studentIds: string[];
+  lat: number | null;
+  lng: number | null;
+  address: string | null;
 }
 
 interface RouteDraft {
@@ -55,13 +73,9 @@ interface RouteDraft {
   stops: StopDraft[];
 }
 
-/** 이름 목록: 앞 몇 명 + 외 n명 */
-function namesText(names: string[], max = 3) {
-  return names.length > max ? `${names.slice(0, max).join(", ")} 외 ${names.length - max}명` : names.join(", ");
-}
-
 const errorText = (error: unknown) => (error instanceof Error ? error.message : "요청에 실패했어요.");
 const newKey = () => Math.random().toString(36).slice(2);
+const won = (count: number) => `약 ${Math.round(count * KAKAO_WON).toLocaleString("ko-KR")}원`;
 
 function CopyButton({ text, label = "복사" }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false);
@@ -86,24 +100,26 @@ function CopyButton({ text, label = "복사" }: { text: string; label?: string }
 
 /**
  * 차량 알림이 어떻게 가는지 세 단계로 보여 준다.
- * GPS·위치를 쓰지 않으므로, 인솔 선생님이 누르는 것이 알림의 기준이라는 것을 분명히 한다.
+ * 차량 위치(GPS)를 학부모에게 보내지 않으므로, 인솔 선생님이 누르는 것이 알림의 기준이라는 것을 분명히 한다.
  */
-function HowItWorks({ pushReady }: { pushReady: boolean }) {
+function HowItWorks({ academy }: { academy: StudioAcademy }) {
+  const templates = useMessageTemplates();
+  const approved = templates.data ? SHUTTLE_CODES.every((code) => templates.data!.approved[code]) : true;
   const steps = [
     {
       icon: <Smartphone size={18} />,
       title: "인솔 선생님이 운행 화면을 열어요",
-      body: "아래 ‘운행 링크’와 PIN을 인솔 선생님(또는 기사님) 휴대폰으로 보내 주세요. 앱 설치 없이 링크로 열려요.",
+      body: "아래 ‘운행 링크’와 PIN을 인솔 선생님(또는 기사님) 휴대폰으로 보내 주세요. 앱 설치 없이 링크로 열리고, 화면 아래에 노선 지도가 보여요.",
     },
     {
       icon: <Hand size={18} />,
       title: "아이가 타고 내릴 때 직접 눌러요",
-      body: "아이 이름 옆 ‘탔어요’·‘내렸어요’(등원은 ‘안 탔어요’도), 정류장에 가까워지면 ‘곧 도착’을 눌러요. 누르는 순간 그 아이 학부모에게만 알림이 가요. 위치(GPS)로 자동 판단하지 않아서, 누르지 않으면 알림도 가지 않아요.",
+      body: "아이 이름 옆 ‘탔어요’·‘내렸어요’(등원은 ‘안 탔어요’도), 정류장에 가까워지면 ‘곧 도착’을 눌러요. 위치(GPS)로 자동 판단하지 않아서, 누르지 않으면 알림도 가지 않아요.",
     },
     {
-      icon: <Bell size={18} />,
-      title: "학부모 휴대폰에 알림이 떠요",
-      body: "학부모가 ‘차량 알림 링크’를 열고 ‘알림 받기’를 한 번 켜 두면 받아요(무료 웹 푸시). 켜지 않은 학부모도 링크를 열면 지금 상태를 볼 수 있어요.",
+      icon: <MessageCircle size={18} />,
+      title: "학부모에게 카톡이 바로 가요",
+      body: "누르는 순간 그 아이 학부모에게 카카오 알림톡이 가요. 학부모는 앱을 깔거나 알림을 켤 필요가 없어요. 카톡 버튼으로 오늘 승하차 기록도 볼 수 있어요.",
     },
   ];
   return (
@@ -123,10 +139,14 @@ function HowItWorks({ pushReady }: { pushReady: boolean }) {
           </li>
         ))}
       </ol>
-      {!pushReady ? (
+      {academy.isDemo ? (
+        <Notice tone="info" className="mt-2">
+          체험 학원이라 학부모에게 실제로 보내지 않고 발송 기록만 남아요.
+        </Notice>
+      ) : !approved ? (
         <Notice tone="warning" className="mt-2">
-          <b>지금은 3단계(학부모 휴대폰 알림)가 꺼져 있어요.</b> 알림 서버 키(웹 푸시 키)가 아직 설정되지 않았기 때문이에요. 1·2단계는 지금도 쓸 수 있어요: 인솔
-          선생님이 누른 승하차는 기록되고, 학부모는 차량 알림 링크를 열면 현황을 볼 수 있어요. 키를 넣으면 따로 할 일 없이 바로 알림이 가기 시작해요.
+          <b>지금은 3단계(학부모 카톡)가 나가지 않아요.</b> 차량 알림톡 문구가 카카오 검수 전이에요. 승하차 기록은 남고, 검수가 끝나면 따로 할 일 없이 바로 가기
+          시작해요. 차량 알림은 건수가 많아 문자로 대신 보내지 않아요.
         </Notice>
       ) : null}
     </Section>
@@ -203,6 +223,105 @@ function StudentPicker({
   );
 }
 
+/** 정류장 위치 고르기: 장소·주소 검색 또는 지도를 눌러서 */
+function StopLocationPicker({
+  academy,
+  stop,
+  onDone,
+}: {
+  academy: LatLng;
+  stop: StopDraft;
+  onDone: (location: { lat: number; lng: number; address: string | null; placeName?: string } | null) => void;
+}) {
+  const initial = stop.lat !== null && stop.lng !== null ? { lat: stop.lat, lng: stop.lng } : null;
+  const [keyword, setKeyword] = useState(stop.name);
+  const [results, setResults] = useState<PlaceResult[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [picked, setPicked] = useState<(LatLng & { address: string | null; placeName?: string }) | null>(initial ? { ...initial, address: stop.address } : null);
+  const [focus, setFocus] = useState<LatLng | null>(initial);
+
+  const search = async () => {
+    if (!keyword.trim()) return;
+    setSearching(true);
+    try {
+      setResults(await searchPlaces(keyword, academy));
+    } finally {
+      setSearching(false);
+    }
+  };
+  const pickPoint = (point: LatLng) => {
+    setPicked({ ...point, address: null });
+    void addressOf(point).then((address) => setPicked((current) => (current && current.lat === point.lat && current.lng === point.lng ? { ...current, address } : current)));
+  };
+
+  return (
+    <div className="space-y-3">
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void search();
+        }}
+      >
+        <Input className="flex-1" value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="아파트·학교 이름이나 주소" aria-label="장소 찾기" />
+        <Button type="submit" variant="secondary" disabled={searching || !keyword.trim()}>
+          <Search size={16} /> 찾기
+        </Button>
+      </form>
+      {results !== null ? (
+        results.length === 0 ? (
+          <p className="px-1 text-sm text-text-tertiary">찾은 곳이 없어요. 지도를 직접 눌러 골라도 돼요.</p>
+        ) : (
+          <ul className="max-h-44 divide-y divide-line overflow-y-auto rounded-xl border border-line">
+            {results.map((place, index) => (
+              <li key={`${place.lat}-${place.lng}-${index}`}>
+                <button
+                  type="button"
+                  className="w-full px-3 py-2.5 text-left hover:bg-surface-muted"
+                  onClick={() => {
+                    setPicked({ lat: place.lat, lng: place.lng, address: place.address, placeName: place.name });
+                    setFocus({ lat: place.lat, lng: place.lng });
+                  }}
+                >
+                  <span className="block truncate text-[15px] font-medium text-text-primary">{place.name}</span>
+                  <span className="block truncate text-xs text-text-tertiary">{place.address}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )
+      ) : null}
+      <KakaoMap className="h-72" academy={academy} picked={picked} onPick={pickPoint} focus={focus} locateButton />
+      <p className="px-1 text-sm text-text-secondary">
+        {picked ? (
+          <>
+            <MapPin size={14} className="mr-1 inline align-[-2px] text-danger" />
+            {picked.placeName ? `${picked.placeName} · ` : ""}
+            {picked.address ?? "고른 자리"}
+          </>
+        ) : (
+          "지도를 누르면 그 자리가 정류장이 돼요."
+        )}
+      </p>
+      <Button size="lg" className="w-full" disabled={!picked} onClick={() => picked && onDone({ lat: picked.lat, lng: picked.lng, address: picked.address, placeName: picked.placeName })}>
+        이 위치로
+      </Button>
+      {initial ? (
+        <Button variant="ghost" className="w-full text-danger" onClick={() => onDone(null)}>
+          위치 지우기
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/** 노선 지도에 올릴 정류장(위치를 고른 것만) */
+function mapStopsOf(stops: Array<{ key?: string; id?: string; name: string; lat: number | null; lng: number | null }>): MapStop[] {
+  return stops.flatMap((stop, index) =>
+    stop.lat !== null && stop.lng !== null ? [{ id: stop.key ?? stop.id ?? String(index), label: String(index + 1), name: stop.name || `정류장 ${index + 1}`, lat: stop.lat, lng: stop.lng }] : [],
+  );
+}
+
 function RouteEditor({
   academy,
   overview,
@@ -221,10 +340,11 @@ function RouteEditor({
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<RouteDraft>(initial);
   const [picking, setPicking] = useState<string | null>(null);
+  const [locating, setLocating] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const nameOf = useMemo(() => new Map(students.map((student) => [student.id, student.name])), [students]);
   const set = (patch: Partial<RouteDraft>) => setDraft((current) => ({ ...current, ...patch }));
-  const setStop = (key: string, patch: Partial<StopDraft>) => set({ stops: draft.stops.map((stop) => (stop.key === key ? { ...stop, ...patch } : stop)) });
+  const setStop = (key: string, patch: Partial<StopDraft>) => setDraft((current) => ({ ...current, stops: current.stops.map((stop) => (stop.key === key ? { ...stop, ...patch } : stop)) }));
   const moveStop = (index: number, diff: number) => {
     const stops = [...draft.stops];
     const [item] = stops.splice(index, 1);
@@ -240,7 +360,12 @@ function RouteEditor({
         direction: draft.direction,
         days: draft.days,
         departTime: draft.departTime,
-        stops: draft.stops.map((stop) => ({ name: stop.name.trim(), time: stop.time || undefined, studentIds: stop.studentIds })),
+        stops: draft.stops.map((stop) => ({
+          name: stop.name.trim(),
+          time: stop.time || undefined,
+          studentIds: stop.studentIds,
+          ...(stop.lat !== null && stop.lng !== null ? { lat: stop.lat, lng: stop.lng, address: stop.address ?? undefined } : {}),
+        })),
       };
       return draft.id ? api.put(`/studio/bus-routes/${draft.id}`, body) : api.post(`/studio/academies/${academy.id}/bus-routes`, body);
     },
@@ -259,10 +384,21 @@ function RouteEditor({
 
   const ready = draft.vehicleId && draft.name.trim() && draft.days.length > 0 && draft.departTime && draft.stops.length > 0 && draft.stops.every((stop) => stop.name.trim());
   const pickingStop = draft.stops.find((stop) => stop.key === picking);
+  const locatingStop = draft.stops.find((stop) => stop.key === locating);
+  const mapStops = mapStopsOf(draft.stops);
+  const unplaced = draft.stops.length - mapStops.length;
+
+  const title = pickingStop
+    ? `${pickingStop.name || "정류장"} 타는 원생`
+    : locatingStop
+      ? `${locatingStop.name || "정류장"} 위치`
+      : draft.id
+        ? "노선 고치기"
+        : "노선 만들기";
 
   return (
     <>
-      <Sheet open={!confirmDelete} onClose={picking ? () => setPicking(null) : onClose} title={pickingStop ? `${pickingStop.name || "정류장"} 타는 원생` : draft.id ? "노선 고치기" : "노선 만들기"}>
+      <Sheet open={!confirmDelete} onClose={picking ? () => setPicking(null) : locating ? () => setLocating(null) : onClose} title={title}>
         {picking ? (
           <StudentPicker
             students={students}
@@ -271,6 +407,20 @@ function RouteEditor({
             onDone={(ids) => {
               setStop(picking, { studentIds: ids });
               setPicking(null);
+            }}
+          />
+        ) : locatingStop ? (
+          <StopLocationPicker
+            academy={overview.academy}
+            stop={locatingStop}
+            onDone={(location) => {
+              setStop(
+                locatingStop.key,
+                location
+                  ? { lat: location.lat, lng: location.lng, address: location.address, ...(locatingStop.name.trim() || !location.placeName ? {} : { name: location.placeName.slice(0, 40) }) }
+                  : { lat: null, lng: null, address: null },
+              );
+              setLocating(null);
             }}
           />
         ) : (
@@ -321,6 +471,20 @@ function RouteEditor({
             </Field>
 
             <div>
+              <p className="mb-1.5 text-sm font-medium text-text-secondary">노선 지도</p>
+              <KakaoMap className="h-56" academy={overview.academy} stops={mapStops} path={draft.direction} />
+              <p className="mt-1.5 px-1 text-xs text-text-tertiary">
+                {mapStops.length === 0
+                  ? "정류장마다 ‘위치 고르기’를 누르면 지도에 순서대로 이어져요. 위치는 고르지 않아도 노선을 쓸 수 있어요."
+                  : unplaced > 0
+                    ? `위치를 고르지 않은 정류장 ${unplaced}곳은 지도에 안 보여요.`
+                    : draft.direction === "PICKUP"
+                      ? "정류장 순서대로 돌고 학원으로 와요."
+                      : "학원에서 출발해 정류장 순서대로 돌아요."}
+              </p>
+            </div>
+
+            <div>
               <p className="mb-1.5 text-sm font-medium text-text-secondary">정류장(도는 순서대로)</p>
               <ol className="space-y-2">
                 {draft.stops.map((stop, index) => (
@@ -330,7 +494,15 @@ function RouteEditor({
                       <Input aria-label={`정류장 ${index + 1} 이름`} className="h-10 flex-1 text-sm" value={stop.name} maxLength={40} onChange={(e) => setStop(stop.key, { name: e.target.value })} placeholder="해오름아파트 정문" />
                       <Input aria-label={`정류장 ${index + 1} 시각`} type="time" className="h-10 w-28 px-2 text-sm" value={stop.time} onChange={(e) => setStop(stop.key, { time: e.target.value })} />
                     </div>
-                    <div className="mt-2 flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setLocating(stop.key)}
+                      className={cn("mt-1.5 flex min-h-9 w-full items-center gap-1.5 rounded-lg px-2 text-left text-sm hover:bg-primary-soft", stop.lat !== null ? "text-text-secondary" : "text-primary")}
+                    >
+                      <MapPin size={15} className={cn("shrink-0", stop.lat !== null ? "text-success" : "")} />
+                      <span className="min-w-0 truncate">{stop.lat !== null ? (stop.address ?? "지도에서 고른 위치") : "+ 위치 고르기"}</span>
+                    </button>
+                    <div className="flex items-center gap-1">
                       <button type="button" onClick={() => setPicking(stop.key)} className="min-h-10 min-w-0 flex-1 rounded-lg px-2 text-left text-sm text-primary hover:bg-primary-soft">
                         {stop.studentIds.length ? `${stop.studentIds.map((id) => nameOf.get(id) ?? "").join(", ")} (${stop.studentIds.length}명)` : "+ 타는 원생 고르기"}
                       </button>
@@ -347,7 +519,11 @@ function RouteEditor({
                   </li>
                 ))}
               </ol>
-              <Button variant="ghost" className="mt-2 w-full text-primary" onClick={() => set({ stops: [...draft.stops, { key: newKey(), name: "", time: "", studentIds: [] }] })}>
+              <Button
+                variant="ghost"
+                className="mt-2 w-full text-primary"
+                onClick={() => set({ stops: [...draft.stops, { key: newKey(), name: "", time: "", studentIds: [], lat: null, lng: null, address: null }] })}
+              >
                 <Plus size={18} /> 정류장 추가
               </Button>
             </div>
@@ -378,6 +554,19 @@ function RouteEditor({
   );
 }
 
+/** 학부모가 받는 차량 카톡 네 가지 미리보기 */
+function MessagePreviews({ academy, sample }: { academy: StudioAcademy; sample: { student: string; stop: string; vehicle: string } }) {
+  const values = { 학원명: academy.name, 원생명: sample.student, 방향: "하원", 정류장: sample.stop, 하차장소: sample.stop, 차량: sample.vehicle, 시각: "오후 5:12" };
+  return (
+    <div className="space-y-3">
+      <KakaoPreview code="SHUTTLE_BOARD" caption="탔어요" values={{ ...values, 방향: "등원" }} alimtalkOnly />
+      <KakaoPreview code="SHUTTLE_ARRIVING" caption="곧 도착(그 정류장 원생 학부모 모두)" values={values} alimtalkOnly />
+      <KakaoPreview code="SHUTTLE_ALIGHT" caption="내렸어요" values={values} alimtalkOnly />
+      <KakaoPreview code="SHUTTLE_SKIP" caption="안 탔어요(등원)" values={{ ...values, 방향: "등원" }} alimtalkOnly />
+    </div>
+  );
+}
+
 function ShuttleBoard({ academy }: { academy: StudioAcademy }) {
   const queryClient = useQueryClient();
   const queryKey = ["studio-shuttle", academy.id];
@@ -389,7 +578,7 @@ function ShuttleBoard({ academy }: { academy: StudioAcademy }) {
   const [access, setAccess] = useState<{ name: string; guideUrl: string; pin: string } | null>(null);
   const [resetting, setResetting] = useState<Overview["vehicles"][number] | null>(null);
   const [result, setResult] = useState<string | null>(null);
-  const [guideSheet, setGuideSheet] = useState<null | { resend: boolean }>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const addVehicle = useMutation({
     mutationFn: () => api.post<{ name: string; guideUrl: string; pin: string }>(`/studio/academies/${academy.id}/vehicles`, vehicleForm),
@@ -412,18 +601,6 @@ function ShuttleBoard({ academy }: { academy: StudioAcademy }) {
     mutationFn: (body: Overview["notify"]) => api.put(`/studio/academies/${academy.id}/shuttle-notify`, body),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey }),
   });
-  const guide = useMutation({
-    mutationFn: (resend: boolean) =>
-      api.post<{ sent: string[]; failed: string[]; skipped: string[] }>(`/studio/academies/${academy.id}/shuttle/setup-guide`, { resend }),
-    onSuccess: (data) => {
-      setGuideSheet(null);
-      const parts = [data.sent.length ? `${namesText(data.sent)} 학부모에게 알림 켜기 안내를 보냈어요.` : "보낸 안내가 없어요."];
-      if (data.failed.length) parts.push(`${namesText(data.failed)}은(는) 보내지 못했어요.`);
-      if (data.skipped.length) parts.push(`${namesText(data.skipped)}은(는) 학부모 번호가 없어 빠졌어요.`);
-      setResult(parts.join(" "));
-      void queryClient.invalidateQueries({ queryKey });
-    },
-  });
 
   if (overview.isLoading) return <Skeleton className="mt-5 h-56" />;
   if (overview.error) return <Notice tone="danger" className="mt-5">{errorText(overview.error)}</Notice>;
@@ -436,8 +613,18 @@ function ShuttleBoard({ academy }: { academy: StudioAcademy }) {
     direction: "DROPOFF",
     days: ["MON", "TUE", "WED", "THU", "FRI"],
     departTime: "17:00",
-    stops: [{ key: newKey(), name: "", time: "", studentIds: [] }],
+    stops: [{ key: newKey(), name: "", time: "", studentIds: [], lat: null, lng: null, address: null }],
   });
+  // 하루 예상: 오늘 도는 노선의 원생 × 운행 한 번 최대 건수
+  const todayRiders = data.routes.filter((route) => route.runsToday).reduce((sum, route) => sum + route.riderCount, 0);
+  const perDay = todayRiders * data.kakao.perRiderPerRun;
+  const sampleRoute = data.routes.find((route) => route.stops.some((stop) => stop.riders.length));
+  const sampleStop = sampleRoute?.stops.find((stop) => stop.riders.length);
+  const sample = {
+    student: sampleStop?.riders[0]?.name ?? "김하린",
+    stop: sampleStop?.name ?? "해오름아파트 정문",
+    vehicle: sampleRoute ? (vehicleName.get(sampleRoute.vehicleId) ?? "1호차") : "1호차",
+  };
 
   return (
     <>
@@ -447,135 +634,108 @@ function ShuttleBoard({ academy }: { academy: StudioAcademy }) {
         </Notice>
       ) : null}
       {access ? <GuideAccessNotice access={access} onClose={() => setAccess(null)} /> : null}
-      <HowItWorks pushReady={data.pushReady} />
+      <HowItWorks academy={academy} />
 
       <Section title="오늘 운행">
         {data.routes.length === 0 ? (
           <EmptyState
             icon={<Bus size={22} />}
             title={data.vehicles.length ? "노선을 만들어 주세요" : "차량부터 추가해 주세요"}
-            description="차량과 노선(정류장·타는 원생)을 만들면, 인솔 선생님이 휴대폰으로 승하차를 누르고 학부모에게 바로 알림이 가요. 알림은 무료예요."
+            description="차량과 노선(정류장·타는 원생)을 만들면, 인솔 선생님이 휴대폰으로 승하차를 누르고 학부모에게 바로 카톡이 가요."
             action={data.vehicles.length ? <Button onClick={() => setEditing(newRoute())}>노선 만들기</Button> : <Button onClick={() => setVehicleSheet(true)}>차량 추가</Button>}
           />
         ) : (
           <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-surface shadow-card">
-            {data.routes.map((route) => (
-              <li key={route.id}>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setEditing({
-                      id: route.id,
-                      vehicleId: route.vehicleId,
-                      name: route.name,
-                      direction: route.direction,
-                      days: route.days,
-                      departTime: route.departTime,
-                      stops: route.stops.map((stop) => ({ key: stop.id, name: stop.name, time: stop.time ?? "", studentIds: stop.riders.map((rider) => rider.studentId) })),
-                    })
-                  }
-                  className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-muted"
-                >
-                  <span className="w-12 shrink-0 text-sm font-bold tabular-nums text-text-primary">{route.departTime}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold text-text-primary">
-                      {route.direction === "PICKUP" ? "등원" : "하원"} · {route.name}
-                    </span>
-                    <span className="block truncate text-sm text-text-secondary">
-                      {vehicleName.get(route.vehicleId)} · {route.days.map((day) => DAY_LABEL[day]).join("·")} · 정류장 {route.stops.length}곳 · {route.riderCount}명
-                    </span>
-                    {route.riderCount > 0 ? (
-                      <span className="block truncate text-xs text-text-tertiary">
-                        {data.pushReady
-                          ? `알림 켠 학부모 ${route.subscribedCount}/${route.riderCount}명`
-                          : `알림 켠 학부모 ${route.subscribedCount}/${route.riderCount}명 · 알림 서버 설정 전`}
+            {data.routes.map((route) => {
+              const placed = route.stops.filter((stop) => stop.lat !== null).length;
+              return (
+                <li key={route.id}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditing({
+                        id: route.id,
+                        vehicleId: route.vehicleId,
+                        name: route.name,
+                        direction: route.direction,
+                        days: route.days,
+                        departTime: route.departTime,
+                        stops: route.stops.map((stop) => ({
+                          key: stop.id,
+                          name: stop.name,
+                          time: stop.time ?? "",
+                          studentIds: stop.riders.map((rider) => rider.studentId),
+                          lat: stop.lat,
+                          lng: stop.lng,
+                          address: stop.address,
+                        })),
+                      })
+                    }
+                    className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-muted"
+                  >
+                    <span className="w-12 shrink-0 text-sm font-bold tabular-nums text-text-primary">{route.departTime}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[15px] font-semibold text-text-primary">
+                        {route.direction === "PICKUP" ? "등원" : "하원"} · {route.name}
                       </span>
+                      <span className="block truncate text-sm text-text-secondary">
+                        {vehicleName.get(route.vehicleId)} · {route.days.map((day) => DAY_LABEL[day]).join("·")} · 정류장 {route.stops.length}곳 · {route.riderCount}명
+                      </span>
+                      <span className="block truncate text-xs text-text-tertiary">
+                        {route.riderCount > 0 ? `운행 한 번에 카톡 최대 ${route.riderCount * data.kakao.perRiderPerRun}건` : "타는 원생 없음"}
+                        {placed < route.stops.length ? ` · 지도 위치 ${placed}/${route.stops.length}곳` : ""}
+                      </span>
+                    </span>
+                    {route.today?.finishedAt ? (
+                      <StatusBadge tone="neutral">운행 끝</StatusBadge>
+                    ) : route.today ? (
+                      <StatusBadge tone={route.today.onBoard ? "info" : "success"}>운행 중 · 차 안 {route.today.onBoard}명</StatusBadge>
+                    ) : route.runsToday ? (
+                      <StatusBadge tone="neutral">오늘 운행</StatusBadge>
                     ) : null}
-                  </span>
-                  {route.today?.finishedAt ? (
-                    <StatusBadge tone="neutral">운행 끝</StatusBadge>
-                  ) : route.today ? (
-                    <StatusBadge tone={route.today.onBoard ? "info" : "success"}>운행 중 · 차 안 {route.today.onBoard}명</StatusBadge>
-                  ) : route.runsToday ? (
-                    <StatusBadge tone="neutral">오늘 운행</StatusBadge>
-                  ) : null}
-                  <ChevronRight size={18} className="shrink-0 text-text-tertiary" />
-                </button>
-              </li>
-            ))}
+                    <ChevronRight size={18} className="shrink-0 text-text-tertiary" />
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         )}
       </Section>
 
       {data.vehicles.length > 0 ? (
-      <Section title="차량과 인솔 선생님 링크">
-        <ul className="space-y-2">
-          {data.vehicles.map((vehicle) => (
-            <li key={vehicle.id} className="rounded-2xl bg-surface px-4 py-3 shadow-card">
-              <p className="text-[15px] font-semibold text-text-primary">
-                {vehicle.name}
-                {vehicle.note ? <span className="ml-1.5 text-sm font-normal text-text-tertiary">{vehicle.note}</span> : null}
-              </p>
-              <p className="mt-0.5 break-all text-xs text-text-tertiary">{vehicle.guideUrl}</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <CopyButton text={vehicle.guideUrl} label="운행 링크 복사" />
-                <a
-                  href={vehicle.guideUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex min-h-9 items-center gap-1 rounded-lg px-3 text-sm font-medium text-primary hover:bg-primary-soft"
-                >
-                  <ExternalLink size={14} /> 운행 화면 열어 보기
-                </a>
-                <Button size="sm" variant="ghost" onClick={() => setResetting(vehicle)}>
-                  <KeyRound size={14} /> 링크·PIN 새로 만들기
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-        <Button variant="secondary" className="mt-2 w-full" onClick={() => setVehicleSheet(true)}>
-          <Plus size={18} /> 차량 추가
-        </Button>
-      </Section>
-      ) : null}
-
-      {data.routes.some((route) => route.riderCount > 0) ? (
-        <Section title="학부모 알림 켜기">
-          <div className="rounded-2xl bg-surface px-4 py-3 shadow-card">
-            {data.setup.unsubscribed === 0 ? (
-              <p className="flex items-center gap-2 text-[15px] font-semibold text-success">
-                <Check size={18} /> 차량 타는 원생 학부모 모두 알림을 켰어요
-              </p>
-            ) : (
-              <>
-                <p className="text-[15px] font-semibold text-text-primary">알림 안 켠 학부모 {data.setup.unsubscribed}명</p>
-                <p className="mt-0.5 text-sm text-text-secondary">{namesText(data.setup.unsubscribedNames, 6)}</p>
-                <p className="mt-2 text-sm leading-6 text-text-secondary">
-                  카톡으로 ‘차량 알림 켜기’ 안내를 한 번 보내면, 학부모는 버튼을 누르고 ‘알림 받기’만 누르면 돼요. 한 명에 약 14원이에요.
+        <Section title="차량과 인솔 선생님 링크">
+          <ul className="space-y-2">
+            {data.vehicles.map((vehicle) => (
+              <li key={vehicle.id} className="rounded-2xl bg-surface px-4 py-3 shadow-card">
+                <p className="text-[15px] font-semibold text-text-primary">
+                  {vehicle.name}
+                  {vehicle.note ? <span className="ml-1.5 text-sm font-normal text-text-tertiary">{vehicle.note}</span> : null}
                 </p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {data.setup.notGuided > 0 ? (
-                    <Button onClick={() => setGuideSheet({ resend: false })}>
-                      <Bell size={16} /> 안내 보내기 {data.setup.notGuided}명
-                    </Button>
-                  ) : null}
-                  <Button variant={data.setup.notGuided > 0 ? "ghost" : "secondary"} onClick={() => setGuideSheet({ resend: true })}>
-                    {data.setup.notGuided > 0 ? `알림 안 켠 ${data.setup.unsubscribed}명 모두에게` : `한 번 더 보내기 ${data.setup.unsubscribed}명`}
+                <p className="mt-0.5 break-all text-xs text-text-tertiary">{vehicle.guideUrl}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <CopyButton text={vehicle.guideUrl} label="운행 링크 복사" />
+                  <a
+                    href={vehicle.guideUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-h-9 items-center gap-1 rounded-lg px-3 text-sm font-medium text-primary hover:bg-primary-soft"
+                  >
+                    <ExternalLink size={14} /> 운행 화면 열어 보기
+                  </a>
+                  <Button size="sm" variant="ghost" onClick={() => setResetting(vehicle)}>
+                    <KeyRound size={14} /> 링크·PIN 새로 만들기
                   </Button>
                 </div>
-              </>
-            )}
-            {data.setup.kakaoThisMonth > 0 ? (
-              <p className="mt-2 text-xs text-text-tertiary">
-                이번 달 차량 카톡 {data.setup.kakaoThisMonth}건 · 약 {Math.round(data.setup.kakaoThisMonth * 14.3).toLocaleString("ko-KR")}원(부가세 포함 추정)
-              </p>
-            ) : null}
-          </div>
+              </li>
+            ))}
+          </ul>
+          <Button variant="secondary" className="mt-2 w-full" onClick={() => setVehicleSheet(true)}>
+            <Plus size={18} /> 차량 추가
+          </Button>
         </Section>
       ) : null}
 
-      <Section title="학부모 알림 종류">
+      <Section title="학부모 카톡 알림">
         <div className="rounded-2xl bg-surface px-4 py-2 shadow-card">
           {(
             [
@@ -598,24 +758,21 @@ function ShuttleBoard({ academy }: { academy: StudioAcademy }) {
             </label>
           ))}
         </div>
-        <label className="mt-2 flex min-h-12 cursor-pointer items-start gap-3 rounded-2xl bg-surface px-4 py-3 shadow-card">
-          <input
-            type="checkbox"
-            className="mt-0.5 h-5 w-5 accent-[var(--color-primary)]"
-            checked={data.notify.kakaoFallback}
-            disabled={!data.notify.arriving}
-            onChange={(e) => notify.mutate({ ...data.notify, kakaoFallback: e.target.checked })}
-          />
-          <span>
-            <span className="block text-[15px] font-medium text-text-primary">알림 안 켠 학부모에게 ‘곧 도착’은 카톡으로</span>
-            <span className="block text-sm leading-6 text-text-secondary">
-              웹 푸시를 받지 못하는 학부모에게만 ‘곧 도착’ 1건을 알림톡으로 보내요. 한 건에 약 14원이고, 같은 정류장은 운행마다 한 번만 보내요. 문자로 대신 보내지는 않아요.
-            </span>
-            {!data.notify.arriving ? <span className="mt-1 block text-xs text-text-tertiary">위 ‘곧 도착’을 켜야 쓸 수 있어요.</span> : null}
-          </span>
-        </label>
+        <div className="mt-2 rounded-2xl bg-surface px-4 py-3 shadow-card">
+          <p className="text-[15px] font-semibold text-text-primary">
+            이번 달 차량 카톡 {data.kakao.thisMonth.toLocaleString("ko-KR")}건 <span className="text-sm font-normal text-text-secondary">· {won(data.kakao.thisMonth)}</span>
+          </p>
+          <p className="mt-1 text-sm leading-6 text-text-secondary">
+            원생 한 명이 한 번 탈 때 최대 {data.kakao.perRiderPerRun}건이에요.
+            {todayRiders > 0 ? ` 오늘 도는 노선(${todayRiders}명)을 모두 누르면 최대 ${perDay.toLocaleString("ko-KR")}건(${won(perDay)})이에요.` : ""} 같은 알림은 운행마다 한 번만 가요(잘못 눌러 되돌렸다 다시 눌러도).
+          </p>
+          <Button size="sm" variant="secondary" className="mt-2" onClick={() => setPreviewOpen(true)}>
+            <MessageCircle size={14} /> 학부모가 받는 카톡 보기
+          </Button>
+        </div>
         <p className="mt-2 px-1 text-xs leading-5 text-text-tertiary">
-          모든 알림은 인솔 선생님이 운행 화면에서 버튼을 누를 때 가요. 학부모는 원생 정보의 ‘차량 알림 링크’나 수강료 결제 안내 화면에서 알림을 켤 수 있어요. 웹 푸시는 비용이 들지 않고, 위치는 보내지 않아요.
+          모든 알림은 인솔 선생님이 운행 화면에서 버튼을 누를 때 가요. 카카오톡으로만 보내고 문자로 대신 보내지 않아요. 차량 위치는 학부모에게 보내지 않아요. 한 건 비용은 알림톡
+          요금(부가세 포함 약 14원) 기준 추정이에요.
         </p>
       </Section>
 
@@ -644,34 +801,8 @@ function ShuttleBoard({ academy }: { academy: StudioAcademy }) {
           </Button>
         </div>
       </Sheet>
-      <Sheet
-        open={guideSheet !== null}
-        onClose={() => setGuideSheet(null)}
-        title={
-          guideSheet?.resend
-            ? `알림 안 켠 학부모 ${data.setup.unsubscribed}명에게 안내를 보낼까요?`
-            : `안내를 받은 적 없는 학부모 ${data.setup.notGuided}명에게 보낼까요?`
-        }
-        description={`약 ${Math.round((guideSheet?.resend ? data.setup.unsubscribed : data.setup.notGuided) * 14.3).toLocaleString("ko-KR")}원이 들어요(한 명에 약 14원).`}
-      >
-        <KakaoPreview
-          code="SHUTTLE_SETUP"
-          caption="학부모가 받을 메시지"
-          values={{ 학원명: academy.name, 원생명: data.setup.unsubscribedNames[0] ?? "원생" }}
-        />
-        {guide.error ? (
-          <Notice tone="danger" className="mt-3">
-            {errorText(guide.error)}
-          </Notice>
-        ) : null}
-        <div className="mt-4 flex gap-2">
-          <Button variant="outline" className="flex-1" onClick={() => setGuideSheet(null)}>
-            닫기
-          </Button>
-          <Button className="flex-[1.4]" disabled={guide.isPending} onClick={() => guideSheet && guide.mutate(guideSheet.resend)}>
-            {guide.isPending ? "보내는 중…" : `${guideSheet?.resend ? data.setup.unsubscribed : data.setup.notGuided}명에게 보내기`}
-          </Button>
-        </div>
+      <Sheet open={previewOpen} onClose={() => setPreviewOpen(false)} title="학부모가 받는 차량 카톡" description="인솔 선생님이 누를 때마다 그 아이 학부모에게 가요.">
+        <MessagePreviews academy={academy} sample={sample} />
       </Sheet>
       <ConfirmSheet
         open={resetting !== null}
@@ -702,8 +833,18 @@ function ShuttleBoard({ academy }: { academy: StudioAcademy }) {
 
 export default function StudioShuttlePage() {
   return (
-    <StudioPageShell title="차량" managerOnly description="인솔 선생님이 승하차를 누르면 학부모에게 바로 알림이 가요(무료)." backHref="/studio">
-      {(academy) => <ShuttleBoard key={academy.id} academy={academy} />}
+    <StudioPageShell title="차량" managerOnly description="인솔 선생님이 승하차를 누르면 학부모에게 바로 카톡이 가요." backHref="/studio">
+      {(academy) =>
+        planAllows(academy, "SHUTTLE") ? (
+          <ShuttleBoard key={academy.id} academy={academy} />
+        ) : (
+          <PlanUpsell
+            academy={academy}
+            feature="SHUTTLE"
+            intro="노선을 지도로 만들고, 인솔 선생님이 휴대폰으로 승하차를 누르면 학부모에게 바로 카톡이 가요. 학부모는 앱을 깔 필요가 없어요."
+          />
+        )
+      }
     </StudioPageShell>
   );
 }

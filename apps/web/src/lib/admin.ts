@@ -1,6 +1,6 @@
 /** 운영자(어드민) 화면 공통: 이름표, 날짜, 번호 표시 */
 
-export type SupportCategory = "DATA_FIX" | "BILLING" | "MESSAGING" | "SHUTTLE" | "ACCOUNT" | "OTHER";
+export type SupportCategory = "DATA_FIX" | "BILLING" | "MESSAGING" | "SHUTTLE" | "ACCOUNT" | "PLAN" | "OTHER";
 export type SupportStatus = "OPEN" | "IN_PROGRESS" | "DONE";
 
 export const SUPPORT_CATEGORY_LABEL: Record<SupportCategory, string> = {
@@ -9,6 +9,7 @@ export const SUPPORT_CATEGORY_LABEL: Record<SupportCategory, string> = {
   MESSAGING: "알림·문자",
   SHUTTLE: "차량",
   ACCOUNT: "계정·선생님",
+  PLAN: "요금제",
   OTHER: "기타 문의",
 };
 

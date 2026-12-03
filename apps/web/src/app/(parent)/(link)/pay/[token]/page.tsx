@@ -23,7 +23,7 @@ interface PublicInvoice {
   billingMonth: string;
   /** 추가 청구 항목 이름(월 수강료면 null) */
   title: string | null;
-  /** 차량을 타는 원생이면 차량 알림 링크 */
+  /** 차량을 타는 원생이면(PLUS 요금제) 차량 현황 링크 */
   shuttlePath: string | null;
   amount: number;
   baseAmount: number | null;
@@ -196,8 +196,8 @@ export default function PayPage({ params }: { params: Promise<{ token: string }>
                 <Bus size={20} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[15px] font-semibold text-text-primary">차량 승하차 알림 받기(무료)</span>
-                <span className="block text-sm text-text-secondary">탔을 때·내렸을 때 이 휴대폰으로 알려 드려요</span>
+                <span className="block text-[15px] font-semibold text-text-primary">오늘 차량 승하차 보기</span>
+                <span className="block text-sm text-text-secondary">탔을 때·내렸을 때는 카카오톡으로도 알려 드려요</span>
               </span>
             </a>
           ) : null}

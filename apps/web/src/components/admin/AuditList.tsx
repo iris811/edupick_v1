@@ -23,6 +23,7 @@ export const FIELD_LABEL: Record<string, string> = {
   bankHolder: "예금주",
   status: "상태",
   isDemo: "체험 학원",
+  plan: "요금제",
   parentPhone: "학부모 번호",
   monthlyFee: "수강료",
   startDate: "시작일",
