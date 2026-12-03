@@ -697,6 +697,8 @@ model RosterStudent {
   payDay       Int?
   /// 학부모 차량 현황 링크(/r/[shuttleToken]). 승하차 카톡의 버튼이 여기로 온다
   shuttleToken String?             @unique
+  /// 학부모 페이지 링크(/p/[familyToken]). 같은 학원·같은 학부모 번호의 형제를 함께 보여 준다
+  familyToken  String?             @unique
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
 

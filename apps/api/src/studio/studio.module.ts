@@ -17,10 +17,12 @@ import { SupportService } from './support.service';
 import { OnboardingService } from './onboarding.service';
 import { BusPublicController } from './bus-public.controller';
 import { PublicWaitlistController } from './public-waitlist.controller';
+import { PublicFamilyController, StudioFamilyController } from './family.controller';
+import { FamilyService } from './family.service';
 
 @Module({
-  controllers: [StudioController, PublicPayController, PublicWaitlistController, PublicJoinController, BusPublicController, PublicTeamController],
-  providers: [StudioService, AcademyAccessService, TeamService, AutoRemindService, AttendanceService, WaitlistService, ChargesService, ClassChangesService, PublicJoinService, BusService, SupportService, OnboardingService],
+  controllers: [StudioController, PublicPayController, PublicWaitlistController, PublicJoinController, BusPublicController, PublicTeamController, PublicFamilyController, StudioFamilyController],
+  providers: [StudioService, AcademyAccessService, TeamService, AutoRemindService, AttendanceService, WaitlistService, ChargesService, ClassChangesService, PublicJoinService, BusService, SupportService, OnboardingService, FamilyService],
   exports: [StudioService, AcademyAccessService],
 })
 export class StudioModule {}

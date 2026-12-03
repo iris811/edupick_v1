@@ -1,5 +1,6 @@
 "use client";
 
+import { InvoicesExcelButton } from "@/components/teacher/ExcelExport";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -755,7 +756,10 @@ function BillingView({ academy }: { academy: StudioAcademy }) {
   const extraAttention = extras ? extras.reportedCount + extras.failedCount : 0;
   return (
     <>
-      <div className="mt-4">
+      <div className="mt-4 flex justify-end">
+        <InvoicesExcelButton academyId={academy.id} />
+      </div>
+      <div className="mt-2">
         <SegmentedTabs<View>
           ariaLabel="청구 종류"
           value={view}

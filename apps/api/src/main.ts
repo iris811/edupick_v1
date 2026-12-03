@@ -24,6 +24,8 @@ async function bootstrap() {
   app.enableCors({
     origin: true,
     credentials: true,
+    // 엑셀 내려받기에서 웹이 파일 이름을 읽을 수 있게
+    exposedHeaders: ['Content-Disposition'],
   });
 
   // Global validation pipe

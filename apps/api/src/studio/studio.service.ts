@@ -944,7 +944,7 @@ export class StudioService {
     const invoice = await this.prisma.invoice.findUnique({
       where: { payToken: token },
       include: {
-        student: { select: { id: true, name: true, shuttleToken: true, _count: { select: { busRiders: true } } } },
+        student: { select: { id: true, name: true, shuttleToken: true, familyToken: true, _count: { select: { busRiders: true } } } },
         academy: { select: { name: true, phone: true, bankName: true, bankAccount: true, bankHolder: true, plan: true } },
       },
     });
@@ -961,8 +961,15 @@ export class StudioService {
       }
       shuttlePath = `/r/${token}`;
     }
+    // 학부모 페이지(자녀별 공지·납부 이력·납입증명서)로 가는 링크
+    let familyToken = invoice.student.familyToken;
+    if (!familyToken) {
+      familyToken = randomBytes(18).toString('base64url');
+      await this.prisma.rosterStudent.update({ where: { id: invoice.student.id }, data: { familyToken } });
+    }
     return {
       shuttlePath,
+      familyPath: `/p/${familyToken}`,
       academy: { name: invoice.academy.name, phone: invoice.academy.phone, bankName: invoice.academy.bankName, bankAccount: invoice.academy.bankAccount, bankHolder: invoice.academy.bankHolder },
       studentName: invoice.student.name,
       billingMonth: invoice.billingMonth,

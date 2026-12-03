@@ -7,6 +7,7 @@ import { StudioPageShell } from "@/components/teacher/StudioPageShell";
 import { StatusBadge } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { ConfirmSheet, Notice, SegmentedTabs, Sheet } from "@/components/ui/Feedback";
+import { StudentsExcelButton } from "@/components/teacher/ExcelExport";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { FilterChip } from "@/components/ui/FilterChip";
 import { ClassFilter } from "@/components/teacher/ClassFilter";
@@ -251,6 +252,45 @@ function ShuttleLinkRow({ studentId }: { studentId: string }) {
   );
 }
 
+/** 학부모 페이지 링크(자녀별 공지·납부 내역·납입증명서). 결제 안내에서도 들어가지만, 직접 보내 줄 때 쓴다 */
+function FamilyLinkRow({ academyId, studentId }: { academyId: string; studentId: string }) {
+  const [state, setState] = useState<"idle" | "copied" | "error">("idle");
+  const lastYear = new Date().getFullYear() - 1;
+  return (
+    <div className="space-y-2 rounded-xl bg-surface-muted px-4 py-2.5 text-sm text-text-secondary">
+      <div className="flex items-center gap-2">
+        <span className="min-w-0 flex-1">학부모 페이지(공지·납부 내역)</span>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={async () => {
+            try {
+              const link = await api.get<{ url: string }>(`/studio/academies/${academyId}/students/${studentId}/family-link`);
+              await navigator.clipboard.writeText(link.url);
+              setState("copied");
+            } catch {
+              setState("error");
+            }
+          }}
+        >
+          {state === "copied" ? "복사했어요" : state === "error" ? "다시 시도" : "링크 복사"}
+        </Button>
+      </div>
+      <div className="flex items-center gap-2">
+        <span className="min-w-0 flex-1">교육비 납입증명서(연말정산)</span>
+        <a
+          href={`/certificate?academy=${academyId}&student=${studentId}&year=${lastYear}`}
+          target="_blank"
+          rel="noopener"
+          className="inline-flex h-9 items-center rounded-lg bg-surface px-3 text-sm font-medium text-text-primary shadow-card hover:bg-surface-muted"
+        >
+          만들기
+        </a>
+      </div>
+    </div>
+  );
+}
+
 function EditStudentSheet({
   academy,
   student,
@@ -328,9 +368,12 @@ function EditStudentSheet({
         <div className="space-y-4">
           {readOnly ? (
             <Notice tone="info">원생 정보는 학원 관리자·관리자가 바꿀 수 있어요.</Notice>
-          ) : planAllows(academy, "SHUTTLE") ? (
-            <ShuttleLinkRow studentId={student.id} />
-          ) : null}
+          ) : (
+            <>
+              <FamilyLinkRow academyId={academy.id} studentId={student.id} />
+              {planAllows(academy, "SHUTTLE") ? <ShuttleLinkRow studentId={student.id} /> : null}
+            </>
+          )}
           {attendance.data ? (
             <div className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-text-secondary">
               {monthLabel(month)} 출결 · 출석 <b className="text-success">{attendance.data.present}</b> · 지각{" "}
@@ -519,13 +562,18 @@ function RosterBoard({ academy }: { academy: StudioAcademy }) {
           ]}
         />
       ) : null}
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         {(["ACTIVE", "PAUSED", "LEFT", "ALL"] as const).map((key) => (
           <FilterChip key={key} selected={filter === key} onClick={() => setFilter(key)}>
             {key === "ALL" ? "전체" : statusLabel[key]}
             <span className="tabular-nums opacity-70">{key === "ALL" ? all.length : counts[key] ?? 0}</span>
           </FilterChip>
         ))}
+        {all.length > 0 && canManage(academy) ? (
+          <span className="ml-auto">
+            <StudentsExcelButton academyId={academy.id} />
+          </span>
+        ) : null}
       </div>
 
       <div className="mt-3">

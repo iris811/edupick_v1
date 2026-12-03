@@ -2,7 +2,7 @@
 
 import { use, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bus, Check, CircleCheck, Copy, Phone, SearchX } from "lucide-react";
+import { Bus, Check, ChevronRight, CircleCheck, Copy, House, Phone, SearchX } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Notice } from "@/components/ui/Feedback";
@@ -25,6 +25,8 @@ interface PublicInvoice {
   title: string | null;
   /** 차량을 타는 원생이면(PLUS 요금제) 차량 현황 링크 */
   shuttlePath: string | null;
+  /** 학부모 페이지(자녀별 공지·납부 내역·납입증명서) */
+  familyPath: string | null;
   amount: number;
   baseAmount: number | null;
   discountAmount: number;
@@ -199,6 +201,18 @@ export default function PayPage({ params }: { params: Promise<{ token: string }>
                 <span className="block text-[15px] font-semibold text-text-primary">오늘 차량 승하차 보기</span>
                 <span className="block text-sm text-text-secondary">탔을 때·내렸을 때는 카카오톡으로도 알려 드려요</span>
               </span>
+            </a>
+          ) : null}
+          {data.familyPath ? (
+            <a href={data.familyPath} className="mt-3 flex min-h-14 items-center gap-3 rounded-2xl bg-surface px-4 py-3 shadow-card hover:bg-surface-muted">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+                <House size={20} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-semibold text-text-primary">학원 소식·납부 내역 보기</span>
+                <span className="block text-sm text-text-secondary">공지, 지난 납부, 연말정산 교육비 납입증명서</span>
+              </span>
+              <ChevronRight size={18} className="shrink-0 text-text-tertiary" />
             </a>
           ) : null}
           {data.academy.phone ? (

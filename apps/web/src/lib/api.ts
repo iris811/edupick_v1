@@ -130,7 +130,40 @@ async function parseResponse<T>(res: Response, method: string, url: string) {
   return res.json() as Promise<T>;
 }
 
+/** 응답의 Content-Disposition에서 파일 이름(한글은 filename*) */
+function fileNameFrom(header: string | null, fallback: string) {
+  if (!header) return fallback;
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(header);
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded[1]);
+    } catch {
+      // 아래로
+    }
+  }
+  const plain = /filename="?([^";]+)"?/i.exec(header);
+  return plain?.[1] ?? fallback;
+}
+
 export const api = {
+  /** 파일(엑셀 등)을 받아 브라우저에서 내려받기 */
+  async download(url: string, params: Record<string, unknown> | undefined, fallbackName: string): Promise<string> {
+    const target = `${url}${buildQueryString(params)}`;
+    const res = await fetchWithAuth(target);
+    if (!res.ok) await parseResponse(res, "GET", target);
+    const blob = await res.blob();
+    const name = fileNameFrom(res.headers.get("Content-Disposition"), fallbackName);
+    const href = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = href;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
+    return name;
+  },
+
   async get<T>(url: string, params?: Record<string, unknown>): Promise<T> {
     const target = `${url}${buildQueryString(params)}`;
     const res = await fetchWithAuth(target);
