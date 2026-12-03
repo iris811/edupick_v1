@@ -117,10 +117,12 @@ interface SheetProps {
   title: string;
   description?: ReactNode;
   children?: ReactNode;
+  /** PC(lg 이상)에서 넓은 창으로(표를 담을 때) */
+  wide?: boolean;
 }
 
 /** 아래에서 올라오는 시트. 모바일에서 보조 입력·선택에 쓴다 */
-export function Sheet({ open, onClose, title, description, children }: SheetProps) {
+export function Sheet({ open, onClose, title, description, children, wide }: SheetProps) {
   const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -147,7 +149,7 @@ export function Sheet({ open, onClose, title, description, children }: SheetProp
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="sheet-enter relative max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-surface px-5 pb-[max(20px,env(safe-area-inset-bottom))] pt-3 shadow-sheet outline-none sm:rounded-3xl sm:pb-5"
+        className={cn("sheet-enter relative max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-surface px-5 pb-[max(20px,env(safe-area-inset-bottom))] pt-3 shadow-sheet outline-none sm:rounded-3xl sm:pb-5", wide && "lg:max-w-5xl")}
       >
         <div aria-hidden="true" className="mx-auto mb-4 h-1 w-10 rounded-full bg-line sm:hidden" />
         <h2 className="text-lg font-bold text-text-primary">{title}</h2>

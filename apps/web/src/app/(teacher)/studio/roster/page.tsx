@@ -9,6 +9,7 @@ import { Button, ButtonLink } from "@/components/ui/Button";
 import { ConfirmSheet, Notice, SegmentedTabs, Sheet } from "@/components/ui/Feedback";
 import { StudentsExcelButton } from "@/components/teacher/ExcelExport";
 import { type BulkChange, RosterTable } from "@/components/teacher/RosterTable";
+import { PasteGrid } from "@/components/teacher/PasteGrid";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { FilterChip } from "@/components/ui/FilterChip";
@@ -105,8 +106,25 @@ function ClassSelect({ academy, value, onChange, emptyLabel }: { academy: Studio
 }
 
 /** 원생 추가 시트: 한 명씩 / 엑셀 붙여넣기 */
-function AddStudentsSheet({ academy, open, onClose, onCreated }: { academy: StudioAcademy; open: boolean; onClose: () => void; onCreated: (result: CreateResult) => void }) {
+function AddStudentsSheet({
+  academy,
+  existing,
+  open,
+  onClose,
+  onCreated,
+}: {
+  academy: StudioAcademy;
+  existing: RosterStudent[];
+  open: boolean;
+  onClose: () => void;
+  onCreated: (result: CreateResult) => void;
+}) {
+  // PC에서는 엑셀 붙여넣기가 기본(넓은 표로 미리 보고 고친다)
+  const isDesktop = useIsDesktop();
   const [mode, setMode] = useState<"single" | "bulk">("single");
+  useEffect(() => {
+    if (open && isDesktop) setMode("bulk");
+  }, [open, isDesktop]);
   const [form, setForm] = useState({ name: "", parentPhone: "", monthlyFee: "", classId: "", startDate: "" });
   const [pasted, setPasted] = useState("");
   const [bulkClassId, setBulkClassId] = useState("");
@@ -127,7 +145,7 @@ function AddStudentsSheet({ academy, open, onClose, onCreated }: { academy: Stud
   });
 
   return (
-    <Sheet open={open} onClose={onClose} title="원생 추가">
+    <Sheet open={open} onClose={onClose} title="원생 추가" wide={isDesktop && mode === "bulk"}>
       <SegmentedTabs
         ariaLabel="추가 방법"
         value={mode}
@@ -172,6 +190,8 @@ function AddStudentsSheet({ academy, open, onClose, onCreated }: { academy: Stud
               {create.isPending ? "등록 중…" : !form.startDate && form.name.trim() ? "수업 시작일을 넣어 주세요" : "등록하기"}
             </Button>
           </>
+        ) : isDesktop ? (
+          <PasteGrid academy={academy} existing={existing} busy={create.isPending} onSubmit={(students) => create.mutateAsync(students)} />
         ) : (
           <>
             <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm leading-6 text-text-secondary">
@@ -687,6 +707,7 @@ function RosterBoard({ academy }: { academy: StudioAcademy }) {
 
       <AddStudentsSheet
         academy={academy}
+        existing={all}
         open={adding}
         onClose={() => setAdding(false)}
         onCreated={(data) => {

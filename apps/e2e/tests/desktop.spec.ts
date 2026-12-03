@@ -156,3 +156,71 @@ test("PC 수납 표: 여러 건 납부 안내·입금 확인", async ({ browser,
     await request.delete(`${API_URL}/users/me`, { headers });
   }
 });
+
+test("PC 원생 추가: 붙여넣기 표에서 잘못된 칸 고치기", async ({ browser, request }) => {
+  const email = `e2e-desktop-paste-${Date.now()}@edupick.test`;
+  const reg = await request.post(`${API_URL}/auth/register`, {
+    data: { email, name: "피씨 원장", password: "e2e-password-1", phone: "010-0000-0730", agreeTerms: true, role: "INSTRUCTOR" },
+  });
+  expect(reg.ok()).toBeTruthy();
+  const headers = { Authorization: `Bearer ${(await reg.json()).accessToken}` };
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
+  try {
+    const academy = await (
+      await request.post(`${API_URL}/academies`, { headers, data: { name: "새싹 미술", address: "서울 송파구 올림픽로 1", categories: ["미술"] } })
+    ).json();
+    await request.post(`${API_URL}/classes`, { headers, data: { academyId: academy.id, name: "초급반", subject: "미술", maxStudents: 8, monthlyFee: 160000 } });
+    await request.post(`${API_URL}/studio/academies/${academy.id}/students/bulk`, {
+      headers,
+      data: { students: [{ name: "이미있음", parentPhone: "010-0000-0731", startDate: "2026-11-02", monthlyFee: 150000 }] },
+    });
+
+    const page = await context.newPage();
+    await page.goto("/login");
+    await page.getByLabel("이메일").fill(email);
+    await page.getByLabel("비밀번호", { exact: true }).fill("e2e-password-1");
+    await page.getByRole("button", { name: "이메일로 로그인" }).click();
+    await expect(page).toHaveURL(/\/studio$/);
+    await page.goto("/studio/roster");
+    await page.getByRole("button", { name: "원생 추가" }).click();
+
+    // PC는 엑셀 붙여넣기가 기본. 머리줄은 건너뛰고, 반 이름 열은 반으로 맞춘다
+    const sheet = page.getByRole("dialog", { name: "원생 추가" });
+    await sheet.getByLabel("붙여넣기").fill(
+      [
+        "이름\t학부모 휴대폰\t수업 시작일\t월 수강료\t반",
+        "김하린\t010-1111-2222\t2026.11.28\t180,000\t초급반",
+        "이서연\t02-123-4567\t2026-12-03",
+        "박지호\t010-3333-4444\t다음주",
+        "이미있음\t010-0000-0731\t2026-11-02",
+        "최유나\t010-5555-6666\t11/20\t\t초급반",
+      ].join("\n"),
+    );
+    await expect(sheet.getByText("5명")).toBeVisible();
+    await expect(sheet.getByText("고칠 줄 3개")).toBeVisible();
+    await expect(sheet.getByLabel("2행 수업 시작일")).toHaveValue("2026-11-28");
+    await expect(sheet.getByLabel("2행 반")).toHaveValue(/.+/);
+    await expect(sheet.getByText("휴대폰 번호(010…)가 아니에요")).toBeVisible();
+    await expect(sheet.getByText("날짜를 읽을 수 없어요(예: 2026-11-28)")).toBeVisible();
+    await expect(sheet.getByText("이미 등록된 원생이에요")).toBeVisible();
+    await expect(sheet.getByRole("button", { name: "빨간 칸 3줄을 고치거나 빼 주세요" })).toBeDisabled();
+
+    // 그 자리에서 고치고, 이미 있는 원생 줄은 뺀다
+    await sheet.getByLabel("3행 학부모 휴대폰").fill("01077778888");
+    await expect(sheet.getByLabel("3행 학부모 휴대폰")).toHaveValue("010-7777-8888");
+    await sheet.getByLabel("4행 수업 시작일").fill("2026-12-01");
+    await sheet.getByRole("button", { name: "5행 빼기" }).click();
+    await expect(sheet.getByText("모두 등록할 수 있어요")).toBeVisible();
+    await sheet.getByRole("button", { name: "4명 등록하기" }).click();
+    await expect(page.getByText("4명을 등록했어요.")).toBeVisible();
+
+    const table = page.getByRole("table");
+    await expect(table.locator("tbody tr")).toHaveCount(5);
+    await expect(table.getByRole("row", { name: /김하린/ })).toContainText("초급반");
+    await expect(table.getByRole("row", { name: /김하린/ })).toContainText("180,000원");
+    await expect(table.getByRole("row", { name: /최유나/ })).toContainText("160,000원"); // 수강료 비우면 반 수강료
+  } finally {
+    await context.close();
+    await request.delete(`${API_URL}/users/me`, { headers });
+  }
+});
