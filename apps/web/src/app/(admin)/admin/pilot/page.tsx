@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CheckCircle2, ChevronLeft, ChevronRight, CircleDashed, ShieldAlert, Timer } from "lucide-react";
+import { AdminFunnel } from "@/components/admin/AdminFunnel";
 import { LoginRequiredCard } from "@/components/auth/LoginRequiredCard";
 import { StatusBadge } from "@/components/ui/Badge";
 import { Button, IconButton } from "@/components/ui/Button";
@@ -138,7 +139,7 @@ export default function AdminPilotPage() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-text-primary">파일럿 지표</h1>
-          <p className="mt-1 text-sm text-text-secondary">강사가 매달 다시 쓰는지, 학부모가 링크로 납부하는지 봐요.</p>
+          <p className="mt-1 text-sm text-text-secondary">강사가 매달 다시 쓰는지, 학부모가 링크로 납부하는지, 가입한 강사가 어디서 멈추는지 봐요.</p>
         </div>
       </header>
 
@@ -293,6 +294,8 @@ export default function AdminPilotPage() {
           </p>
         </>
       ) : null}
+
+      {!forbidden ? <AdminFunnel includeTest={picked} enabled={canUseProtectedApi} /> : null}
 
       <ConfirmSheet
         open={confirmRun}

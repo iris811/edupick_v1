@@ -20,6 +20,8 @@ describe('오류 묶기', () => {
     expect(isTestAcademy({ isDemo: true, owner: { email: 'a@b.com' } })).toBe(true);
     expect(isTestAcademy({ isDemo: false, owner: { email: 'e2e@edupick.test' } })).toBe(true);
     expect(isTestAcademy({ isDemo: false, owner: { email: 'owner@gmail.com' } })).toBe(false);
+    // 카카오로 가입해 이메일이 없는 원장은 실제 학원이다
+    expect(isTestAcademy({ isDemo: false, owner: { email: null } })).toBe(false);
   });
 
   it('운영자가 고르지 않으면 실제 학원이 없을 때만 테스트·체험 학원을 센다', () => {

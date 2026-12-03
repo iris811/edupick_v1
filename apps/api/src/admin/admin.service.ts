@@ -2,7 +2,8 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { StudioService } from '../studio/studio.service';
 import { median, summarizeInvoices } from './pilot-metrics';
-import { decideIncludeTest, isTestAcademy } from './admin-console.service';
+import { decideIncludeTest, isTestAcademy, isTestEmail } from './admin-console.service';
+import { buildFunnel, type FunnelUser } from './funnel';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -152,5 +153,79 @@ export class AdminService {
       },
       rows,
     };
+  }
+
+  /**
+   * 가입 퍼널: 기간(가입일 기준, 일 수) 안에 가입한 강사가 어디까지 왔는지.
+   * 다른 학원에 선생님으로만 들어간 사람(자기 학원 없음)과 예전 학부모 앱 사용자는 빼고, 체험 학원은 세지 않는다.
+   */
+  async funnel(days: number | undefined, picked?: boolean) {
+    if (days !== undefined && (!Number.isInteger(days) || days < 1 || days > 3650)) {
+      throw new BadRequestException('days는 1~3650 사이 정수여야 합니다.');
+    }
+    const now = new Date();
+    const from = days ? new Date(now.getTime() - days * DAY_MS) : undefined;
+    const users = await this.prisma.user.findMany({
+      where: { ...(from ? { createdAt: { gte: from } } : {}) },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        role: true,
+        createdAt: true,
+        _count: { select: { academyMemberships: true } },
+        ownedAcademies: {
+          where: { isDemo: false },
+          select: { id: true, name: true, createdAt: true, onboardingStep: true },
+          orderBy: { createdAt: 'asc' },
+          take: 1,
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    const teachers = users.filter((user) =>
+      user.ownedAcademies.length > 0 ? true : user.role === 'INSTRUCTOR' && user._count.academyMemberships === 0,
+    );
+    const includeTest = decideIncludeTest(picked, teachers.filter((user) => !isTestEmail(user.email)).length);
+    const cohort = teachers.filter((user) => includeTest || !isTestEmail(user.email));
+    const ids = cohort.flatMap((user) => user.ownedAcademies.map((academy) => academy.id));
+
+    const [students, sent, paid, platformPaid] = await Promise.all([
+      this.prisma.rosterStudent.groupBy({ by: ['academyId'], where: { academyId: { in: ids } }, _min: { createdAt: true } }),
+      this.prisma.invoice.groupBy({ by: ['academyId'], where: { academyId: { in: ids }, sentAt: { not: null } }, _min: { sentAt: true } }),
+      this.prisma.invoice.groupBy({ by: ['academyId'], where: { academyId: { in: ids }, paidAt: { not: null } }, _min: { paidAt: true } }),
+      this.prisma.platformInvoice.groupBy({ by: ['academyId'], where: { academyId: { in: ids }, status: 'PAID' }, _min: { paidAt: true } }),
+    ]);
+    const firstStudent = new Map(students.map((row) => [row.academyId, row._min.createdAt]));
+    const firstSent = new Map(sent.map((row) => [row.academyId, row._min.sentAt]));
+    const firstPaid = new Map(paid.map((row) => [row.academyId, row._min.paidAt]));
+    const firstPlatformPaid = new Map(platformPaid.map((row) => [row.academyId, row._min.paidAt]));
+
+    const rows: FunnelUser[] = cohort.map((user) => {
+      const academy = user.ownedAcademies[0];
+      return {
+        userId: user.id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        signedUpAt: user.createdAt,
+        academyId: academy?.id ?? null,
+        academyName: academy?.name ?? null,
+        reached: academy
+          ? {
+              academy: academy.createdAt,
+              // 마법사 단계가 비어 있으면 끝난 것(예전 학원 포함). 끝낸 때는 남기지 않는다
+              setup: academy.onboardingStep == null ? true : null,
+              student: firstStudent.get(academy.id) ?? null,
+              invoiceSent: firstSent.get(academy.id) ?? null,
+              paid: firstPaid.get(academy.id) ?? null,
+              platformPaid: firstPlatformPaid.get(academy.id) ?? null,
+            }
+          : {},
+      };
+    });
+
+    return { days: days ?? null, includeTest, generatedAt: now, ...buildFunnel(rows, now) };
   }
 }

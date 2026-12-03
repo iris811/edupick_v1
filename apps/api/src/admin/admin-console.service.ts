@@ -7,8 +7,11 @@ import { AdminAcademyUpdateDto, AdminRequestUpdateDto, AdminStudentUpdateDto } f
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** 테스트로 만든 학원: 체험(데모) 학원이거나 원장 이메일이 .local·.test(자동 테스트) */
+/** 자동 테스트·체험용 계정 이메일(.local·.test). 카카오로 가입해 이메일이 없는 원장은 실제 사용자다 */
+export const isTestEmail = (email: string | null | undefined) => Boolean(email && /\.(local|test)$/i.test(email));
+
 export const isTestAcademy = (academy: { isDemo: boolean; owner: { email: string | null } | null }) =>
-  academy.isDemo || !academy.owner?.email || /\.(local|test)$/i.test(academy.owner.email);
+  academy.isDemo || isTestEmail(academy.owner?.email);
 
 /**
  * 테스트·체험 학원을 셀지. 운영자가 고르지 않았으면(undefined) 실제 학원이 한 곳도 없을 때만 함께 센다.

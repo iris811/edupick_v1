@@ -80,6 +80,20 @@ test("요금 안내 → 무료 체험 → 이용료 청구 → 입금했어요 �
     await row.getByRole("button", { name: "입금 확인" }).click();
     await admin.getByRole("dialog").getByRole("button", { name: "입금 확인" }).click();
     await expect(admin.getByText(/이용료 테스트 수영: 입금 확인/)).toBeVisible();
+
+    // 운영자: 가입 퍼널에서 이 원장이 ‘원생 등록’ 전에 멈춘 것으로 보인다
+    await admin.goto("/admin/pilot");
+    await expect(admin.getByRole("heading", { name: "다음 단계 기준" })).toBeVisible();
+    await expect(admin.getByRole("heading", { name: "가입 퍼널" })).toBeVisible();
+    // 로컬 DB에 실제 학원이 있으면 테스트 계정이 빠져 있다
+    const testChip = admin.getByRole("button", { name: "테스트 계정 포함" });
+    if ((await testChip.getAttribute("aria-pressed")) !== "true") await testChip.click();
+    await expect(testChip).toHaveAttribute("aria-pressed", "true");
+    await expect(admin.getByText(/첫 입금 확인 전에 멈춘 강사/)).toBeVisible();
+    const more = admin.getByRole("button", { name: /명 더 보기/ });
+    if (await more.isVisible()) await more.click();
+    const stuck = admin.getByRole("listitem").filter({ hasText: "이용료 테스트 수영" });
+    await expect(stuck.getByText("다음: 원생 등록")).toBeVisible();
     await admin.close();
 
     // 원장: 입금 완료

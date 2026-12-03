@@ -159,6 +159,12 @@ export class AdminController {
     return this.admin.pilotMetrics(month, parsePicked(includeTest));
   }
 
+  @Get('funnel')
+  @ApiOperation({ summary: '가입 퍼널: 가입 → 학원 → 시작 설정 → 원생 → 첫 청구 → 첫 입금 → 이용료' })
+  funnel(@Query('days') days?: string, @Query('includeTest') includeTest?: string) {
+    return this.admin.funnel(days ? Number(days) : undefined, parsePicked(includeTest));
+  }
+
   @Post('auto-remind/run')
   @ApiOperation({ summary: '자동 독촉을 지금 한 번 실행(매일 10시 작업과 같은 규칙)' })
   runAutoReminders() {
