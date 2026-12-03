@@ -154,7 +154,7 @@ URL은 그대로이고, 폴더만 route group으로 나눴다.
 ### 차량(PLUS 요금제, 2026-12-03 카톡 전환)
 - **요금제**: `Academy.plan`(BASIC·PLUS). 서버 판단은 `src/studio/plan.ts`(`assertPlan` → 403 `code: PLAN_REQUIRED`), 웹은 `lib/plans.ts`(요금제 이름은 여기 `label`만). 차량 API(강사·인솔·학부모 링크)와 결제 안내의 차량 링크가 모두 PLUS를 본다. 요금제는 운영자 화면 학원 고치기에서 바꾼다. 강사 ‘신청하기’는 `SupportRequest`(category `PLAN`).
 - **학부모 알림은 알림톡만**: `BusService.notifyParents` → `shuttleMessage`(탑승·하차·미탑승·곧 도착 4개 템플릿) → `composeAlimtalkOnly`(문자 대체 없음, 승인 템플릿 없으면 안 보냄). 같은 운행의 같은 알림은 `BusRun.notifiedKeys`로 한 번만(되돌렸다 다시 눌러도). 곧 도착은 그날 휴강·휴원 원생 제외. `BusEvent.notified`는 보낸 카톡 수.
-- **웹 푸시는 없앴다**: `PushService`·`web-push`·`PushSubscription`·`/public/ride/*/subscribe` 삭제. `public/sw.js`는 예전 등록을 스스로 지우는 용도로만 남겼다. 운영 api의 `VAPID_*` 변수는 이제 안 쓰니 지워도 된다.
+- **웹 푸시는 없앴다**: `PushService`·`web-push`·`PushSubscription`·`/public/ride/*/subscribe` 삭제. `public/sw.js`는 예전 등록을 스스로 지우는 용도로만 남겼다. 운영 api의 `VAPID_*` 변수는 2026-12-03에 지웠다.
 - **지도**: `components/map/KakaoMap.tsx`(카카오맵 JS SDK, 키는 `NEXT_PUBLIC_KAKAO_JS_KEY`). 정류장 `BusStop.lat/lng/address`(선택). 노선 만들기에서 장소·주소 검색이나 지도를 눌러 고르고, 인솔 운행 화면 아래에 노선 지도(다음 정류장·끝난 정류장·내 위치)를 보여 준다. **2026-12-03 로컬 확인 때 카카오가 `SuspendedAppException`을 돌려줘 지도가 안 떴다** → 카카오 개발자 콘솔에서 이 앱의 ‘카카오맵’ 사용 설정을 켜고, 플랫폼 Web에 운영 도메인·`http://localhost:3000`을 등록해야 한다. 지도가 안 떠도 다른 기능은 그대로 된다.
 
 #### (이전) 차량 알림 1단계 메모 — 웹 푸시 관련 줄은 2026-12-03부터 해당 없음
