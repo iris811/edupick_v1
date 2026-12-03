@@ -8,6 +8,8 @@ import { StatusBadge } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { ConfirmSheet, Notice, SegmentedTabs, Sheet } from "@/components/ui/Feedback";
 import { StudentsExcelButton } from "@/components/teacher/ExcelExport";
+import { type BulkChange, RosterTable } from "@/components/teacher/RosterTable";
+import { useIsDesktop } from "@/lib/use-media-query";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { FilterChip } from "@/components/ui/FilterChip";
 import { ClassFilter } from "@/components/teacher/ClassFilter";
@@ -488,6 +490,8 @@ function RosterBoard({ academy }: { academy: StudioAcademy }) {
   }, [academy.id]);
   const [editing, setEditing] = useState<RosterStudent | null>(null);
   const [result, setResult] = useState<CreateResult | null>(null);
+  const [bulkNote, setBulkNote] = useState<{ tone: "success" | "warning"; text: string } | null>(null);
+  const isDesktop = useIsDesktop();
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey });
@@ -506,6 +510,38 @@ function RosterBoard({ academy }: { academy: StudioAcademy }) {
     .filter((student) => classFilter === "ALL" || (classFilter === "NONE" ? !student.classId : student.classId === classFilter))
     .filter((student) => !query || student.name.includes(query) || student.parentPhone.includes(query.replace(/[^\d]/g, "") || "␀") || (student.parentName ?? "").includes(query))
     .filter((student) => !onlyMissingStart || !student.startDate);
+  /** PC 표에서 여러 명을 골라 반·상태를 한꺼번에 바꾼다(원생마다 같은 저장 API를 부른다) */
+  const bulkChange = async (ids: string[], change: BulkChange) => {
+    const targets = all.filter((student) => ids.includes(student.id));
+    const failed: string[] = [];
+    for (let i = 0; i < targets.length; i += 5) {
+      const chunk = targets.slice(i, i + 5);
+      const results = await Promise.allSettled(chunk.map((student) => api.patch(`/studio/students/${student.id}`, change)));
+      results.forEach((item, index) => item.status === "rejected" && failed.push(chunk[index].name));
+    }
+    refresh();
+    const done = targets.length - failed.length;
+    const what = "status" in change ? `${statusLabel[change.status]}으로` : `${change.classId ? academy.classes.find((item) => item.id === change.classId)?.name ?? "반" : "반 없음"}으로`;
+    setBulkNote(
+      failed.length
+        ? { tone: "warning", text: `${done}명을 ${what} 바꿨어요. ${failed.join(", ")}은(는) 바꾸지 못했어요. 다시 시도해 주세요.` }
+        : { tone: "success", text: `${done}명을 ${what} 바꿨어요.` },
+    );
+    // 재원생이 빠지면 그 반에 빈자리가 생길 수 있다 → 대기자가 있으면 알릴지 제안(한 명씩 바꿀 때와 같게)
+    if ("status" in change && change.status !== "ACTIVE") {
+      const classIds = new Set(targets.filter((student) => student.status === "ACTIVE" && student.classId).map((student) => student.classId));
+      if (classIds.size) {
+        try {
+          const slots = await api.get<SeatSlot[]>(`/studio/academies/${academy.id}/slots`);
+          const slot = slots.find((item) => classIds.has(item.classId) && item.openSeats > 0 && item.waitingCount > 0 && !item.offer);
+          if (slot) setSeatHint({ classId: slot.classId, label: slot.label, openSeats: slot.openSeats, waitingCount: slot.waitingCount });
+        } catch {
+          // 제안은 못 보여 줘도 바꾸기는 끝났다
+        }
+      }
+    }
+  };
+
   // 예전에 시작일 없이 등록한 재원생(납부일을 정하려면 시작일이 필요)
   const missingStart = all.filter((student) => student.status === "ACTIVE" && !student.startDate);
 
@@ -527,6 +563,11 @@ function RosterBoard({ academy }: { academy: StudioAcademy }) {
           </ButtonLink>
         </Notice>
       ) : null}
+      {bulkNote ? (
+        <Notice tone={bulkNote.tone} className="mt-4" onClose={() => setBulkNote(null)}>
+          {bulkNote.text}
+        </Notice>
+      ) : null}
       {result ? (
         <Notice tone={result.failed.length ? "warning" : "success"} className="mt-4" onClose={() => setResult(null)}>
           {result.created}명을 등록했어요.
@@ -542,7 +583,7 @@ function RosterBoard({ academy }: { academy: StudioAcademy }) {
         </Notice>
       ) : null}
 
-      {all.length > 8 ? (
+      {all.length > 8 || (isDesktop && all.length > 0) ? (
         <div className="relative mt-4">
           <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-text-tertiary" aria-hidden="true" />
           <Input className="pl-11" placeholder="이름이나 휴대폰 번호로 찾기" value={keyword} onChange={(e) => setKeyword(e.target.value)} aria-label="원생 찾기" />
@@ -593,8 +634,11 @@ function RosterBoard({ academy }: { academy: StudioAcademy }) {
         {!students.isLoading && all.length > 0 && list.length === 0 ? (
           <p className="py-10 text-center text-sm text-text-tertiary">해당하는 원생이 없어요.</p>
         ) : null}
-        <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-surface shadow-card">
-          {list.map((student) => (
+        {isDesktop && list.length > 0 ? (
+          <RosterTable academy={academy} students={list} canEdit={canManage(academy)} onOpen={setEditing} onBulk={bulkChange} />
+        ) : null}
+        <ul className={isDesktop ? "hidden" : "divide-y divide-line overflow-hidden rounded-2xl bg-surface shadow-card"}>
+          {!isDesktop && list.map((student) => (
             <li key={student.id} className="flex items-center">
               <button
                 type="button"
