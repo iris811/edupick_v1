@@ -100,9 +100,8 @@ function SignupPageContent() {
   }
 
   function handleKakaoSignup() {
-    const kakaoKey =
-      process.env.NEXT_PUBLIC_KAKAO_REST_API_KEY ??
-      process.env.NEXT_PUBLIC_KAKAO_JS_KEY;
+    // 카카오 가입은 REST API 키로만 한다(JS 키는 지도용)
+    const kakaoKey = process.env.NEXT_PUBLIC_KAKAO_REST_API_KEY;
 
     if (!agree) {
       setError("이용약관과 개인정보처리방침에 동의해 주세요.");

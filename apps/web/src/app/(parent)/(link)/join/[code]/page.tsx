@@ -12,7 +12,8 @@ import { EmptyState, Skeleton, StickyActionBar } from "@/components/ui/Layout";
 import { formatPhoneInput } from "@/lib/phone";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/v1";
-const KAKAO_KEY = process.env.NEXT_PUBLIC_KAKAO_REST_API_KEY ?? process.env.NEXT_PUBLIC_KAKAO_JS_KEY;
+// 카카오 본인 확인은 REST API 키로만 한다(JS 키는 지도용). 없으면 확인 없이 받는다.
+const KAKAO_KEY = process.env.NEXT_PUBLIC_KAKAO_REST_API_KEY;
 
 interface JoinPage {
   academy: { name: string; phone: string | null; description: string | null };

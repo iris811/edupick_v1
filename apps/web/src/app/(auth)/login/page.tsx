@@ -110,9 +110,8 @@ function LoginPageContent() {
   }
 
   function handleKakaoLogin() {
-    const kakaoKey =
-      process.env.NEXT_PUBLIC_KAKAO_REST_API_KEY ??
-      process.env.NEXT_PUBLIC_KAKAO_JS_KEY;
+    // 카카오 로그인은 REST API 키로만 한다(JS 키는 지도용이라 대신 쓰면 카카오 오류 화면이 나온다)
+    const kakaoKey = process.env.NEXT_PUBLIC_KAKAO_REST_API_KEY;
 
     if (!kakaoKey) {
       setError("지금은 카카오로 로그인할 수 없어요. 이메일로 로그인해 주세요.");

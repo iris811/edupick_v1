@@ -5,7 +5,7 @@ import { LocateFixed, MapPinOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
- * 카카오 지도(JavaScript SDK). 키는 카카오 로그인과 같은 NEXT_PUBLIC_KAKAO_JS_KEY를 쓴다.
+ * 카카오 지도(JavaScript SDK). 키는 NEXT_PUBLIC_KAKAO_JS_KEY(지도 전용, 카카오 로그인은 REST API 키를 쓴다).
  * 카카오 개발자 콘솔에서 ① 플랫폼 → Web에 사이트 도메인 등록, ② ‘카카오맵’ 사용 설정이 되어 있어야 뜬다.
  * 키가 없거나 불러오지 못하면 지도 자리에 안내만 보여 주고, 다른 기능은 그대로 쓸 수 있다.
  *
