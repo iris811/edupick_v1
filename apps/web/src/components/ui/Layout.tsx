@@ -73,10 +73,14 @@ export function StickyActionBar({ children, aboveTabBar = true }: StickyActionBa
     <div
       className={cn(
         "fixed inset-x-0 z-40 px-4",
-        aboveTabBar ? "bottom-[calc(76px+env(safe-area-inset-bottom))]" : "bottom-0 pb-[max(12px,env(safe-area-inset-bottom))]"
+        aboveTabBar ? "bottom-[calc(76px+env(safe-area-inset-bottom))]" : "bottom-0 pb-[max(12px,env(safe-area-inset-bottom))]",
+        // PC 강사 화면: 아래 탭 바가 없고 왼쪽 메뉴가 있다 → 본문 오른쪽 아래에 띄운다
+        "[.studio-shell_&]:lg:bottom-6 [.studio-shell_&]:lg:left-60 [.studio-shell_&]:lg:px-0"
       )}
     >
-      <div className="mx-auto max-w-lg rounded-2xl bg-background/90 pt-2 backdrop-blur-sm">{children}</div>
+      <div className="mx-auto max-w-lg rounded-2xl bg-background/90 pt-2 backdrop-blur-sm [.studio-shell_&]:lg:flex [.studio-shell_&]:lg:max-w-5xl [.studio-shell_&]:lg:justify-end [.studio-shell_&]:lg:bg-transparent [.studio-shell_&]:lg:px-10 [.studio-shell_&]:lg:pt-0 [.studio-shell_&]:lg:backdrop-blur-none">
+        <div className="[.studio-shell_&]:lg:w-full [.studio-shell_&]:lg:max-w-sm">{children}</div>
+      </div>
     </div>
   );
 }

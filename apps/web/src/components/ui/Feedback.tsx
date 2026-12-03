@@ -72,7 +72,7 @@ export function Toast({ toast, onClose }: { toast: ToastMessage | null; onClose:
   if (!toast) return null;
   const Icon = noticeIcons[toast.tone];
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(150px+env(safe-area-inset-bottom))] z-[60] px-4">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(150px+env(safe-area-inset-bottom))] z-[60] px-4 [.studio-shell_&]:lg:bottom-28 [.studio-shell_&]:lg:left-60">
       <div
         role={toast.tone === "danger" ? "alert" : "status"}
         className="sheet-enter pointer-events-auto mx-auto flex max-w-lg items-start gap-2.5 rounded-2xl bg-text-primary px-4 py-3 text-sm leading-6 text-white shadow-sheet"
