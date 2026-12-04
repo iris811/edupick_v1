@@ -287,8 +287,13 @@ test("PC 추가 청구 표 · 출결·공지 두 칸 배치", async ({ browser, 
     const firstStudent = await page.getByRole("group", { name: "강하늘 출결" }).boundingBox();
     expect(dateNav && firstStudent && firstStudent.x > dateNav.x + 250).toBeTruthy();
     expect(dateNav && firstStudent && Math.abs(firstStudent.y - dateNav.y) < 300).toBeTruthy();
+    // 원생 3명(홀수): 마지막 원생도 한 칸만 쓴다(두 줄 전체를 차지하지 않음)
+    const firstRow = await page.locator("li", { has: page.getByRole("group", { name: "강하늘 출결" }) }).boundingBox();
+    const lastRow = await page.locator("li", { has: page.getByRole("group", { name: "도산들 출결" }) }).boundingBox();
+    expect(Math.abs(lastRow!.width - firstRow!.width)).toBeLessThan(4);
     await page.getByRole("button", { name: "강하늘 출석" }).click();
     await expect(page.getByRole("button", { name: "강하늘 출석" })).toHaveAttribute("aria-pressed", "true");
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/attendance-odd.png` });
 
     // 공지: 쓰기는 왼쪽, 보낸 공지는 오른쪽
     await page.getByRole("navigation", { name: "강사 메뉴" }).getByRole("link", { name: "공지", exact: true }).click();

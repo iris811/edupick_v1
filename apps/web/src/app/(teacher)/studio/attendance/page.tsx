@@ -192,9 +192,13 @@ function AttendanceBoard({ academy }: { academy: StudioAcademy }) {
                 </Button>
               </div>
             ) : null}
-            <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-surface shadow-card xl:grid xl:grid-cols-2 xl:gap-px xl:divide-y-0 xl:bg-line">
+            {/* 넓은 화면은 두 줄. 원생 수가 홀수여도 마지막 원생은 왼쪽 칸 한 칸만 쓴다(오른쪽은 비움) */}
+            <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-surface shadow-card xl:grid xl:grid-cols-2 xl:divide-y-0">
               {rows.map((row) => (
-                <li key={row.student.id} className="flex items-center gap-2 bg-surface px-4 py-3 xl:last:odd:col-span-2">
+                <li
+                  key={row.student.id}
+                  className="flex items-center gap-2 px-4 py-3 xl:border-b xl:border-line xl:odd:border-r xl:last:border-b-0 xl:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
+                >
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[15px] font-semibold text-text-primary">{row.student.name}</p>
                     <p className="truncate text-xs text-text-tertiary">
