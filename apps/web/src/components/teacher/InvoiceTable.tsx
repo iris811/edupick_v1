@@ -136,17 +136,17 @@ export function InvoiceTable({
       ) : null}
 
       <div className="overflow-x-auto rounded-2xl bg-surface shadow-card">
-        <table className="w-full table-fixed text-left text-sm">
-          {/* 탭을 바꿔도 열 너비가 움직이지 않게 */}
+        <table className="w-full min-w-[56rem] table-fixed text-left text-sm">
+          {/* 탭을 바꿔도 열 너비가 움직이지 않게. 고정 열 합이 본문 폭(최대 944px)보다 작아야 ‘안내’ 열이 남는 폭을 가진다 */}
           <colgroup>
             <col className="w-10" />
-            <col />
-            <col className="w-36" />
+            <col className="w-[7.5rem]" />
             <col className="w-28" />
-            <col className="w-44" />
-            <col className="w-36" />
-            <col className="w-44" />
-            <col className="w-40" />
+            <col className="w-[5.5rem]" />
+            <col className="w-[9.5rem]" />
+            <col className="w-28" />
+            <col />
+            <col className="w-[9.5rem]" />
           </colgroup>
           <thead className="border-b border-line text-text-secondary">
             <tr>

@@ -122,6 +122,11 @@ test("PC 수납 표: 여러 건 납부 안내·입금 확인", async ({ browser,
     // 안 보낸 3건 → 모두 골라 한 번에 납부 안내
     const table = page.getByRole("table");
     await expect(table.getByText("안 보냄").first()).toBeVisible();
+    // 원생 열이 좁아져 이름이 세로로 쪼개지지 않는다(이름 한 줄 높이)
+    const nameCell = await table.locator("tbody tr").first().locator("td").nth(1).boundingBox();
+    expect(nameCell!.width).toBeGreaterThan(100);
+    const nameBox = await table.locator("tbody tr").first().locator("td").nth(1).locator("span").first().boundingBox();
+    expect(nameBox!.height).toBeLessThan(30);
     await table.getByRole("checkbox", { name: "보이는 청구 모두 고르기" }).check();
     const bulk = page.getByRole("region", { name: "고른 청구 한꺼번에 처리" });
     await expect(bulk.getByText("3건 고름")).toBeVisible();
