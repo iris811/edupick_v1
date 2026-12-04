@@ -23,7 +23,6 @@ import characterLaptop from "../../../../images/characters/edupick_character_8.p
 
 const introNavItems = [
   { href: "/", label: "서비스 소개" },
-  { href: "/parents", label: "학부모 안내" },
 ] satisfies readonly PublicHeaderNavItem[];
 
 const heroCards = [

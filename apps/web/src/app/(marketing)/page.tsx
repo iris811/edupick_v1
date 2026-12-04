@@ -24,7 +24,6 @@ const navItems = [
   { href: "#features", label: "기능" },
   { href: "#flow", label: "이용 방법" },
   { href: "#faq", label: "자주 묻는 질문" },
-  { href: "/parents", label: "학부모 안내" },
 ] satisfies readonly PublicHeaderNavItem[];
 
 const authItems = [

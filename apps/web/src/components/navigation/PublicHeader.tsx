@@ -19,7 +19,6 @@ export interface PublicHeaderAuthItem {
 
 const defaultNavItems: readonly PublicHeaderNavItem[] = [
   { href: "/", label: "서비스 소개" },
-  { href: "/parents", label: "학부모 안내" },
 ] as const;
 
 const defaultAuthItems: readonly PublicHeaderAuthItem[] = [
