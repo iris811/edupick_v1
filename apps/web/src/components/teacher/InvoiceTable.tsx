@@ -1,9 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, BellRing, CheckCheck, MoreHorizontal, Send } from "lucide-react";
 import { type BadgeTone, StatusBadge } from "@/components/ui/Badge";
 import { Button, IconButton } from "@/components/ui/Button";
+import { Notice, type ToastMessage } from "@/components/ui/Feedback";
+import { api } from "@/lib/api";
 import { dueState, failedSend, statusMeta } from "@/components/teacher/InvoiceRow";
 import { type Invoice, shortDate, won } from "@/lib/studio";
 import { cn } from "@/lib/utils";
@@ -267,4 +270,78 @@ export function InvoiceTable({
       </div>
     </div>
   );
+}
+
+/** 여러 건 입금 확인 전: 누구의 얼마인지, 한 번 더 볼 것(이름 다름·입금 알림 없음) */
+export function BulkPaidList({ invoices }: { invoices: Invoice[] }) {
+  const mismatch = invoices.filter((invoice) => invoice.depositorMismatch);
+  const noReport = invoices.filter((invoice) => invoice.status === "UNPAID");
+  return (
+    <div className="space-y-3">
+      <ul className="max-h-60 divide-y divide-line overflow-y-auto rounded-xl bg-surface-muted px-3 text-sm">
+        {invoices.map((invoice) => (
+          <li key={invoice.id} className="flex items-center justify-between gap-3 py-2">
+            <span className="min-w-0 truncate text-text-primary">
+              {invoice.student.name}
+              {invoice.depositorName ? <span className="text-text-tertiary"> · 입금자 {invoice.depositorName}</span> : null}
+            </span>
+            <span className="shrink-0 tabular-nums text-text-primary">{won(invoice.amount)}</span>
+          </li>
+        ))}
+      </ul>
+      {mismatch.length ? (
+        <Notice tone="warning">
+          <b>입금자명이 이름과 달라요</b> · {mismatch.map((invoice) => `${invoice.student.name}(${invoice.depositorName})`).join(", ")}. 통장에서 이 이름으로 들어왔는지 확인해 주세요.
+        </Notice>
+      ) : null}
+      {noReport.length ? (
+        <Notice tone="info">
+          <b>학부모 입금 알림이 없는 {noReport.length}건</b> · {noReport.map((invoice) => invoice.student.name).join(", ")}. 현금 등으로 직접 받았을 때만 확인해 주세요.
+        </Notice>
+      ) : null}
+      <p className="text-sm text-text-secondary">학부모에게 메시지는 가지 않아요. 확인한 뒤에도 되돌릴 수 있어요.</p>
+    </div>
+  );
+}
+
+
+/**
+ * 여러 건 입금 확인: 한 건씩과 같은 API를 5건씩 부르고, 끝나면 ‘되돌리기’(원래 상태로)가 달린 알림.
+ * 월 수강료·추가 청구가 함께 쓴다.
+ */
+export function useBulkPaid({ onToast, onDone, onError }: { onToast: (toast: ToastMessage) => void; onDone: () => void; onError: (error: unknown) => void }) {
+  return useMutation({
+    mutationFn: async (targets: Invoice[]) => {
+      const failedNames: string[] = [];
+      const done: Invoice[] = [];
+      for (let i = 0; i < targets.length; i += 5) {
+        const chunk = targets.slice(i, i + 5);
+        const results = await Promise.allSettled(chunk.map((invoice) => api.patch(`/studio/invoices/${invoice.id}`, { status: "PAID" })));
+        results.forEach((item, index) => (item.status === "fulfilled" ? done.push(chunk[index]) : failedNames.push(chunk[index].student.name)));
+      }
+      return { done, failedNames };
+    },
+    onSuccess: ({ done, failedNames }) => {
+      const total = done.reduce((sum, invoice) => sum + invoice.amount, 0);
+      onToast({
+        tone: failedNames.length ? "warning" : "success",
+        text:
+          `${done.length}건 ${won(total)} 입금 확인 완료 · ‘완납’으로 옮겼어요. 학부모에게 메시지는 가지 않아요.` +
+          (failedNames.length ? ` ${failedNames.join(", ")}은(는) 바꾸지 못했어요.` : ""),
+        action: done.length
+          ? {
+              label: "되돌리기",
+              onClick: () => {
+                void Promise.allSettled(done.map((invoice) => api.patch(`/studio/invoices/${invoice.id}`, { status: invoice.status }))).then(() => {
+                  onToast({ tone: "info", text: `${done.length}건을 원래 상태로 되돌렸어요.` });
+                  onDone();
+                });
+              },
+            }
+          : undefined,
+      });
+      onDone();
+    },
+    onError,
+  });
 }

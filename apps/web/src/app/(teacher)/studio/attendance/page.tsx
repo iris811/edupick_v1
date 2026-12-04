@@ -109,6 +109,9 @@ function AttendanceBoard({ academy }: { academy: StudioAcademy }) {
 
   return (
     <>
+      {/* PC: 왼쪽에 날짜·요약·반 고르기(따라 내려옴), 오른쪽에 원생 목록(두 줄) */}
+      <div className="lg:grid lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start lg:gap-6">
+      <div className="lg:sticky lg:top-4">
       <div className="mt-4 flex items-center justify-between">
         <IconButton aria-label="이전 날" onClick={() => { setDate(shiftDate(date, -1)); setResult(null); }}>
           <ChevronLeft size={20} />
@@ -129,7 +132,7 @@ function AttendanceBoard({ academy }: { academy: StudioAcademy }) {
       </div>
 
       {summary ? (
-        <div className="mt-2 grid grid-cols-4 gap-2 text-center">
+        <div className="mt-2 grid grid-cols-4 gap-2 text-center lg:grid-cols-2">
           {[
             ["출석", summary.present, "text-success"],
             ["지각", summary.late, "text-warning"],
@@ -149,7 +152,7 @@ function AttendanceBoard({ academy }: { academy: StudioAcademy }) {
           휴강: {cancelledClassNames.join(", ")} · 출결 체크와 결석 알림에서 빠져요
         </Notice>
       ) : null}
-      <div className="mt-2 flex justify-end">
+      <div className="mt-2 flex justify-end lg:justify-start">
         <ButtonLink href={`/studio/notice?change=1&date=${date}`} variant="ghost" size="sm" className="text-primary">
           <CalendarX2 size={16} /> 이날 휴강·수업 변경 알리기
         </ButtonLink>
@@ -157,6 +160,8 @@ function AttendanceBoard({ academy }: { academy: StudioAcademy }) {
 
       {academy.classes.length > 0 ? <ClassFilter className="mt-2" value={classId} onChange={setClassId} options={classOptions} title="출결 볼 반 고르기" /> : null}
 
+      </div>
+      <div className="lg:pt-1">
       {result ? (
         <Notice tone={result.tone} className="mt-3" onClose={() => setResult(null)}>
           {result.text}
@@ -187,9 +192,9 @@ function AttendanceBoard({ academy }: { academy: StudioAcademy }) {
                 </Button>
               </div>
             ) : null}
-            <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-surface shadow-card">
+            <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-surface shadow-card xl:grid xl:grid-cols-2 xl:gap-px xl:divide-y-0 xl:bg-line">
               {rows.map((row) => (
-                <li key={row.student.id} className="flex items-center gap-2 px-4 py-3">
+                <li key={row.student.id} className="flex items-center gap-2 bg-surface px-4 py-3 xl:last:odd:col-span-2">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[15px] font-semibold text-text-primary">{row.student.name}</p>
                     <p className="truncate text-xs text-text-tertiary">
@@ -228,6 +233,9 @@ function AttendanceBoard({ academy }: { academy: StudioAcademy }) {
             <p className="mt-2 px-1 text-xs text-text-tertiary">한 번 더 누르면 체크가 풀려요. 저장은 누를 때마다 바로 돼요.</p>
           </>
         ) : null}
+      </div>
+
+      </div>
       </div>
 
       {absentToNotify.length > 0 ? (

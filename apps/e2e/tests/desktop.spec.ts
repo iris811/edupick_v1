@@ -224,3 +224,74 @@ test("PC 원생 추가: 붙여넣기 표에서 잘못된 칸 고치기", async (
     await request.delete(`${API_URL}/users/me`, { headers });
   }
 });
+
+test("PC 추가 청구 표 · 출결·공지 두 칸 배치", async ({ browser, request }) => {
+  const email = `e2e-desktop-extra-${Date.now()}@edupick.test`;
+  const reg = await request.post(`${API_URL}/auth/register`, {
+    data: { email, name: "피씨 원장", password: "e2e-password-1", phone: "010-0000-0740", agreeTerms: true, role: "INSTRUCTOR" },
+  });
+  expect(reg.ok()).toBeTruthy();
+  const headers = { Authorization: `Bearer ${(await reg.json()).accessToken}` };
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
+  try {
+    const academy = await (
+      await request.post(`${API_URL}/academies`, { headers, data: { name: "한빛 축구", address: "서울 마포구 월드컵로 1", categories: ["축구"] } })
+    ).json();
+    await request.patch(`${API_URL}/studio/academies/${academy.id}/bank-account`, {
+      headers,
+      data: { bankName: "테스트은행", bankAccount: "123-45-678901", bankHolder: "피씨 원장" },
+    });
+    const started = new Date(Date.now() + 9 * 3600e3 - 40 * 86400e3).toISOString().slice(0, 10);
+    await request.post(`${API_URL}/studio/academies/${academy.id}/students/bulk`, {
+      headers,
+      data: {
+        students: ["강하늘", "남바다", "도산들"].map((name, i) => ({ name, parentPhone: `010-0000-074${i + 1}`, monthlyFee: 100000, startDate: started })),
+      },
+    });
+    const charge = await request.post(`${API_URL}/studio/academies/${academy.id}/charges`, { headers, data: { title: "겨울 대회비", amount: 30000, send: true } });
+    expect(charge.ok()).toBeTruthy();
+    const list = await (await request.get(`${API_URL}/studio/academies/${academy.id}/charges`, { headers })).json();
+    const detail = await (await request.get(`${API_URL}/studio/charges/${list[0].id}`, { headers })).json();
+    const nam = detail.invoices.find((invoice: { student: { name: string } }) => invoice.student.name === "남바다");
+    await request.post(`${API_URL}/public/invoices/${nam.payUrl.split("/").pop()}/report`, { data: { depositorName: "남바다" } });
+
+    const page = await context.newPage();
+    await page.goto("/login");
+    await page.getByLabel("이메일").fill(email);
+    await page.getByLabel("비밀번호", { exact: true }).fill("e2e-password-1");
+    await page.getByRole("button", { name: "이메일로 로그인" }).click();
+    await expect(page).toHaveURL(/\/studio$/);
+
+    // 추가 청구 목록 표 → 항목 표 → 입금 알림 1건 입금 확인
+    await page.goto("/studio/billing");
+    await page.getByRole("tab", { name: "추가 청구" }).click();
+    const row = page.getByRole("row", { name: /겨울 대회비/ });
+    await expect(row).toContainText("0 / 3명");
+    await expect(row).toContainText("입금 알림 1");
+    await row.getByRole("button", { name: "겨울 대회비" }).click();
+    const table = page.getByRole("table");
+    await expect(table.locator("tbody tr")).toHaveCount(3);
+    await table.getByRole("checkbox", { name: "남바다 고르기" }).check();
+    await page.getByRole("region", { name: "고른 청구 한꺼번에 처리" }).getByRole("button", { name: "입금 확인 1건" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "입금 확인 1건" }).click();
+    await expect(page.getByText(/1건 30,000원 입금 확인 완료/)).toBeVisible();
+
+    // 출결: 날짜·요약은 왼쪽, 원생 목록은 오른쪽
+    await page.getByRole("navigation", { name: "강사 메뉴" }).getByRole("link", { name: "출결", exact: true }).click();
+    const dateNav = await page.getByRole("button", { name: "이전 날" }).boundingBox();
+    const firstStudent = await page.getByRole("group", { name: "강하늘 출결" }).boundingBox();
+    expect(dateNav && firstStudent && firstStudent.x > dateNav.x + 250).toBeTruthy();
+    expect(dateNav && firstStudent && Math.abs(firstStudent.y - dateNav.y) < 300).toBeTruthy();
+    await page.getByRole("button", { name: "강하늘 출석" }).click();
+    await expect(page.getByRole("button", { name: "강하늘 출석" })).toHaveAttribute("aria-pressed", "true");
+
+    // 공지: 쓰기는 왼쪽, 보낸 공지는 오른쪽
+    await page.getByRole("navigation", { name: "강사 메뉴" }).getByRole("link", { name: "공지", exact: true }).click();
+    const compose = await page.getByLabel("제목").boundingBox();
+    const sent = await page.getByRole("heading", { name: "보낸 공지" }).boundingBox();
+    expect(compose && sent && sent.x > compose.x + 300 && Math.abs(sent.y - compose.y) < 200).toBeTruthy();
+  } finally {
+    await context.close();
+    await request.delete(`${API_URL}/users/me`, { headers });
+  }
+});

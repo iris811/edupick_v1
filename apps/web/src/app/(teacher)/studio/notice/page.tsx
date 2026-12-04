@@ -206,6 +206,9 @@ function NoticeBoard({ academy }: { academy: StudioAcademy }) {
         </Notice>
       ) : null}
 
+      {/* PC: 왼쪽에 쓰기·미리보기, 오른쪽에 보낸 공지 */}
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:items-start lg:gap-6">
+      <div>
       <Card className="mt-4 space-y-4">
         {teacher && academy.classes.length === 0 ? (
           <Notice tone="warning">담당 반이 아직 없어 공지를 보낼 수 없어요. 학원 관리자에게 반 배정을 부탁해 주세요.</Notice>
@@ -247,7 +250,8 @@ function NoticeBoard({ academy }: { academy: StudioAcademy }) {
         </Section>
       ) : null}
 
-      <Section title="보낸 공지">
+      </div>
+      <Section title="보낸 공지" className="lg:mt-4">
         {(history.data ?? []).length === 0 && !history.isLoading ? (
           <p className="rounded-2xl bg-surface px-4 py-8 text-center text-sm text-text-tertiary shadow-card">아직 보낸 공지가 없어요.</p>
         ) : null}
@@ -275,6 +279,7 @@ function NoticeBoard({ academy }: { academy: StudioAcademy }) {
           ))}
         </ul>
       </Section>
+      </div>
 
       <div className="h-24" aria-hidden="true" />
       <StickyActionBar>

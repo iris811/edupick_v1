@@ -5,6 +5,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Plus, ReceiptText, RotateCw, Send } from "lucide-react";
 import { failedSend, InvoiceActionsSheet, InvoiceRow, overdue, sendToast, toAmount, updateToast } from "@/components/teacher/InvoiceRow";
 import { FailedSendSheet } from "@/components/teacher/FailedSendSheet";
+import { BulkPaidList, InvoiceTable, useBulkPaid } from "@/components/teacher/InvoiceTable";
+import { useIsDesktop } from "@/lib/use-media-query";
 import { KakaoPreview } from "@/components/teacher/KakaoPreview";
 import { invoicePreviewValues } from "@/lib/messaging";
 import { StatusBadge } from "@/components/ui/Badge";
@@ -236,8 +238,10 @@ function ChargeDetail({ academy, charge, onBack }: { academy: StudioAcademy; cha
     | { kind: "mismatch"; invoice: Invoice }
     | { kind: "cancelOne"; invoice: Invoice }
     | { kind: "cancelAll" }
+    | { kind: "bulkPaid"; invoices: Invoice[] }
     | null
   >(null);
+  const isDesktop = useIsDesktop();
   const [failedSheet, setFailedSheet] = useState<Invoice[] | null>(null);
   // 버튼을 누른 결과(누구에게 무엇을 했는지)를 화면 아래에 바로 알린다
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -304,13 +308,22 @@ function ChargeDetail({ academy, charge, onBack }: { academy: StudioAcademy; cha
     onError,
   });
 
+  const bulkPaid = useBulkPaid({
+    onToast: setToast,
+    onDone: () => {
+      setPending(null);
+      refresh();
+    },
+    onError,
+  });
+
   const invoices = (detail.data?.invoices ?? []).filter((invoice) => invoice.status !== "CANCELLED");
   const unpaid = invoices.filter((invoice) => invoice.status === "UNPAID");
   const failed = unpaid.filter(failedSend);
   const unsent = unpaid.filter((invoice) => !invoice.sentAt && !invoice.lastSendFailedAt);
   // 다시 안내는 납부기한이 지난(기한이 없으면 보낸 뒤) 미납에만
   const remindable = unpaid.filter(overdue);
-  const busy = send.isPending || update.isPending || cancelAll.isPending;
+  const busy = send.isPending || update.isPending || cancelAll.isPending || bulkPaid.isPending;
   const jobsFor = (list: Invoice[]) => [
     { ids: list.filter((invoice) => !invoice.sentAt).map((invoice) => invoice.id), mode: "send" as const },
     { ids: list.filter((invoice) => invoice.sentAt).map((invoice) => invoice.id), mode: "remind" as const },
@@ -353,11 +366,26 @@ function ChargeDetail({ academy, charge, onBack }: { academy: StudioAcademy; cha
         </p>
       </Card>
       {detail.isLoading ? <Skeleton className="mt-4 h-40" /> : null}
-      <ul className="mt-4 space-y-2">
-        {invoices.map((invoice) => (
-          <InvoiceRow key={invoice.id} invoice={invoice} busy={busy} onMore={() => setMoreFor(invoice)} onPrimary={() => onPrimaryRow(invoice)} />
-        ))}
-      </ul>
+      {isDesktop ? (
+        invoices.length > 0 ? (
+          <div className="mt-4">
+            <InvoiceTable
+              invoices={invoices}
+              busy={busy}
+              onPrimary={onPrimaryRow}
+              onMore={setMoreFor}
+              onBulkPaid={(list) => setPending({ kind: "bulkPaid", invoices: list })}
+              onBulkSend={(ids, mode) => setPending({ kind: mode, ids })}
+            />
+          </div>
+        ) : null
+      ) : (
+        <ul className="mt-4 space-y-2">
+          {invoices.map((invoice) => (
+            <InvoiceRow key={invoice.id} invoice={invoice} busy={busy} onMore={() => setMoreFor(invoice)} onPrimary={() => onPrimaryRow(invoice)} />
+          ))}
+        </ul>
+      )}
       {unpaid.length > 0 ? (
         <Button variant="ghost" className="mt-3 w-full text-danger" onClick={() => setPending({ kind: "cancelAll" })}>
           미납 {unpaid.length}건 청구 취소
@@ -397,6 +425,15 @@ function ChargeDetail({ academy, charge, onBack }: { academy: StudioAcademy; cha
         busy={busy}
         onClose={() => setFailedSheet(null)}
         onRetry={(list) => send.mutate(jobsFor(list))}
+      />
+      <ConfirmSheet
+        open={pending?.kind === "bulkPaid"}
+        title={pending?.kind === "bulkPaid" ? `${pending.invoices.length}건 ${won(pending.invoices.reduce((sum, invoice) => sum + invoice.amount, 0))}을 입금 확인할까요?` : ""}
+        description={pending?.kind === "bulkPaid" ? <BulkPaidList invoices={pending.invoices} /> : undefined}
+        confirmLabel={pending?.kind === "bulkPaid" ? `입금 확인 ${pending.invoices.length}건` : "입금 확인"}
+        busy={busy}
+        onClose={() => setPending(null)}
+        onConfirm={() => pending?.kind === "bulkPaid" && bulkPaid.mutate(pending.invoices)}
       />
       <ConfirmSheet
         open={pending?.kind === "mismatch"}
@@ -444,6 +481,61 @@ function ChargeDetail({ academy, charge, onBack }: { academy: StudioAcademy; cha
   );
 }
 
+/** PC 추가 청구 목록: 항목별 인원·완납·남은 돈·할 일을 열로 */
+function ChargesTable({ list, onOpen }: { list: ChargeItem[]; onOpen: (id: string) => void }) {
+  return (
+    <div className="overflow-x-auto rounded-2xl bg-surface shadow-card">
+      <table className="w-full text-left text-sm">
+        <thead className="border-b border-line text-text-secondary">
+          <tr>
+            <th scope="col" className="px-4 py-2.5 font-medium">항목</th>
+            <th scope="col" className="px-3 py-2.5 text-right font-medium">1인 금액</th>
+            <th scope="col" className="px-3 py-2.5 font-medium">청구일</th>
+            <th scope="col" className="px-3 py-2.5 font-medium">기한</th>
+            <th scope="col" className="px-3 py-2.5 text-right font-medium">완납</th>
+            <th scope="col" className="px-3 py-2.5 text-right font-medium">받은 돈</th>
+            <th scope="col" className="px-3 py-2.5 text-right font-medium">남은 돈</th>
+            <th scope="col" className="px-3 py-2.5 font-medium">확인할 것</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {list.map((item) => (
+            <tr key={item.id} className="cursor-pointer hover:bg-surface-muted" onClick={() => onOpen(item.id)}>
+              <td className="px-4 py-3">
+                <button
+                  type="button"
+                  className={cn("font-semibold hover:underline", item.cancelled ? "text-text-tertiary line-through" : "text-text-primary")}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onOpen(item.id);
+                  }}
+                >
+                  {item.title}
+                </button>
+              </td>
+              <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{won(item.amount)}</td>
+              <td className="whitespace-nowrap px-3 py-3 tabular-nums text-text-secondary">{shortDate(item.createdAt)}</td>
+              <td className="whitespace-nowrap px-3 py-3 tabular-nums text-text-secondary">{item.dueDate ? shortDate(item.dueDate) : "-"}</td>
+              <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
+                {item.cancelled ? <span className="text-text-tertiary">취소됨</span> : `${item.paidCount} / ${item.count}명`}
+              </td>
+              <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-success">{won(item.paidAmount)}</td>
+              <td className="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums">{item.cancelled ? "-" : won(item.outstandingAmount)}</td>
+              <td className="px-3 py-3">
+                <span className="flex flex-wrap gap-1">
+                  {item.failedCount > 0 ? <StatusBadge tone="danger">발송 실패 {item.failedCount}</StatusBadge> : null}
+                  {item.reportedCount > 0 ? <StatusBadge tone="warning">입금 알림 {item.reportedCount}</StatusBadge> : null}
+                  {!item.cancelled && item.unpaidCount > 0 ? <StatusBadge tone="neutral">미납 {item.unpaidCount}</StatusBadge> : null}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function ExtraChargesBoard({ academy }: { academy: StudioAcademy }) {
   const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
@@ -454,6 +546,7 @@ export function ExtraChargesBoard({ academy }: { academy: StudioAcademy }) {
   });
   const list = charges.data ?? [];
   const current = list.find((item) => item.id === selected);
+  const isDesktop = useIsDesktop();
 
   if (current) return <ChargeDetail academy={academy} charge={current} onBack={() => setSelected(null)} />;
 
@@ -477,6 +570,9 @@ export function ExtraChargesBoard({ academy }: { academy: StudioAcademy }) {
       ) : null}
       {list.length > 0 ? (
         <Section title="추가 청구">
+          {isDesktop ? (
+            <ChargesTable list={list} onOpen={setSelected} />
+          ) : (
           <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-surface shadow-card">
             {list.map((item) => (
               <li key={item.id}>
@@ -501,6 +597,7 @@ export function ExtraChargesBoard({ academy }: { academy: StudioAcademy }) {
               </li>
             ))}
           </ul>
+          )}
         </Section>
       ) : null}
 
